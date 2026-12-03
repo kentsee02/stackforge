@@ -8,6 +8,7 @@ import { throwIfCancelled } from '../../platform/process.mjs';
 import { drizzleStatements } from './drizzle-sql.mjs';
 import { previewMysqlDrizzle } from './drizzle-mysql.mjs';
 import { previewSqliteDrizzle } from './drizzle-sqlite.mjs';
+import { previewTursoDrizzle } from './drizzle-turso.mjs';
 import { readMigrationFile } from './migration-files.mjs';
 
 const maxEntries = 200;
@@ -183,7 +184,8 @@ async function reviewedRollback(root, selection, revisions, applied, signal) {
   }
 }
 
-export async function previewDrizzle({ project, requirementId, command, resolveClient, probe, signal, approval, rollback, verifyTarget, databaseFile }) {
+export async function previewDrizzle({ project, requirementId, command, resolveClient, probe, signal, approval, rollback, verifyTarget, databaseFile,
+  historyCheck, hostedFetch }) {
   const { root, identity, requirements, connections } = await discoverDatabases(project, { includeConnections: true });
   const requirement = requirements.find(item => item.id === requirementId && item.migrationAdapter === 'drizzle');
   if (!requirement) throw new Error(invalid);
@@ -205,7 +207,8 @@ export async function previewDrizzle({ project, requirementId, command, resolveC
   const named = format === 'v1';
   result.format = format;
   result.migrations = files.map(({ file }) => ({ file: location + file, state: 'unverified' }));
-  if (config.engine === 'turso') return respond('hosted-preview');
+  if (config.engine === 'turso') return previewTursoDrizzle({ project, identity, requirement, config, migration, checkPlan: historyCheck,
+    respond, signal, send: hostedFetch });
   if (config.environmentConflict) return respond('environment-conflict', { sources: config.environmentSources });
   if (config.engine === 'sqlite') return previewSqliteDrizzle({ project, identity, config, requirement, databaseFile, approval,
     rollback, migration, readFiles, respond, signal, verifyTarget });

@@ -81,6 +81,8 @@ export async function drizzleConfig(folder, files, readText) {
   const variable = credential?.url?.[envReference];
   const sqlite = config?.dialect === 'sqlite';
   const turso = config?.dialect === 'turso';
+  const tokenVariable = turso ? credential?.authToken?.[envReference] : undefined;
+  const hostedUrl = turso && typeof credential?.url === 'string' ? credential.url : undefined;
   const sqliteFile = sqlite && typeof credential?.url === 'string' ? credential.url : undefined;
   if (!['postgresql', 'mysql', 'sqlite', 'turso'].includes(config?.dialect) || Object.hasOwn(config, 'driver')) return;
   if (turso) {
@@ -98,6 +100,6 @@ export async function drizzleConfig(folder, files, readText) {
   const historyTable = history?.table ?? '__drizzle_migrations';
   if (typeof historySchema !== 'string' || typeof historyTable !== 'string' ||
       !identifier.test(historySchema) || !identifier.test(historyTable)) return;
-  return { file, variable, out, historySchema, historyTable,
+  return { file, variable, out, historySchema, historyTable, ...(tokenVariable && { tokenVariable }), ...(hostedUrl && { hostedUrl }),
     ...(config.dialect !== 'postgresql' && { engine: config.dialect }), ...(sqliteFile !== undefined && { sqliteFile }) };
 }

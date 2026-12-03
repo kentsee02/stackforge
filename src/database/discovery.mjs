@@ -265,21 +265,23 @@ export async function discoverDatabases(project, { includeConnections = false, i
       if (drizzle) {
         const { file, variable } = drizzle;
         const hosted = drizzle.engine === 'turso';
-        const defined = variable && !hosted ? environmentEntries.filter(([name, values]) => !name.endsWith('.env.example') && Object.hasOwn(values, variable))
-          .map(([name, values]) => [name, values[variable]]) : [];
+        const definitions = key => key ? environmentEntries.filter(([name, values]) => !name.endsWith('.env.example') && Object.hasOwn(values, key))
+          .map(([name, values]) => [name, values[key]]) : [];
+        const defined = !hosted || includeConnections ? definitions(variable) : [];
+        const tokens = hosted && includeConnections ? definitions(drizzle.tokenVariable) : [];
         if (!hosted && variable && Object.hasOwn(process.env, variable)) defined.push(['Process environment', process.env[variable]]);
-        const environmentConflict = new Set(defined.map(([, value]) => value)).size > 1 ||
+        const environmentConflict = [defined, tokens].some(sources => new Set(sources.map(([, value]) => value)).size > 1) ||
           Boolean(!hosted && variable && process.env.DOTENV_CONFIG_PATH);
-        const value = drizzle.sqliteFile ?? defined[0]?.[1];
+        const value = drizzle.sqliteFile ?? drizzle.hostedUrl ?? defined[0]?.[1];
         const engine = hosted ? 'sqlite' : drizzle.engine ?? 'postgres';
         const parsed = hosted ? { engine, variant: 'turso', status: 'declared' } :
           engine === 'sqlite' ? { engine, ...(value && { path: value.replace(/^file:/i, '') }),
           status: value ? 'configured' : 'missing' } : connection(value, engine);
-        const state = environmentConflict || parsed.engine !== engine ? { engine, status: 'ambiguous' } : parsed;
+        const state = !hosted && (environmentConflict || parsed.engine !== engine) ? { engine, status: 'ambiguous' } : parsed;
         const id = add(directory, file, variable, { ...state, orm: 'Drizzle',
           environmentVariable: variable, migrationAdapter: 'drizzle' });
-        if (includeConnections && id) connections.set(id, { ...drizzle, value, environmentConflict,
-          environmentSources: [...defined.map(([name]) => name), ...(variable && process.env.DOTENV_CONFIG_PATH ? ['DOTENV_CONFIG_PATH'] : [])] });
+        if (includeConnections && id) connections.set(id, { ...drizzle, value, environmentConflict, ...(hosted && { token: tokens[0]?.[1] }),
+          environmentSources: [...new Set([...defined, ...tokens].map(([name]) => name)), ...(!hosted && variable && process.env.DOTENV_CONFIG_PATH ? ['DOTENV_CONFIG_PATH'] : [])] });
       }
     }
     const prismaConfig = await prismaConnection(folder, directory, files, runtimeEnv, env.get('.env'), environmentEntries);
