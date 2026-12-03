@@ -1,5 +1,5 @@
 import { dirname, join, resolve } from 'node:path';
-import { lstat } from 'node:fs/promises';
+import { lstat, readFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { run } from '../../platform/process.mjs';
 import { projectPathKey } from '../../projects/project-config.mjs';
@@ -16,6 +16,16 @@ const password = /^[a-f\d]{48}$/;
 function checkedOptions({ toolchain, name, port, credentials }) {
   if (toolchain?.status !== 'ready' || !nativeCatalogName(name) || !Number.isInteger(port) || port < 1024 || port > 65535 ||
       !password.test(credentials?.admin ?? '') || !password.test(credentials?.application ?? '')) throw new Error(nativeIdentityChanged);
+}
+
+function isProcessRunning(pid) {
+  if (!pid) return false;
+  try { return process.kill(pid, 0); }
+  catch (error) {
+    if (error.code === 'ESRCH') return false;
+    if (error.code === 'EPERM') return true;
+    throw error;
+  }
 }
 
 export function nativePostgres({ command = run, toolchain, data, name, port, credentials, signal }) {
@@ -124,14 +134,21 @@ export function nativeMysql({ command = run, toolchain, data, name, port, creden
     },
     async stop(identity) {
       await inspect(identity, null);
+      const pidFile = join(data, 'stackforge.pid');
+      let pid;
+      if (process.platform === 'win32') {
+        const content = (await readFile(pidFile, 'utf8')).trim();
+        if (!/^\d{1,10}$/.test(content) || Number(content) < 1 || Number(content) > 0xffffffff) throw new Error(nativeIdentityChanged);
+        pid = Number(content);
+      }
       await command(programs.control, [...connection, '--user=' + nativeAdmin, 'shutdown'],
         { env: { ...base, MYSQL_PWD: credentials.admin }, timeout: 27000 });
       const deadline = Date.now() + 25000;
       while (Date.now() < deadline) {
-        try { await lstat(join(data, 'stackforge.pid')); }
+        try { await lstat(pidFile); }
         catch (error) {
           if (error.code !== 'ENOENT') throw error;
-          return;
+          if (!isProcessRunning(pid)) return;
         }
         await delay(250);
       }
