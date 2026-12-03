@@ -1,4 +1,6 @@
 import { dirname, join, resolve } from 'node:path';
+import { lstat } from 'node:fs/promises';
+import { setTimeout as delay } from 'node:timers/promises';
 import { run } from '../../platform/process.mjs';
 import { projectPathKey } from '../../projects/project-config.mjs';
 import { nativeDatabaseEnvironment, nativeVersionFamily } from './toolchain.mjs';
@@ -124,6 +126,16 @@ export function nativeMysql({ command = run, toolchain, data, name, port, creden
       await inspect(identity, null);
       await command(programs.control, [...connection, '--user=' + nativeAdmin, 'shutdown'],
         { env: { ...base, MYSQL_PWD: credentials.admin }, timeout: 27000 });
+      const deadline = Date.now() + 25000;
+      while (Date.now() < deadline) {
+        try { await lstat(join(data, 'stackforge.pid')); }
+        catch (error) {
+          if (error.code !== 'ENOENT') throw error;
+          return;
+        }
+        await delay(250);
+      }
+      throw new Error('The native database is still stopping. Refresh its status before retrying.');
     }
   };
 }

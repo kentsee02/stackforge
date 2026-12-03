@@ -299,12 +299,16 @@ try {
   await contains('#postgres-setup-status', 'No server responded on this port.');
   const developmentRoute = '**/api/projects/*/database-development';
   await page.route(developmentRoute, async route => {
-    if (route.request().method() === 'GET') return route.continue();
-    const { mode, name, port, targetId } = route.request().postDataJSON();
+    if (route.request().method() === 'GET') {
+      const response = await route.fetch();
+      return route.fulfill({ response, json: { ...await response.json(), native: { postgres: { status: 'ready', version: '17.10' } } } });
+    }
+    const { mode, name, port, provider, targetId } = route.request().postDataJSON();
     assert.equal(mode, 'preview');
     assert.equal(name, 'app_portal');
     assert.match(targetId, /^[a-f0-9]{64}$/);
-    await route.fulfill({ json: { plan: 'preview-only', name, port, targetId, host: '127.0.0.1', image: 'postgres:17' } });
+    await route.fulfill({ json: { plan: 'preview-only', name, port, targetId, host: '127.0.0.1', image: 'postgres:17',
+      ...(provider === 'native' && { provider, version: '17.10', engine: 'postgres', storage: 'stackforge-postgres-fixture', directory: '.' }) } });
   });
   await page.getByRole('button', { name: 'Open project PostgreSQL' }).click();
   await page.locator('#development-postgres-preview').click();
@@ -312,6 +316,16 @@ try {
   assert.equal(await page.locator('#development-postgres-apply').isDisabled(), true);
   await page.locator('#development-postgres-confirm').fill('app_portal');
   assert.equal(await page.locator('#development-postgres-apply').isEnabled(), true);
+  await page.locator('#development-postgres-cancel').click();
+  await page.locator('#development-postgres-provider').selectOption('native');
+  await contains('#development-postgres-provider-status', 'Uses a dedicated data directory on this computer.');
+  await page.locator('#development-postgres-preview').click();
+  await contains('#development-postgres-dialog-target', 'Native installation');
+  await page.locator('#development-postgres-cancel').click();
+  await page.locator('#language').selectOption('zh-CN');
+  await contains('#development-postgres-provider-status', '在此电脑上使用专属数据目录。');
+  await page.locator('#development-postgres-preview').click();
+  await contains('#development-postgres-dialog-target', '本机安装');
   await page.locator('#development-postgres-cancel').click();
   await page.unroute(developmentRoute);
   await page.locator('#language').selectOption('zh-CN');

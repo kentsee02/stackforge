@@ -15,6 +15,7 @@ export function createDevelopmentPostgres({ $, request, post, state, renderPage,
   const createLabels = { postgres: 'Create project PostgreSQL', mysql: 'Create project MySQL', sqlserver: 'Create project SQL Server',
     mongodb: 'Create project MongoDB', redis: 'Create project Redis' };
   const selectedOption = () => view?.info?.options?.find(item => item.id === el('choice').value);
+  const nativeHelp = { postgres: 'https://www.postgresql.org/download/', mysql: 'https://dev.mysql.com/downloads/mysql/' };
 
   function renderConfirmation() {
     el('apply').disabled = !view || view.working || view.locked || el('confirm').value !== el('confirm-target').textContent ||
@@ -54,14 +55,25 @@ export function createDevelopmentPostgres({ $, request, post, state, renderPage,
     }
     for (const button of el('existing').children) button.disabled = disabled || offline;
     el('create').hidden = !selected?.canCreate || offline;
+    const native = selected && info.native?.[selected.engine];
+    el('provider-field').hidden = !native || native.status === 'unsupported';
+    if (el('provider-field').hidden) el('provider').value = 'docker';
+    const useNative = el('provider').value === 'native';
+    const needsTools = useNative && native.status !== 'ready';
+    setText(el('provider-status'), useNative ? (needsTools ? 'Install the matching local database server and command-line tools.' :
+      [engines[selected.engine] + ' ' + native.version, 'Uses a dedicated data directory on this computer.']) :
+      'Create a dedicated database for this service in local Docker.');
+    el('provider-help').hidden = !needsTools;
+    if (needsTools) el('provider-help').href = nativeHelp[selected.engine];
     setText(el('name-label'), selected?.engine === 'redis' ? 'Instance name' : 'Database name');
     el('controls').hidden = !info || info.status === 'absent';
     el('target').hidden = el('controls').hidden;
-    if (!el('target').hidden) el('target').textContent = [engines[info.engine ?? 'postgres'], info.engine === 'redis' && info.name,
-      `${info.host}:${info.port}/${info.catalog ?? info.name}`].filter(Boolean).join(' · ');
+    if (!el('target').hidden) setText(el('target'), [engines[info.engine ?? 'postgres'], info.provider === 'native' && 'Native installation',
+      info.engine === 'redis' && info.name, `${info.host}:${info.port}/${info.catalog ?? info.name}`].filter(Boolean));
     el('start').hidden = !info?.canStart || offline || ['ready', 'starting'].includes(info.status);
     el('stop').hidden = !info?.canStop;
     el('delete').hidden = !info?.canDelete;
+    setText(el('delete'), info?.provider === 'native' ? 'Delete native database data' : 'Delete database volume');
     el('backup').hidden = el('restore').hidden = !info?.archive;
     el('backup').disabled = disabled || !info?.archive?.backup;
     el('restore').disabled = disabled || !info?.archive?.restore;
@@ -70,7 +82,8 @@ export function createDevelopmentPostgres({ $, request, post, state, renderPage,
     el('restore-hint').hidden = !restoreHint || !info.archive || info.archive.restore;
     if (!el('restore-hint').hidden) setText(el('restore-hint'), restoreHint);
     el('connect').hidden = !info?.connections?.length || offline;
-    for (const name of ['choice', 'name', 'port', 'preview', 'start', 'stop', 'delete', 'save', 'requirement']) el(name).disabled = disabled;
+    for (const name of ['choice', 'provider', 'name', 'port', 'start', 'stop', 'delete', 'save', 'requirement']) el(name).disabled = disabled;
+    el('preview').disabled = disabled || needsTools;
     el('refresh').disabled = working;
     if (el('dialog').open) renderConfirmation();
   }
@@ -129,14 +142,17 @@ export function createDevelopmentPostgres({ $, request, post, state, renderPage,
   function openConfirmation(mode, target) {
     confirmation = { mode, target };
     const deleting = mode === 'delete';
-    const value = deleting ? target.volume : target.name;
+    const native = target.provider === 'native';
+    const value = deleting ? target.storage ?? target.volume : target.name;
     const endpoint = target.host + ':' + target.port + '/' + (target.catalog ?? target.name);
-    const title = deleting ? 'Delete database volume' : createLabels[target.engine ?? 'postgres'];
+    const title = deleting ? native ? 'Delete native database data' : 'Delete database volume' : createLabels[target.engine ?? 'postgres'];
     setText(el('dialog-title'), title);
-    setText(el('confirm-hint'), deleting ? 'Stop the database and type the exact volume name to delete its data.' :
+    setText(el('confirm-hint'), deleting ? native ? 'Stop the database and type the exact directory name to delete its data.' :
+      'Stop the database and type the exact volume name to delete its data.' :
       target.engine === 'redis' ? 'Type the instance name to confirm.' : 'Type the target database name to confirm.');
     el('confirm-target').textContent = value;
-    setText(el('dialog-target'), deleting ? endpoint : [endpoint, target.image, target.directory === '.' ? 'Project root' : target.directory, target.volume]);
+    setText(el('dialog-target'), deleting ? endpoint : [endpoint, native ? 'Native installation' : target.image,
+      ...(native ? [engines[target.engine] + ' ' + target.version] : []), target.directory === '.' ? 'Project root' : target.directory, target.storage ?? target.volume]);
     el('dialog-connection').hidden = !target.connections?.length;
     el('dialog-connection').textContent = target.connections?.map(item => item.variable + ' · ' + (item.file ?? item.source)).join(' · ') ?? '';
     el('confirm').value = '';
@@ -158,13 +174,16 @@ export function createDevelopmentPostgres({ $, request, post, state, renderPage,
     renderPage();
     try {
       const { token } = await request('/api/state');
-      const result = await post('/api/projects/' + current.id + '/database-development', token, { mode, ...payload }, payload.acceptTerms ? 470000 : 210000);
+      const result = await post('/api/projects/' + current.id + '/database-development', token, { mode, ...payload },
+        payload.acceptTerms ? 470000 : payload.provider === 'native' ? 330000 : 210000);
       if (view !== current) return;
       if (mode === 'preview') openConfirmation('create', result);
       if (mode === 'save') {
         current.message = 'Connection settings saved. Continue with the project’s database setup.';
         void reloadDiscovery();
-      } else if (mode === 'delete') current.message = 'Database volume deleted. Update any connection settings that used this instance.';
+      } else if (mode === 'delete') current.message = current.info?.provider === 'native' ?
+        'Native database data deleted. Update any connection settings that used this instance.' :
+        'Database volume deleted. Update any connection settings that used this instance.';
       else current.message = undefined;
       if (['create', 'start', 'delete'].includes(mode)) void reloadDiscovery();
     } catch (error) {
@@ -191,9 +210,10 @@ export function createDevelopmentPostgres({ $, request, post, state, renderPage,
     void load();
   });
   el('choice').addEventListener('change', () => { suggestPort(); renderControls(); });
+  el('provider').addEventListener('change', renderControls);
   el('create').addEventListener('submit', event => {
     event.preventDefault();
-    void send('preview', { name: el('name').value, port: el('port').valueAsNumber, targetId: selectedOption()?.id });
+    void send('preview', { name: el('name').value, port: el('port').valueAsNumber, targetId: selectedOption()?.id, provider: el('provider').value });
   });
   for (const mode of ['start', 'stop']) el(mode).addEventListener('click', () => void send(mode));
   for (const mode of ['backup', 'restore']) el(mode).addEventListener('click', () => archive(mode, view.info.archive.id, view.info.engine));
@@ -212,7 +232,7 @@ export function createDevelopmentPostgres({ $, request, post, state, renderPage,
     const { mode, target } = confirmation;
     const confirm = el('confirm').value;
     el('dialog').close();
-    void send(mode, mode === 'create' ? { plan: target.plan, name: target.name, port: target.port, targetId: target.targetId, confirm,
+    void send(mode, mode === 'create' ? { plan: target.plan, name: target.name, port: target.port, targetId: target.targetId, provider: target.provider, confirm,
       ...(target.engine === 'sqlserver' && { acceptTerms: el('accept-terms').checked }) } : { confirm });
   });
 
@@ -230,6 +250,7 @@ export function createDevelopmentPostgres({ $, request, post, state, renderPage,
         clearTimeout(timer);
         view = { id: project.id };
         el('choice').replaceChildren();
+        el('provider').value = 'docker';
         el('transfer-message').textContent = '';
         el('name').value = ('app_' + project.name.toLowerCase().replace(/[^a-z0-9_]+/g, '_')).slice(0, 63);
         if (panel.open) void load();

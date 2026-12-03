@@ -22,6 +22,17 @@ async function freePort() {
   return port;
 }
 
+async function boot(engine, data, credentials, start) {
+  try { return await start(); }
+  catch (error) {
+    const file = engine === 'mysql' ? join(data, 'stackforge-error.log') : join(dirname(data), 'postgres.log');
+    const log = await readFile(file, 'utf8').catch(() => '');
+    const details = [error.message, error.cause?.message, log.slice(-6000)].join('\n')
+      .replaceAll(credentials.admin, '[redacted]').replaceAll(credentials.application, '[redacted]');
+    throw new Error(details);
+  }
+}
+
 async function verify() {
   for (const [engine, factory] of [['postgres', nativePostgres], ['mysql', nativeMysql]]) {
     const toolchain = await findNativeDatabaseTools(engine);
@@ -34,22 +45,13 @@ async function verify() {
     if (engine === 'postgres') await withNativeBootstrapFile(root, credentials.admin + '\n', driver.initialize);
     else await driver.initialize();
     console.log('Initialized the native ' + engine + ' data directory.');
-    let running;
-    try {
-      running = engine === 'postgres' ? await launchNativeDatabase(driver) :
-        await withNativeBootstrapFile(root, driver.startupSql, initFile => launchNativeDatabase(driver, { initFile }));
-    } catch (error) {
-      const file = engine === 'mysql' ? join(data, 'stackforge-error.log') : join(dirname(data), 'postgres.log');
-      const log = await readFile(file, 'utf8').catch(() => '');
-      const details = [error.message, error.cause?.message, log.slice(-6000)].join('\n')
-        .replaceAll(credentials.admin, '[redacted]').replaceAll(credentials.application, '[redacted]');
-      throw new Error(details);
-    }
+    const running = await boot(engine, data, credentials, () => engine === 'postgres' ? launchNativeDatabase(driver) :
+      withNativeBootstrapFile(root, driver.startupSql, initFile => launchNativeDatabase(driver, { initFile })));
     try {
       await driver.configure(running);
       await assert.rejects(driver.inspect('different-instance'), /verify the project native database/);
     } finally { await driver.stop(running); }
-    const restart = await launchNativeDatabase(driver, { expected: running });
+    const restart = await boot(engine, data, credentials, () => launchNativeDatabase(driver, { expected: running }));
     try {
       assert.equal(restart, running);
       await driver.configure(running);

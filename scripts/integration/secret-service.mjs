@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promi
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
 import { databaseVault } from '../../src/database/security/vault.mjs';
 import { createApp } from '../../src/http/server.mjs';
 import { run } from '../../src/platform/process.mjs';
@@ -129,6 +130,10 @@ try {
   await assert.rejects(vault.read(ref), { message: unavailable });
 
   console.log('Verified Linux Secret Service profile persistence, lookup, locked and unavailable keyrings, and removal.');
+  if (process.argv.includes('--native-projects')) {
+    const fixture = fileURLToPath(new URL('./native-project-lifecycle.mjs', import.meta.url));
+    await shell(process.execPath, [fixture], { timeout: 300000, log: (line, stream) => process[stream].write(line) });
+  }
 } finally {
   try {
     if (app) {

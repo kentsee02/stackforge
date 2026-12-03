@@ -1,7 +1,29 @@
 import { databaseKey, discoverDatabases } from './discovery.mjs';
 import { databaseResource } from './registry.mjs';
+import { mysqlEnvironmentOption, saveDatabaseEnvironment, saveMysqlEnvironment } from './environment.mjs';
 
 const guidedEngines = ['postgres', 'mysql', 'sqlserver', 'mongodb', 'redis'];
+
+export async function developmentConnections(project, directory, engine) {
+  if (engine === 'sqlserver') return [];
+  const { root, requirements, connections } = await discoverDatabases(project, { includeConnections: true });
+  const matching = requirements.filter(item => item.engine === engine && (!item.declaredEngine || item.declaredEngine === engine) &&
+    (!directory || item.directory === directory));
+  const urls = matching.filter(item => /^[A-Z_][A-Z0-9_]*$/.test(item.environmentVariable ?? '') &&
+    !connections.get(item.id)?.environmentConflict &&
+    (item.status === 'missing' || item.status === 'placeholder' && item.environmentEdit &&
+      (!item.guidedSetup || connections.get(item.id)?.environmentSources?.length === 1)))
+    .map(({ id, source, directory, environmentVariable, environmentEdit }) => ({ id, source, variable: environmentVariable, revision: environmentEdit?.revision,
+      file: (directory === '.' ? '' : directory + '/') + (environmentEdit?.file ?? '.env') }));
+  if (engine !== 'mysql') return urls;
+  return [...urls, ...(await Promise.all(matching.map(item => mysqlEnvironmentOption(root, item)))).filter(Boolean)];
+}
+
+export async function writeDevelopmentConnection(project, requirement, { host, port, name, user, password, scheme, query = '' }, signal) {
+  const fields = { requirementId: requirement.id, revision: requirement.revision };
+  if (requirement.style === 'mysql-fields') return saveMysqlEnvironment(project, { ...fields, host, port, name, user, password }, signal);
+  return saveDatabaseEnvironment(project, { ...fields, value: `${scheme}://${user}:${password}@${host}:${port}/${name}${query}` }, signal);
+}
 
 export async function developmentOptions(project, supported) {
   const { requirements, limited } = await discoverDatabases(project);

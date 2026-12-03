@@ -156,10 +156,11 @@ export async function postgresSetup({ project, payload, command = run, installat
   const summary = { host: target.host, port: target.port, name: target.name, schema, variable: requirement.environmentVariable, envPath };
   const respond = (status, fields) => ({ status, target: summary, ...fields });
   const client = await resolveClient?.(target);
-  const container = client && await client.installation(installation.probe);
-  if (container && !container.portOpen) return respond(container.serviceStatus === 'stopped' ? 'docker-stopped' : 'docker-unreachable');
+  const instance = client && await client.installation(installation.probe);
+  if (instance && !instance.portOpen) return respond(instance.kind === 'project-native' ?
+    instance.serviceStatus === 'stopped' ? 'stopped' : 'server' : instance.serviceStatus === 'stopped' ? 'docker-stopped' : 'docker-unreachable');
   if (payload.mode === 'probe' || !configured && !payload.user) {
-    const result = container ?? await localInstallation(target, installation);
+    const result = instance ?? await localInstallation(target, installation);
     if (!result.portOpen) return respond(result.serviceStatus === 'stopped' ? 'stopped' : 'server');
     return respond(!result.clientVersion ? 'client' : configured ? 'check' : 'credentials');
   }

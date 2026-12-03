@@ -185,7 +185,11 @@
             <p id="development-postgres-evidence" class="hint" hidden></p>
             <div id="development-postgres-existing" class="project-operation-actions" hidden></div>
             <form id="development-postgres-create" hidden>
-              <p class="hint" data-i18n="在本机 Docker 中为此服务创建独立数据库。">Create a dedicated database for this service in local Docker.</p>
+              <label id="development-postgres-provider-field" class="inline-field" hidden><span data-i18n="运行位置">Run on</span><select id="development-postgres-provider">
+                <option value="docker">Docker</option><option value="native" data-i18n="本机安装">Native installation</option>
+              </select></label>
+              <p id="development-postgres-provider-status" class="hint"></p>
+              <a id="development-postgres-provider-help" class="text-button" target="_blank" rel="noopener noreferrer" hidden data-i18n="查看数据库安装说明">Database installation guide</a>
               <div class="port-fields">
                 <label class="inline-field"><span id="development-postgres-name-label" data-i18n="数据库名称">Database name</span><input id="development-postgres-name" pattern="[a-z][a-z0-9_]{0,62}" maxlength="63" required></label>
                 <label class="inline-field"><span data-i18n="端口">Port</span><input id="development-postgres-port" type="number" min="1024" max="65535" required></label>
