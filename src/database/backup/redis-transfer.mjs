@@ -106,7 +106,8 @@ async function isolatedRedis(cli, image, data, signal, examine) {
   try {
     const launch = `for n in $(seq 1 90); do
       if [ -f /data/ready ]; then
-        exec redis-server --port 0 --unixsocket ${redisSocket} --unixsocketperm 700 --dir /data --dbfilename dump.rdb \
+        : > /tmp/stackforge-redis.conf
+        exec redis-server /tmp/stackforge-redis.conf --port 0 --unixsocket ${redisSocket} --unixsocketperm 700 --dir /data --dbfilename dump.rdb \
           --databases 1 --save '' --appendonly no --maxmemory ${redisMemory} --maxmemory-policy noeviction
       fi
       sleep 1

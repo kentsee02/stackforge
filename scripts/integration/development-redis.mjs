@@ -121,10 +121,11 @@ try {
   assert.equal(JSON.stringify(await source.read()).includes(url.password), false);
   await source.send({ mode: 'save', requirementId }, 409);
   const appCli = args => docker(['exec', source.record.container, 'sh', '-ec',
-    'REDISCLI_AUTH="$STACKFORGE_REDIS_PASSWORD" exec redis-cli -e --raw -D "" --user stackforge "$@"', 'stackforge', ...args]);
+    'REDISCLI_AUTH="$STACKFORGE_REDIS_PASSWORD" exec redis-cli -e --raw -D "" --user stackforge "$@"', 'stackforge', ...args], { stdoutLimit: 32 * 1024 });
   assert.equal(await appCli(['PING']), 'PONG');
   assert.match(await appCli(['INFO']), /redis_version:8\.0\.[0-9]+/);
   assert.match(await appCli(['INFO', 'memory']), /maxmemory_policy:noeviction/);
+  assert.equal(await appCli(['COMMAND', 'INFO', 'JSON.SET']), '');
   await assert.rejects(appCli(['CONFIG', 'GET', '*']), /NOPERM/);
   await assert.rejects(docker(['exec', source.record.container, 'redis-cli', '-e', 'PING']), /NOAUTH/);
   const target = await provision(await fixture('target', 'redis://:changeme@localhost:6379/0'), 'target_redis');
