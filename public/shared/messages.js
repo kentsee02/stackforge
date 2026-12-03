@@ -1,5 +1,6 @@
 // [Chinese source, English translation]. {name} slots preserve runtime values.
 export const messages = [
+  ['请使用已核验的项目专属 SQL Server 实例在 StackForge 中备份和恢复。', 'Use a verified project-owned SQL Server instance for backup and restore in StackForge.'],
   ['创建项目专属 Redis', 'Create project Redis'],
   ['实例名称', 'Instance name'],
   ['请输入实例名称以确认。', 'Type the instance name to confirm.'],

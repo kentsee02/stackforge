@@ -7,6 +7,7 @@ import { databaseKey } from './discovery.mjs';
 import { remoteProfile, remoteSession } from './adapters/remote.mjs';
 import { localTransferSession } from './adapters/local-transfer.mjs';
 import { inspectLocalConnection } from './adapters/local-status.mjs';
+import { sqlServerRecoveryHint } from './adapters/sql-server-session.mjs';
 import { sqliteAdapter, sqliteTarget } from './adapters/sqlite.mjs';
 import { verifyBackupImage, verifySqlRestore } from './backup/restore-check.mjs';
 
@@ -84,6 +85,7 @@ export function databaseResources({ registry, vault, directory, operations, comm
       };
     }
     if (provider === 'remote' || provider === 'local') {
+      if (binding.instance.engine === 'sqlserver') throw new Error(sqlServerRecoveryHint);
       const { session, credentialRef } = provider === 'local' ? await localTransferSession(project, binding, command, signal, resolveLocalClient) :
         await remote(project, binding, signal);
       const state = await session.test();

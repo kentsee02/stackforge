@@ -1,6 +1,7 @@
 import { run } from '../../platform/process.mjs';
 
 const validUser = /^[a-zA-Z0-9_][a-zA-Z0-9_.@\\-]{0,127}$/;
+export const sqlServerRecoveryHint = 'Use a verified project-owned SQL Server instance for backup and restore in StackForge.';
 
 export function sqlServerAuth(credential) {
   if (credential?.integrated) return { integrated: true };

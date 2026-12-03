@@ -1,6 +1,6 @@
 import { databaseName, discoverDatabases } from '../discovery.mjs';
 import { run } from '../../platform/process.mjs';
-import { queryLocalSqlServer, sqlServerAuth } from './sql-server-session.mjs';
+import { queryLocalSqlServer, sqlServerAuth, sqlServerRecoveryHint } from './sql-server-session.mjs';
 
 const clients = { mongodb: 'mongosh', redis: 'redis-cli', sqlserver: 'sqlcmd' };
 const unsupported = 'Configure a supported direct local database connection before checking it.';
@@ -55,7 +55,7 @@ export async function inspectLocalConnection(project, binding, command = run, si
         "SET NOCOUNT ON; SELECT CONVERT(varchar(64), SERVERPROPERTY('ProductVersion')), DB_NAME();", { command, signal });
       const [version, database] = output.split('\t');
       if (database !== name || !/^\d+(?:\.\d+){1,3}$/.test(version)) throw new Error(failed);
-      return { version, capabilities: { connect: true, backup: false, restore: false } };
+      return { version, restoreHint: sqlServerRecoveryHint, capabilities: { connect: true, backup: false, restore: false } };
     } catch (error) {
       if (error.name === 'AbortError') throw error;
       throw new Error(error.issue === 'client' ? 'Install sqlcmd and add it to PATH to check this database.' : failed);
