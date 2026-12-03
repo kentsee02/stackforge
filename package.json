@@ -1,6 +1,6 @@
 {
   "name": "stackforge-local",
-  "version": "0.66.0",
+  "version": "0.67.0",
   "description": "A local, open-source full-stack project generator",
   "type": "module",
   "private": true,
@@ -17,6 +17,7 @@
     "test:development-postgres": "node scripts/integration/development-postgres.mjs",
     "test:development-mysql": "node scripts/integration/development-mysql.mjs",
     "test:development-mongodb": "node scripts/integration/development-mongodb.mjs",
+    "test:development-redis": "node scripts/integration/development-redis.mjs",
     "test:migration-sql-server": "node scripts/integration/migration-sql-server.mjs",
     "test:native-migrations": "node scripts/integration/native-migrations.mjs",
     "test:public-migrations": "node scripts/integration/public-migration-repos.mjs",

@@ -1,18 +1,21 @@
 import { databaseKey, discoverDatabases } from './discovery.mjs';
 import { databaseResource } from './registry.mjs';
 
-const guidedEngines = ['postgres', 'mysql', 'sqlserver', 'mongodb'];
+const guidedEngines = ['postgres', 'mysql', 'sqlserver', 'mongodb', 'redis'];
 
 export async function developmentOptions(project, supported) {
   const { requirements, limited } = await discoverDatabases(project);
   const groups = new Map();
   for (const item of requirements) {
     if (!guidedEngines.includes(item.engine) && !guidedEngines.includes(item.declaredEngine)) continue;
-    if (!groups.has(item.directory)) groups.set(item.directory, []);
-    groups.get(item.directory).push(item);
+    // A cache and the application's primary database can coexist in one service directory.
+    const group = item.directory + (item.engine === 'redis' && !item.declaredEngine ? '\0redis' : '');
+    if (!groups.has(group)) groups.set(group, []);
+    groups.get(group).push(item);
   }
   const options = [];
-  for (const [directory, rows] of groups) {
+  for (const rows of groups.values()) {
+    const { directory } = rows[0];
     const configured = rows.filter(item => item.kind !== 'compose' && (item.orm || item.status !== 'declared'));
     const evidence = configured.length ? configured : rows;
     const engines = new Set(evidence.flatMap(item => [item.engine, item.declaredEngine].filter(engine => guidedEngines.includes(engine))));
@@ -21,7 +24,7 @@ export async function developmentOptions(project, supported) {
     for (const engine of engines) {
       const matching = rows.filter(item => item.engine === engine);
       const variant = matching.find(item => item.variant)?.variant;
-      const actions = [...new Map(matching.filter(item => item.kind === 'compose' ? directory === '.' && !item.variant : item.status === 'configured')
+      const actions = [...new Map(matching.filter(item => item.kind === 'compose' ? engine !== 'redis' && directory === '.' && !item.variant : item.status === 'configured')
         .map(item => {
           const resource = databaseResource(project, item);
           return [resource?.instance.id, resource && { id: resource.binding.id, source: item.source, provider: resource.instance.provider }];

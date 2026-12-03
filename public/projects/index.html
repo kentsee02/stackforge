@@ -185,7 +185,7 @@
             <form id="development-postgres-create" hidden>
               <p class="hint" data-i18n="在本机 Docker 中为此服务创建独立数据库。">Create a dedicated database for this service in local Docker.</p>
               <div class="port-fields">
-                <label class="inline-field"><span data-i18n="数据库名称">Database name</span><input id="development-postgres-name" pattern="[a-z][a-z0-9_]{0,62}" maxlength="63" required></label>
+                <label class="inline-field"><span id="development-postgres-name-label" data-i18n="数据库名称">Database name</span><input id="development-postgres-name" pattern="[a-z][a-z0-9_]{0,62}" maxlength="63" required></label>
                 <label class="inline-field"><span data-i18n="端口">Port</span><input id="development-postgres-port" type="number" min="1024" max="65535" required></label>
               </div>
               <button id="development-postgres-preview" type="submit" class="secondary" data-i18n="预览数据库实例">Preview database instance</button>

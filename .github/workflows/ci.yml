@@ -86,6 +86,16 @@ jobs:
           node-version: 24
       - run: docker pull mongo:8.0
       - run: npm run test:development-mongodb
+  redis-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: docker pull redis:8.0
+      - run: npm run test:development-redis
   public-migration-repositories:
     runs-on: ubuntu-latest
     timeout-minutes: 6

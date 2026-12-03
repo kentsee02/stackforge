@@ -11,9 +11,11 @@ import { developmentOptions } from '../development-setup.mjs';
 import { databaseReady, databaseTransferCapabilities } from '../backup/docker-transfer.mjs';
 import { sqlServerArchiveTarget, sqlServerRestoreAllowed } from '../backup/sql-server-transfer.mjs';
 import { mongoArchiveTarget, mongoRestoreAllowed } from '../backup/mongo-transfer.mjs';
+import { redisArchiveTarget, redisRestoreAllowed } from '../backup/redis-transfer.mjs';
 import { mysqlMigrationScope } from './mysql-migration-scope.mjs';
 import { sqlServerDevelopment, sqlServerTerms } from './sql-server-development.mjs';
 import { mongoDevelopment, mongoName, mongoPassword, mongoRoot } from './mongo-development.mjs';
+import { redisAdminPassword, redisBootstrap, redisDevelopment, redisPassword } from './redis-development.mjs';
 
 const user = 'stackforge';
 const host = '127.0.0.1';
@@ -25,11 +27,14 @@ const engines = {
   sqlserver: { prefix: 'stackforge-sqlserver-', image: 'mcr.microsoft.com/mssql/server:2022-latest', data: '/var/opt/mssql', port: 1433,
     label: 'io.stackforge.development-sqlserver', password: 'MSSQL_SA_PASSWORD' },
   mongodb: { prefix: 'stackforge-mongo-', image: 'docker.io/library/mongo:8.0', data: '/data/db', port: 27017,
-    label: 'io.stackforge.development-mongodb', password: mongoPassword, scheme: 'mongodb' }
+    label: 'io.stackforge.development-mongodb', password: mongoPassword, scheme: 'mongodb' },
+  redis: { prefix: 'stackforge-redis-', image: 'docker.io/library/redis:8.0', data: '/data', port: 6379,
+    label: 'io.stackforge.development-redis', password: redisPassword, scheme: 'redis' }
 };
 const mongoTmpfs = '/data/configdb';
 const mongoTmpfsOptions = 'rw,size=16m,mode=1777';
 const engineOf = record => record.engine ?? 'postgres';
+const catalogOf = record => engineOf(record) === 'redis' ? '0' : record.name;
 const targetFlag = { postgres: 'projectPostgres', mysql: 'projectMysql', sqlserver: 'projectSqlServer' };
 const detailsOf = record => Object.hasOwn(engines, engineOf(record)) ? engines[engineOf(record)] : undefined;
 const changed = 'The development database container or volume could not be verified.';
@@ -141,6 +146,7 @@ async function ready(cli, record, target) {
   try {
     if (engineOf(record) === 'sqlserver') return Boolean(record.sqlDatabase && await sqlServerDevelopment(cli, target.container, record).identity());
     if (engineOf(record) === 'mongodb') return Boolean(record.mongoDatabase && await mongoDevelopment(cli, target.container, record).identity());
+    if (engineOf(record) === 'redis') return await redisDevelopment(cli, target.container, record).verify();
     const result = await cli(['exec', target.container, 'sh', '-c',
       'PGPASSWORD="$POSTGRES_PASSWORD" exec psql -XAtw -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT current_database()"']);
     return result.trim() === record.name;
@@ -200,9 +206,10 @@ export function developmentDatabase({ registry, verifyShared, command = run, pro
       [targetFlag[engine]]: true };
   }
   function summary(record, target, accepting) {
-    const status = target.status === 'running' ? accepting ? 'ready' : ['sqlserver', 'mongodb'].includes(engineOf(record)) ? 'incomplete' : 'starting' :
+    const status = target.status === 'running' ? accepting ? 'ready' : ['sqlserver', 'mongodb', 'redis'].includes(engineOf(record)) ? 'incomplete' : 'starting' :
       record.deleting || !target.container ? 'incomplete' : 'stopped';
-    return { host, engine: engineOf(record), name: record.name, port: record.port, volume: volumeName(record), status,
+    return { host, engine: engineOf(record), name: record.name, ...(engineOf(record) === 'redis' && { catalog: catalogOf(record) }),
+      port: record.port, volume: volumeName(record), status,
       canStart: !record.deleting && (!record.created || Boolean(target.volume)) && (!record.container || Boolean(target.container)),
       canStop: target.status === 'running',
       canDelete: !target.container || ['created', 'exited'].includes(target.status) };
@@ -221,14 +228,16 @@ export function developmentDatabase({ registry, verifyShared, command = run, pro
       while (reserved(sqlServerPort) && sqlServerPort < 65535) sqlServerPort++;
       let mongoPort = 57017;
       while (reserved(mongoPort) && mongoPort < 65535) mongoPort++;
-      return { status: 'absent', port, mysqlPort, sqlServerPort, mongoPort, ...await developmentOptions(project, Object.keys(engines)) };
+      let redisPort = 56379;
+      while (reserved(redisPort) && redisPort < 65535) redisPort++;
+      return { status: 'absent', port, mysqlPort, sqlServerPort, mongoPort, redisPort, ...await developmentOptions(project, Object.keys(engines)) };
     }
     const { cli, daemon } = await dockerSession(command, signal);
     valid(record, project, daemon);
     const target = await owned(cli, record);
     const accepting = await ready(cli, record, target);
     const options = accepting ? await connections(project, record.directory, engineOf(record)).catch(() => []) : [];
-    const archiveRestore = { sqlserver: sqlServerRestoreAllowed, mongodb: mongoRestoreAllowed }[engineOf(record)];
+    const archiveRestore = { sqlserver: sqlServerRestoreAllowed, mongodb: mongoRestoreAllowed, redis: redisRestoreAllowed }[engineOf(record)];
     const capabilities = accepting && (archiveRestore ?
       { backup: true, restore: await archiveRestore(cli, target.container, record) } :
       await databaseTransferCapabilities({ engine: engineOf(record), container: target.container, command: (_, args, options) => cli(args, options), signal }));
@@ -239,7 +248,7 @@ export function developmentDatabase({ registry, verifyShared, command = run, pro
   async function client(project, endpoint, signal, expectedTargetId) {
     await registry.ready;
     const record = current(project);
-    if (!record || engineOf(record) === 'mongodb' || endpoint.engine !== engineOf(record) || endpoint.host !== host ||
+    if (!record || !Object.hasOwn(targetFlag, engineOf(record)) || endpoint.engine !== engineOf(record) || endpoint.host !== host ||
         endpoint.port !== record.port || endpoint.name !== record.name) return;
     if (expectedTargetId && historyTargetId(project, record) !== expectedTargetId) throw new Error(changed);
     assertProject(project);
@@ -361,9 +370,15 @@ export function developmentDatabase({ registry, verifyShared, command = run, pro
         if (!record.mongoDatabase) throw new Error(changed);
         await mongoDevelopment(cli, target.container, record).identity();
       }
+      if (engine === 'redis') await redisDevelopment(cli, target.container, record).verify();
       return target;
     }
-    const endpoints = [{ host, engine, port: record.port, name: record.name }];
+    const endpoints = [{ host, engine, port: record.port, name: catalogOf(record) }];
+    if (engine === 'redis') {
+      const adapter = await redisArchiveTarget({ cli, record, verify, signal,
+        identity: databaseKey(daemon, record.container, record.created, record.key), beginWrite: () => { writing = true; } });
+      return { ...adapter, endpoints };
+    }
     if (engine === 'mongodb') {
       const adapter = await mongoArchiveTarget({ cli, record, verify, signal,
         identity: databaseKey(daemon, record.container, record.created, record.mongoDatabase), beginWrite: () => { writing = true; } });
@@ -415,7 +430,8 @@ export function developmentDatabase({ registry, verifyShared, command = run, pro
       if (mode === 'create' && (!expiry || Number(expiry) <= Date.now() || payload.plan !== plan || payload.confirm !== name)) throw new Error(stale);
       if (reserved(port) || !await probePort(port)) throw new Error('Choose a free port for the development database.');
       if (mode === 'preview') return { plan, name, port, host, image: engines[engine].image, targetId, directory, engine,
-        volume: volumeName({ key, engine }), connections: settings, ...(engine === 'sqlserver' && { terms: sqlServerTerms }) };
+        volume: volumeName({ key, engine }), connections: settings, ...(engine === 'sqlserver' && { terms: sqlServerTerms }),
+        ...(engine === 'redis' && { catalog: catalogOf({ engine }) }) };
       throwIfCancelled(signal);
       record = { owner: owner(project), daemon, name, port, key, directory, engine };
       await persist(project, record);
@@ -442,15 +458,19 @@ export function developmentDatabase({ registry, verifyShared, command = run, pro
         const variables = engine === 'sqlserver' ? ['ACCEPT_EULA=Y', 'MSSQL_PID=Developer', 'MSSQL_SA_PASSWORD'] :
           engine === 'mysql' ? ['MYSQL_DATABASE=' + record.name, 'MYSQL_USER=' + user, 'MYSQL_PASSWORD', 'MYSQL_ROOT_PASSWORD', 'MYSQL_ROOT_HOST=localhost'] :
           engine === 'mongodb' ? ['MONGO_INITDB_ROOT_USERNAME=' + mongoRoot, 'MONGO_INITDB_ROOT_PASSWORD', mongoPassword] :
+          engine === 'redis' ? [redisPassword, redisAdminPassword, 'STACKFORGE_REDIS_OWNER=' + record.key] :
           ['POSTGRES_DB=' + record.name, 'POSTGRES_USER=' + user, 'POSTGRES_PASSWORD'];
         const extraEnv = { [passwordKey]: (engine === 'sqlserver' ? 'Aa1!' : '') + randomBytes(24).toString('hex'),
           ...(engine === 'mongodb' && { MONGO_INITDB_ROOT_PASSWORD: randomBytes(24).toString('hex') }),
+          ...(engine === 'redis' && { [redisAdminPassword]: randomBytes(24).toString('hex') }),
           ...(engine === 'mysql' && { MYSQL_ROOT_PASSWORD: randomBytes(24).toString('hex') }) };
         await mutate(cli, ['container', 'create', '--name', nameOf(record), '--label', label + '=' + record.key, '--network', 'bridge',
           '--publish', host + ':' + record.port + ':' + servicePort, '--mount', 'type=volume,src=' + volumeName(record) + ',dst=' + data,
           ...(engine === 'mongodb' ? ['--tmpfs', mongoTmpfs + ':' + mongoTmpfsOptions] : []),
+          ...(engine === 'redis' ? ['--entrypoint', 'sh'] : []),
           ...variables.flatMap(value => ['--env', value]), image,
-          ...(engine === 'mysql' ? ['--log-bin-trust-function-creators=ON'] : [])],
+          ...(engine === 'mysql' ? ['--log-bin-trust-function-creators=ON'] : []),
+          ...(engine === 'redis' ? ['-ec', redisBootstrap] : [])],
         { timeout: engine === 'sqlserver' ? 360000 : 180000, extraEnv });
         target = await owned(cli, record);
       }
@@ -471,6 +491,7 @@ export function developmentDatabase({ registry, verifyShared, command = run, pro
         const mongoDatabase = await mongoDevelopment(cli, target.container, record).initialize(signal);
         if (!record.mongoDatabase) await persist(project, { ...record, mongoDatabase });
       }
+      if (engine === 'redis') await redisDevelopment(cli, target.container, record).wait(signal);
     } else if (mode === 'stop' && target.container && target.status === 'running') {
       await mutate(cli, ['container', 'stop', target.container], { timeout: 30000 });
     } else if (mode === 'delete') {
@@ -493,7 +514,7 @@ export function developmentDatabase({ registry, verifyShared, command = run, pro
       if (requirement.style === 'mysql-fields') return saveMysqlEnvironment(project, { requirementId: requirement.id, revision: requirement.revision,
         host, port: record.port, name: record.name, user, password }, signal);
       const result = await saveDatabaseEnvironment(project, { requirementId: requirement.id, revision: requirement.revision,
-        value: scheme + '://' + user + ':' + password + '@' + host + ':' + record.port + '/' + record.name +
+        value: scheme + '://' + user + ':' + password + '@' + host + ':' + record.port + '/' + catalogOf(record) +
           (engine === 'mongodb' ? '?authSource=' + record.name : '') }, signal);
       return result;
     }

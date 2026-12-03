@@ -7,9 +7,9 @@ const checksum = value => createHash('sha256').update(value).digest('hex');
 const versions = /^\d{1,2}\.\d+(?:\.\d+)?$/;
 const signatures = {
   postgres: Buffer.from('PGDMP'), mysql: Buffer.from('-- MySQL dump '), sqlite: Buffer.from('SQLite format 3\0'), sqlserver: sqlServerBackupSignature,
-  mongodb: mongoBackupSignature
+  mongodb: mongoBackupSignature, redis: Buffer.from('REDIS')
 };
-const extensions = { postgres: 'pg.dump', mysql: 'mysql.sql', sqlite: 'sqlite', sqlserver: 'sqlserver.bak', mongodb: 'mongodb.archive' };
+const extensions = { postgres: 'pg.dump', mysql: 'mysql.sql', sqlite: 'sqlite', sqlserver: 'sqlserver.bak', mongodb: 'mongodb.archive', redis: 'redis.rdb' };
 const unreadable = 'The backup checksum, metadata, or database format is invalid.';
 export const archiveLimit = backupLimit + 4096;
 export const postgresArchiveLimit = postgresBackupLimit + 4096;
@@ -101,6 +101,7 @@ function checkVersion(engine, version, targetVersion) {
   const compatible = versions.test(targetVersion ?? '') && (engine === 'postgres' ? source[0] <= target[0] :
     engine === 'mysql' ? source[0] === target[0] && source[1] <= target[1] :
     engine === 'sqlserver' ? source[0] === 16 && target[0] === 16 && (source[1] < target[1] || source[1] === target[1] && source[2] <= target[2]) :
+    engine === 'redis' ? source[0] === target[0] && source[1] === target[1] :
     source[0] === target[0]);
   if (!compatible) throw new Error('The backup database version is incompatible with the restore target.');
 }
