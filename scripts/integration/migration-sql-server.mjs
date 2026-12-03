@@ -50,7 +50,15 @@ public class ${name} : Migration { }`);
     External: 'Server=tcp:sql.stackforge.invalid,1433;Database=external_fixture;User Id=operator;Password=fixture-only;Encrypt=True;'
   } }));
 
-  app = createApp({ stateDir, databaseAdapters: { developmentPostgres: { async command(program, args, options) {
+  const localCommand = async (program, args, options) => {
+    assert.equal(program, 'sqlcmd');
+    assert.equal(args.includes(password), false);
+    const address = args.indexOf('-S') + 1;
+    assert.equal(args[address], 'tcp:127.0.0.1,' + port);
+    const localArgs = args.with(address, 'tcp:127.0.0.1,1433');
+    return docker(['exec', '-e', 'SQLCMDPASSWORD', containerId, cli, ...localArgs], options);
+  };
+  app = createApp({ stateDir, databaseAdapters: { command: localCommand, developmentPostgres: { async command(program, args, options) {
     try { return await run(program, args, options); }
     catch (error) {
       const input = options?.input?.toString();
@@ -59,14 +67,7 @@ public class ${name} : Migration { }`);
       }
       throw error;
     }
-  } } }, localDatabase: { async command(program, args, options) {
-    assert.equal(program, 'sqlcmd');
-    assert.equal(args.includes(password), false);
-    const address = args.indexOf('-S') + 1;
-    assert.equal(args[address], 'tcp:127.0.0.1,' + port);
-    const localArgs = args.with(address, 'tcp:127.0.0.1,1433');
-    return docker(['exec', '-e', 'SQLCMDPASSWORD', containerId, cli, ...localArgs], options);
-  } } });
+  } } }, localDatabase: { command: localCommand } });
   app.listen(0, '127.0.0.1');
   await once(app, 'listening');
   const origin = 'http://127.0.0.1:' + app.address().port;
