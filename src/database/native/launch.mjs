@@ -1,17 +1,22 @@
 import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
-import { run, throwIfCancelled } from '../../platform/process.mjs';
+import { throwIfCancelled } from '../../platform/process.mjs';
 
 export const nativeStartFailed = 'The native database did not start. Check the local port and database installation.';
 
-export async function launchNativeDatabase(driver, { initFile, expected, command = run, signal, timeout = 45000 } = {}) {
+export async function launchNativeDatabase(driver, { initFile, expected, signal, timeout = 45000 } = {}) {
   throwIfCancelled(signal);
   let child;
   let exited = false;
   let failure;
   if (driver.windowsStart) {
     try {
-      await command(driver.windowsStart.program, driver.windowsStart.args, { env: driver.env, timeout: 44000 });
+      // The service can inherit handles from pg_ctl. Wait for pg_ctl itself, with no pipe to keep open.
+      const control = spawn(driver.windowsStart.program, driver.windowsStart.args, { env: driver.env, windowsHide: true,
+        stdio: 'ignore', signal: AbortSignal.timeout(44000) });
+      const [code] = await once(control, 'exit');
+      if (code !== 0) throw new Error('pg_ctl exited with code ' + code + '.');
     } catch (error) { throw new Error(nativeStartFailed, { cause: error }); }
   } else {
     child = spawn(driver.program, [...driver.args, ...(initFile ? ['--init-file=' + initFile] : [])], {

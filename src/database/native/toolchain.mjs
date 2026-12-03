@@ -9,6 +9,8 @@ const engines = {
   postgres: { server: 'postgres', initialize: 'initdb', control: 'pg_ctl', client: 'psql' },
   mysql: { server: 'mysqld', client: 'mysql', control: 'mysqladmin' }
 };
+const archiveTools = { postgres: ['pg_dump', 'pg_restore'], mysql: ['mysqldump'] };
+export const nativeVersionFamily = (engine, version) => version?.split('.').slice(0, engine === 'mysql' ? 2 : 1).join('.');
 
 export function nativeDatabaseEnvironment(environment = process.env) {
   return { ...Object.fromEntries(Object.entries(environment).filter(([key]) => !/^(?:PG|MYSQL|MARIADB)/i.test(key))), LC_ALL: 'C' };
@@ -49,7 +51,8 @@ export async function findNativeDatabaseTools(engine, { binDirectory, command = 
     throwIfCancelled(signal);
     let directory;
     try { directory = await realpath(absoluteDirectory(candidate)); } catch { continue; }
-    const files = await Promise.all(Object.entries(names).map(async ([role, name]) => {
+    const archives = archiveTools[engine];
+    const files = await Promise.all([...Object.entries(names), ...archives.map(name => [name, name])].map(async ([role, name]) => {
       const locations = [directory];
       if (platform === 'linux' && engine === 'mysql' && ['sbin', 'bin'].includes(basename(directory)) && role !== 'server') {
         locations.push(join(dirname(directory), 'bin'));
@@ -67,10 +70,12 @@ export async function findNativeDatabaseTools(engine, { binDirectory, command = 
     }));
     const server = files.find(file => file?.role === 'server');
     found ||= Boolean(server);
-    if (!supported(engine, server?.version) || files.some(file => !file || file.version !== server.version)) continue;
-    const identity = createHash('sha256').update(JSON.stringify(files)).digest('hex');
+    const required = files.slice(0, Object.keys(names).length);
+    if (!supported(engine, server?.version) || required.some(file => !file || file.version !== server.version)) continue;
+    const usable = files.filter(file => file?.version === server.version);
+    const identity = createHash('sha256').update(JSON.stringify(required)).digest('hex');
     return { status: 'ready', directory, version: server.version, identity,
-      programs: Object.fromEntries(files.map(({ role, path }) => [role, path])) };
+      programs: Object.fromEntries(usable.map(({ role, path }) => [role, path])) };
   }
   return { status: found ? 'incompatible' : 'missing' };
 }

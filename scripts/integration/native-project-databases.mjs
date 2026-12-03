@@ -26,12 +26,14 @@ async function verify() {
   for (const [engine, factory] of [['postgres', nativePostgres], ['mysql', nativeMysql]]) {
     const toolchain = await findNativeDatabaseTools(engine);
     assert.equal(toolchain.status, 'ready', engine + ' native binaries');
+    console.log('Detected native ' + engine + ' ' + toolchain.version + '.');
     const data = join(root, engine, 'data');
     await mkdir(dirname(data));
     const credentials = { admin: randomBytes(24).toString('hex'), application: randomBytes(24).toString('hex') };
     const driver = factory({ toolchain, data, name: 'fixture_database', port: await freePort(), credentials });
     if (engine === 'postgres') await withNativeBootstrapFile(root, credentials.admin + '\n', driver.initialize);
     else await driver.initialize();
+    console.log('Initialized the native ' + engine + ' data directory.');
     let running;
     try {
       running = engine === 'postgres' ? await launchNativeDatabase(driver) :

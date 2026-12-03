@@ -1,7 +1,7 @@
 import { dirname, join, resolve } from 'node:path';
 import { run } from '../../platform/process.mjs';
 import { projectPathKey } from '../../projects/project-config.mjs';
-import { nativeDatabaseEnvironment } from './toolchain.mjs';
+import { nativeDatabaseEnvironment, nativeVersionFamily } from './toolchain.mjs';
 
 export const nativeHost = '127.0.0.1';
 export const nativeUser = 'stackforge';
@@ -46,14 +46,22 @@ export function nativePostgres({ command = run, toolchain, data, name, port, cre
     inspect,
     async configure(identity) {
       if (await inspect(identity) !== identity) throw new Error(nativeIdentityChanged);
-      await query(`SELECT format('CREATE ROLE %I LOGIN PASSWORD %L', '${nativeUser}', '${credentials.application}')
+      await query(`SELECT system_identifier::text = '${identity}' AND NOT pg_is_in_recovery() AS verified FROM pg_control_system() \\gset
+        \\if :verified
+        SELECT format('CREATE ROLE %I LOGIN PASSWORD %L', '${nativeUser}', '${credentials.application}')
         WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${nativeUser}')
         \\gexec
+        GRANT EXECUTE ON FUNCTION pg_catalog.pg_control_system() TO ${nativeUser};
         SELECT format('CREATE DATABASE %I OWNER %I', '${name}', '${nativeUser}')
         WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = '${name}')
-        \\gexec`);
+        \\gexec
+        \\else
+        SELECT 1/0;
+        \\endif`);
       const owns = await query(`SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname = '${name}';`);
-      if (owns !== nativeUser || await query('SELECT current_user;', { database: name, user: nativeUser, secret: credentials.application }) !== nativeUser) {
+      if (owns !== nativeUser) throw new Error(nativeIdentityChanged);
+      await query(`GRANT EXECUTE ON FUNCTION pg_catalog.pg_control_system() TO ${nativeUser};`, { database: name });
+      if (await query('SELECT current_user;', { database: name, user: nativeUser, secret: credentials.application }) !== nativeUser) {
         throw new Error(nativeIdentityChanged);
       }
     },
@@ -79,7 +87,8 @@ export function nativeMysql({ command = run, toolchain, data, name, port, creden
     const output = await query('SELECT @@server_uuid, @@datadir, @@port, @@bind_address, VERSION(), @@global.read_only;', { operationSignal });
     const [identity, directory, actualPort, address, version, readOnly] = output.split('\t');
     if (!/^[a-f\d-]{36}$/i.test(identity) || expected && expected !== identity || !directory || projectPathKey(resolve(directory)) !== projectPathKey(data) ||
-        actualPort !== String(port) || address !== nativeHost || !version?.startsWith(toolchain.version) || readOnly !== '0') throw new Error(nativeIdentityChanged);
+        actualPort !== String(port) || address !== nativeHost || nativeVersionFamily('mysql', version) !== nativeVersionFamily('mysql', toolchain.version) ||
+        readOnly !== '0') throw new Error(nativeIdentityChanged);
     return identity;
   }
   const account = user => `'${user}'@'${nativeHost}'`;
