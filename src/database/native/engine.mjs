@@ -66,13 +66,13 @@ export function nativePostgres({ command = run, toolchain, data, name, port, cre
 
 export function nativeMysql({ command = run, toolchain, data, name, port, credentials, signal }) {
   checkedOptions({ toolchain, name, port, credentials });
-  const base = nativeDatabaseEnvironment();
+  const base = { ...nativeDatabaseEnvironment(), MYSQL_TEST_LOGIN_FILE: join(data, 'stackforge-unused-login') };
   const { programs } = toolchain;
   const paths = ['--basedir=' + dirname(toolchain.directory), '--datadir=' + data];
   const connection = ['--no-defaults', '--protocol=TCP', '--host=' + nativeHost, '--port=' + port, '--connect-timeout=3',
     '--ssl-mode=VERIFY_CA', '--ssl-ca=' + join(data, 'ca.pem')];
   const query = async (sql, { database, user = nativeAdmin, secret = credentials.admin, operationSignal = signal } = {}) =>
-    (await command(programs.client, [...connection, '--no-login-paths', '--batch', '--raw', '--skip-column-names', '--skip-reconnect',
+    (await command(programs.client, [...connection, '--batch', '--raw', '--skip-column-names', '--skip-reconnect',
       '--local-infile=0', '--user=' + user, ...(database ? ['--database=' + database] : [])],
     { env: { ...base, MYSQL_PWD: secret }, signal: operationSignal, timeout: 15000, stdoutOnly: true, input: Buffer.from(sql + '\n') })).trim();
   async function inspect(expected, operationSignal) {
@@ -90,12 +90,14 @@ export function nativeMysql({ command = run, toolchain, data, name, port, creden
     `CREATE DATABASE IF NOT EXISTS \`${name}\`;`,
     `CREATE USER IF NOT EXISTS ${account(nativeUser)} IDENTIFIED BY '${credentials.application}';`,
     `GRANT ALL PRIVILEGES ON \`${name}\`.* TO ${account(nativeUser)};`
-  ].join('\n');
+  ].join('\n') + '\n';
   return {
     program: programs.server,
+    cwd: data,
     args: ['--no-defaults', ...paths, '--bind-address=' + nativeHost, '--port=' + port, '--skip-name-resolve', '--mysqlx=OFF',
       '--partial-revokes=ON', '--skip-log-bin', '--local-infile=OFF', '--secure-file-priv=NULL',
-      '--pid-file=' + join(data, 'stackforge.pid'), '--log-error=' + join(data, 'stackforge-error.log')],
+      '--pid-file=' + join(data, 'stackforge.pid'), '--log-error=' + join(data, 'stackforge-error.log'),
+      ...(process.platform === 'linux' ? ['--socket=stackforge.sock'] : [])],
     env: base,
     startupSql,
     async initialize() {
@@ -111,7 +113,7 @@ export function nativeMysql({ command = run, toolchain, data, name, port, creden
     },
     async stop(identity) {
       await inspect(identity, null);
-      await command(programs.control, [...connection, '--no-login-paths', '--user=' + nativeAdmin, 'shutdown'],
+      await command(programs.control, [...connection, '--user=' + nativeAdmin, 'shutdown'],
         { env: { ...base, MYSQL_PWD: credentials.admin }, timeout: 27000 });
     }
   };

@@ -15,7 +15,7 @@ export async function launchNativeDatabase(driver, { initFile, expected, command
     } catch (error) { throw new Error(nativeStartFailed, { cause: error }); }
   } else {
     child = spawn(driver.program, [...driver.args, ...(initFile ? ['--init-file=' + initFile] : [])], {
-      windowsHide: true, detached: true, env: driver.env, stdio: 'ignore'
+      windowsHide: true, detached: true, cwd: driver.cwd, env: driver.env, stdio: 'ignore'
     });
     child.once('error', error => { exited = true; failure = error; });
     child.once('exit', () => { exited = true; });
