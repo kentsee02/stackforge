@@ -35,7 +35,7 @@ async function tool(cli, container, program, args, options) {
   const script = `umask 077; cfg=$(mktemp); trap 'rm -f -- "$cfg"' EXIT;
     printf 'password: "%s"\n' "$MONGO_INITDB_ROOT_PASSWORD" > "$cfg";
     timeout 115s "$@" "--config=$cfg"`;
-  return cli(['exec', ...(options.input ? ['-i'] : []), container, 'sh', '-ec', script, 'stackforge', program,
+  return cli(['exec', container, 'sh', '-ec', script, 'stackforge', program,
     '--host=127.0.0.1', '--port=27017', '--username=' + mongoRoot, '--authenticationDatabase=admin', ...args], { timeout: 120000, ...options });
 }
 
@@ -71,8 +71,14 @@ async function importArchive(cli, container, data, target, toName = name => name
   if (!names.length) return;
   const mapping = names.flatMap(name => ['--nsInclude=' + source + '.' + name, '--nsFrom=' + source + '.' + name,
     '--nsTo=' + target + '.' + toName(name)]);
-  await tool(cli, container, 'mongorestore', ['--archive', '--gzip', '--stopOnError', '--maintainInsertionOrder',
-    '--numParallelCollections=1', ...mapping], { input: archive });
+  const path = '/tmp/stackforge-' + randomBytes(16).toString('hex') + '.archive.gz';
+  try {
+    await cli(['exec', '-i', container, 'sh', '-ec', 'umask 077; set -C; cat > "$1"', 'stackforge', path], { input: archive, timeout: 60000 });
+    await tool(cli, container, 'mongorestore', ['--archive=' + path, '--gzip', '--stopOnError', '--maintainInsertionOrder',
+      '--numParallelCollections=1', ...mapping], {});
+  } finally {
+    await cli(['exec', container, 'rm', '-f', '--', path], { signal: null, timeout: 10000 }).catch(() => {});
+  }
 }
 
 async function isolatedRestore(cli, image, data, signal) {

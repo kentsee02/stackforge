@@ -12,7 +12,15 @@ import { mongoDevelopment, mongoMarker } from '../../src/database/docker/mongo-d
 const root = await realpath(await mkdtemp(join(tmpdir(), 'stackforge-development-mongodb-')));
 const stateDir = join(root, 'state/jobs');
 const docker = (args, options) => run('docker', args, { stdoutOnly: true, timeout: 30000, ...options });
-const app = createApp({ stateDir });
+const app = createApp({ stateDir, databaseAdapters: { developmentPostgres: {
+  async command(program, args, options) {
+    try { return await run(program, args, options); }
+    catch (error) {
+      if (args.includes('mongorestore')) console.error(error.message);
+      throw error;
+    }
+  }
+} } });
 app.listen(0, '127.0.0.1');
 await once(app, 'listening');
 const origin = 'http://127.0.0.1:' + app.address().port;
