@@ -60,10 +60,12 @@ export function createDevelopmentPostgres({ $, request, post, state, renderPage,
     if (el('provider-field').hidden) el('provider').value = 'docker';
     const useNative = el('provider').value === 'native';
     const needsTools = useNative && native.status !== 'ready';
-    setText(el('provider-status'), useNative ? (needsTools ? 'Install the matching local database server and command-line tools.' :
+    const unverified = needsTools && native.status === 'unverified';
+    setText(el('provider-status'), useNative ? (needsTools ? unverified ? 'Could not verify the installed database tools. Refresh and try again.' :
+      'Install the matching local database server and command-line tools.' :
       [engines[selected.engine] + ' ' + native.version, 'Uses a dedicated data directory on this computer.']) :
       'Create a dedicated database for this service in local Docker.');
-    el('provider-help').hidden = !needsTools;
+    el('provider-help').hidden = !needsTools || unverified;
     if (needsTools) el('provider-help').href = nativeHelp[selected.engine];
     setText(el('name-label'), selected?.engine === 'redis' ? 'Instance name' : 'Database name');
     el('controls').hidden = !info || info.status === 'absent';

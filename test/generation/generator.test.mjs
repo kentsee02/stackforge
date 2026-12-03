@@ -3,11 +3,25 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, readdir, rm, mkdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { generateProject } from '../../src/generation/generator.mjs';
+import { download, generateProject } from '../../src/generation/generator.mjs';
 import { validateOptions } from '../../src/generation/catalog.mjs';
 import { extractZip } from '../../src/generation/zip.mjs';
 import { createApp } from '../../src/http/server.mjs';
 import { request } from 'node:http';
+
+test('generator retries a temporary server error and surfaces a permanent response', async () => {
+  let attempts = 0;
+  const target = 'https://registry.npmjs.org/some-package/latest';
+  const result = await download(target, { fetchImpl: async () =>
+    ++attempts === 1 ? new Response('temporarily unavailable', { status: 502 }) : Response.json({ version: '1.2.3' }) });
+  assert.deepEqual(result, { version: '1.2.3' });
+  assert.equal(attempts, 2);
+  await assert.rejects(download(target, { fetchImpl: async () => {
+    attempts++;
+    return new Response('not found', { status: 404 });
+  } }), /HTTP 404/);
+  assert.equal(attempts, 3);
+});
 
 function zip(entries) {
   const locals = [], directory = []; let offset = 0;

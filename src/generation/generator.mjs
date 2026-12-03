@@ -1,6 +1,7 @@
 import { mkdir, writeFile, mkdtemp, rename, rm, access, chmod, open, readFile, lstat } from 'node:fs/promises';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
 import metadata from '../../package.json' with { type: 'json' };
 import { hasNodeBackend, validateOptions } from './catalog.mjs';
 import { extractZip } from './zip.mjs';
@@ -13,9 +14,17 @@ import { json, frontendFiles, expressFiles, nestFiles, databaseFiles, devScript,
 const promotedProjectChanged = '已创建的项目位置或标识发生变化，已停止恢复。';
 
 export async function download(url, { fetchImpl = fetch, binary = false, signal } = {}) {
-  throwIfCancelled(signal);
-  const response = await fetchImpl(url, { signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(45_000)]) : AbortSignal.timeout(45_000), headers: { Accept: binary ? 'application/zip' : 'application/json', 'User-Agent': `StackForge/${metadata.version}` } });
-  if (!response.ok) throw new Error(`下载失败（HTTP ${response.status}）：${new URL(url).hostname}`);
+  let response;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    throwIfCancelled(signal);
+    const timeout = AbortSignal.timeout(45_000);
+    response = await fetchImpl(url, { signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+      headers: { Accept: binary ? 'application/zip' : 'application/json', 'User-Agent': `StackForge/${metadata.version}` } });
+    if (response.ok) break;
+    await response.body?.cancel().catch(() => {});
+    if (attempt === 3 || ![500, 502, 503, 504].includes(response.status)) throw new Error(`下载失败（HTTP ${response.status}）：${new URL(url).hostname}`);
+    await delay(500 * attempt, undefined, { signal });
+  }
   if (binary) {
     const reader = response.body.getReader();
     const chunks = []; let length = 0;
