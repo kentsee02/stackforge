@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -101,4 +102,116 @@ test('Tasks combines concurrent projects and generation, protects cancellation, 
   assert.equal(history.length, 4);
   assert.ok(history.every(row => row.status === 'cancelled' && row.finishedAt));
   assert.equal(history.find(row => row.jobId === jobId).id, retried.id);
+});
+
+test('scheduled checks survive restart, claim once and revalidate the approved project', { timeout: 60000 }, async t => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'stackforge-scheduled-checks-')));
+  const stateDir = join(root, 'state', 'jobs');
+  const queue = join(root, 'state', 'scheduled-checks');
+  const path = join(root, 'project');
+  const apps = new Set();
+  let clock = Date.now();
+  async function open() {
+    const app = createApp({ stateDir, scheduledCheckOptions: { now: () => clock, interval: 30 } });
+    apps.add(app);
+    app.listen(0, '127.0.0.1');
+    await once(app, 'listening');
+    const origin = 'http://127.0.0.1:' + app.address().port;
+    const get = async route => (await fetch(origin + '/api/' + route)).json();
+    const { token } = await get('state');
+    return { app, get, async post(route, body, expected = 200, key = token) {
+      const response = await fetch(origin + '/api/' + route, { method: 'POST', headers: { 'Content-Type': 'application/json',
+        'X-StackForge-Token': key }, body: JSON.stringify(body) });
+      const data = await response.json();
+      assert.equal(response.status, expected, data.error);
+      return data;
+    } };
+  }
+  async function close(app) {
+    await app.shutdownTasks();
+    await new Promise(resolve => app.close(resolve));
+    apps.delete(app);
+  }
+  t.after(async () => {
+    for (const app of apps) await close(app);
+    await rm(root, { recursive: true, force: true });
+  });
+  const manifest = (scripts = {}) => writeFile(join(path, 'package.json'), JSON.stringify({ name: 'check-project',
+    scripts: { test: 'node test-run.mjs', build: 'node build-run.mjs', ...scripts } }));
+  await mkdir(path);
+  await manifest();
+  await writeFile(join(path, 'test-run.mjs'), "import { appendFileSync } from 'node:fs'; appendFileSync('runs.txt', 'ran\\n');");
+  await writeFile(join(path, 'build-run.mjs'), "import { existsSync } from 'node:fs'; const timer = setInterval(() => { if (existsSync('release')) clearInterval(timer); }, 30);");
+  let session = await open();
+  const { id: projectId } = await session.post('projects/import', { path }, 201);
+  const route = 'tasks/schedule';
+  const review = (expected = 200, runAt = new Date(clock + 60000).toISOString(), key) =>
+    session.post(route, { mode: 'preview', projectId, checkId: 'root:test', runAt }, expected, key);
+  const confirm = (preview, expected = 201) => session.post(route, { mode: 'confirm', projectId, previewId: preview.previewId }, expected);
+  const schedule = async () => confirm(await review());
+  async function until(predicate) {
+    for (let attempt = 0; attempt < 200; attempt++) {
+      const snapshot = await session.get('tasks');
+      if (predicate(snapshot)) return snapshot;
+      await sleep(60);
+    }
+    assert.fail('Scheduled task did not reach the expected state');
+  }
+  const history = id => until(view => view.history.some(item => item.id === id)).then(view => view.history.find(item => item.id === id));
+
+  await review(403, undefined, 'invalid');
+  await review(409, new Date(clock - 1).toISOString());
+  const original = await review();
+  assert.equal(original.script, 'node test-run.mjs');
+  await manifest({ pretest: 'node --version' });
+  assert.match((await confirm(original, 409)).error, /check changed/);
+  await manifest();
+  const preview = await review();
+  const [first, duplicate] = await Promise.all([confirm(preview), confirm(preview)]);
+  assert.equal(duplicate.id, first.id);
+  const stored = await readFile(join(queue, first.id + '.waiting.json'), 'utf8');
+  assert.doesNotMatch(stored, /node test-run|stackforge-scheduled-checks-/);
+  await assert.rejects(readFile(join(path, 'runs.txt')), { code: 'ENOENT' });
+  await close(session.app);
+
+  session = await open();
+  const other = await open();
+  assert.equal((await session.get('tasks')).scheduled[0].id, first.id);
+  clock += 60001;
+  assert.equal((await history(first.id)).status, 'succeeded');
+  assert.equal(await readFile(join(path, 'runs.txt'), 'utf8'), 'ran\n');
+  await close(other.app);
+  assert.ok((await session.get(`projects/${projectId}/activity`)).entries.some(item => item.id === first.id));
+
+  const waiting = await schedule();
+  await session.post(`projects/${projectId}/run-check`, { check: 'root:build' }, 202);
+  clock += 60001;
+  const busy = await until(view => view.active.some(item => item.action === 'check-build') && view.scheduled.some(item => item.id === waiting.id));
+  assert.equal(busy.history.some(item => item.id === waiting.id), false);
+  await writeFile(join(path, 'release'), '');
+  assert.equal((await history(waiting.id)).status, 'succeeded');
+  assert.equal(await readFile(join(path, 'runs.txt'), 'utf8'), 'ran\nran\n');
+
+  const cancelled = await schedule();
+  assert.equal((await session.post('tasks/cancel', { id: cancelled.id }, 202)).cancelled, true);
+  assert.equal((await history(cancelled.id)).status, 'cancelled');
+  const changed = await schedule();
+  await manifest({ posttest: 'node --version' });
+  clock += 60001;
+  assert.match((await history(changed.id)).reason, /check changed/);
+  assert.equal(await readFile(join(path, 'runs.txt'), 'utf8'), 'ran\nran\n');
+
+  const interrupted = await schedule();
+  const child = spawn(process.execPath, ['-e', '']);
+  await once(child, 'exit');
+  await rename(join(queue, interrupted.id + '.waiting.json'), join(queue, `${interrupted.id}.${child.pid}.claimed.json`));
+  assert.match((await history(interrupted.id)).reason, /Interrupted scheduled check/);
+
+  const replaced = await schedule();
+  await rename(path, join(root, 'original-project'));
+  await mkdir(path);
+  await manifest();
+  clock += 60001;
+  assert.match((await history(replaced.id)).reason, /check changed/);
+  await assert.rejects(readFile(join(path, 'runs.txt')), { code: 'ENOENT' });
 });

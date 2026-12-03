@@ -7,7 +7,7 @@ import { projectPathKey } from './project-config.mjs';
 import { commandDiagnostic, pnpmBuildPackages } from './project-diagnostics.mjs';
 import { directoryIdentity } from '../platform/project-identity.mjs';
 import { inspectRecordedProject } from './project-folder.mjs';
-import { projectChecks, projectGitStatus } from './project-tools.mjs';
+import { checkChanged, prepareProjectCheck, projectCheckId, projectChecks, projectGitStatus } from './project-tools.mjs';
 import { addProjectLogSecrets, databaseRedactor, redactedProcessOutput } from '../database/security/secrets.mjs';
 import { resolveStartup } from './project-startup.mjs';
 import { detectDependencyPlan } from './dependency-plan.mjs';
@@ -45,17 +45,17 @@ export class ProjectOperations {
     if (task?.status === 'failed' && task.projectId === project.id && task.buildApproval) return task.installTarget;
   }
 
-  start(project, action, ports, { checkId, installPlanId, confirmVolume, activity = action, chooseDatabase, record, verifyDeletion } = {}) {
+  start(project, action, ports, { checkId, approval, taskId, installPlanId, confirmVolume, activity = action, chooseDatabase, record, verifyDeletion } = {}) {
     if (this.closing) throw new Error('StackForge is shutting down.');
     const key = projectPathKey(project.path);
     const entry = this.projects.get(key) ?? {};
     if (entry.active) throw new Error('Wait for the current project operation to finish.');
     const kind = action === 'install' ? 'dependencies' : action === 'run-check' ? 'checkTask' : 'databaseTask';
-    if (kind === 'checkTask' && (typeof checkId !== 'string' || !/^(?:(?:root|frontend|backend|(?:service|tool|custom):[a-f0-9]{24}):(?:build|test|lint)|maven:(?:package|test))$/.test(checkId))) {
+    if (kind === 'checkTask' && (typeof checkId !== 'string' || !projectCheckId.test(checkId))) {
       throw new Error('Choose an available project check.');
     }
     const controller = new AbortController();
-    const task = { id: randomUUID(), action: activity, startedAt: new Date().toISOString(), kind,
+    const task = { id: taskId ?? randomUUID(), action: activity, startedAt: new Date().toISOString(), kind,
       phase: kind === 'checkTask' ? checkId : action, status: 'running', controller, log: '', projectId: project.id };
     entry.active = entry[kind] = task;
     this.projects.set(key, entry);
@@ -71,7 +71,7 @@ export class ProjectOperations {
       databaseTask: () => action === 'database-delete'
         ? this.removeDatabase(project, ports, confirmVolume, options.signal, verifyDeletion)
         : this.changeDatabase(project, action, ports, { ...options, chooseDatabase }),
-      checkTask: () => this.runCheck(project, checkId, options)
+      checkTask: () => this.runCheck(project, checkId, options, approval)
     };
     let outcome = 'succeeded';
     task.done = options.loadLogSecrets(project.path).then(() => work[kind]())
@@ -96,7 +96,7 @@ export class ProjectOperations {
       .finally(async () => {
         task.finishing = true;
         output.flush();
-        try { if (record) await record(outcome); }
+        try { if (record) await record(outcome, task.startedAt, task.error); }
         finally {
           task.status = outcome;
           entry.active = undefined;
@@ -133,17 +133,20 @@ export class ProjectOperations {
     return projectGitStatus(project, this.command);
   }
 
-  async runCheck(project, checkId, options) {
-    const checks = await projectChecks(project);
+  async runCheck(project, checkId, options, approval) {
+    let { check } = await prepareProjectCheck(project, checkId).catch(error => {
+      if (approval) throw new Error(checkChanged);
+      throw error;
+    });
     throwIfCancelled(options.signal);
-    const check = checks.find(item => item.id === checkId);
-    if (!check) throw new Error('This project check is no longer available.');
-    const identity = check.tool === 'custom' ? project.customChecks.identity : project.startup?.identity ?? project.cloneIdentity ?? project.folderIdentity;
-    const { commands: [verified] } = await resolveStartup(project, [check], identity);
-    if (projectPathKey(verified.cwd) !== projectPathKey(check.cwd)) throw new Error('This project check is no longer available.');
+    await options.loadLogSecrets(check.cwd);
+    if (approval) {
+      const reviewed = await prepareProjectCheck(project, checkId, true).catch(() => { throw new Error(checkChanged); });
+      if (reviewed.approval !== approval) throw new Error(checkChanged);
+      check = reviewed.check;
+    }
     throwIfCancelled(options.signal);
     const config = { ...options, cwd: check.cwd };
-    await options.loadLogSecrets(check.cwd);
     options.log(`[${check.directory}] ${check.command}\n`);
     if (check.tool === 'maven') await maven(check.args, config, this.command, check.wrapper);
     else if (check.tool === 'npm') await npm(['run', check.name], config);

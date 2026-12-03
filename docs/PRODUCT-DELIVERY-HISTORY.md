@@ -2,6 +2,11 @@
 
 This archive preserves release work and regression notes. Current priorities are in the [product backlog](PRODUCT-BACKLOG.md). Reproducible adapter cases are in the [migration test matrix](MIGRATION-TEST-CASES.md).
 
+## v0.68.0 Deferred project checks
+
+- Schedule a build, test, or lint check for a local date and time. Review the actual command and target before confirming. View and cancel scheduled checks from Tasks.
+- Preserve waiting checks across restarts and use the existing operation to dispatch when the project is idle. Reverify the approved check and its directory before launching. The integration tests exercise duplicate confirmation, concurrent dispatch, interrupted claims, stale check definitions, and replaced project directories.
+
 ## v0.67.1 External SQL Server recovery assessment
 
 - Documented the different identity, permissions, TLS and storage requirements for native and remote SQL Server. Project-owned recovery remains the available StackForge archive workflow. Native connection checks now explain that boundary.

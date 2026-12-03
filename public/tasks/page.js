@@ -28,9 +28,9 @@ function taskRow(task) {
   const action = document.createElement('strong');
   action.id = 'task-action-' + task.id;
   setText(action, labels[task.action]);
-  const link = document.createElement('a');
+  const link = document.createElement(task.projectMissing ? 'span' : 'a');
   link.id = 'task-link-' + task.id;
-  link.href = task.jobId ? '/?job=' + encodeURIComponent(task.jobId) + '#activity' : '/projects?project=' + encodeURIComponent(task.projectId);
+  if (!task.projectMissing) link.href = task.jobId ? '/?job=' + encodeURIComponent(task.jobId) + '#activity' : '/projects?project=' + encodeURIComponent(task.projectId);
   link.textContent = task.name;
   const time = document.createElement('time');
   time.className = 'task-time';
@@ -38,8 +38,14 @@ function taskRow(task) {
   const outcome = document.createElement('span');
   outcome.className = 'task-status';
   outcome.dataset.status = task.status;
-  setText(outcome, outcomes[task.status]);
+  setText(outcome, task.status === 'scheduled' ? 'Scheduled' : outcomes[task.status]);
   main.append(action, link, time);
+  if (task.reason) {
+    const reason = document.createElement('span');
+    reason.className = 'hint';
+    setText(reason, task.reason);
+    main.append(reason);
+  }
   row.append(main, outcome);
   if (task.canCancel) {
     const button = document.createElement('button');
@@ -71,7 +77,7 @@ function renderList(id, rows) {
     list.replaceChildren(...rows.map(taskRow));
     if (focused) {
       const target = $(focused);
-      const heading = $(id === 'active-tasks' ? 'active-task-title' : 'task-history-title');
+      const heading = $({ 'active-tasks': 'active-task-title', 'scheduled-tasks': 'scheduled-task-title', 'recent-tasks': 'task-history-title' }[id]);
       (target && !target.disabled ? target : heading).focus();
     }
     list.dataset.key = key;
@@ -82,14 +88,17 @@ function renderList(id, rows) {
 function render() {
   showMessage('task-feedback', feedback);
   if (!snapshot) return;
-  const { active, history, limited, historyUnavailable } = snapshot;
+  const { active, scheduled = [], history, limited, historyUnavailable, scheduleUnavailable } = snapshot;
   const query = $('task-search').value.trim().toLocaleLowerCase();
   const status = $('task-status').value;
   const visible = history.filter(task => (status === 'all' || task.status === status) &&
     (!query || [task.name, labels[task.action], translate(labels[task.action])].some(value => value?.toLocaleLowerCase().includes(query))));
   renderList('active-tasks', active);
+  renderList('scheduled-tasks', scheduled);
   renderList('recent-tasks', visible);
   $('active-task-empty').hidden = active.length > 0;
+  $('scheduled-task-empty').hidden = scheduled.length > 0 || Boolean(scheduleUnavailable);
+  showMessage('scheduled-task-notice', scheduleUnavailable ? 'Scheduled task storage is temporarily unavailable.' : '');
   $('history-task-empty').hidden = visible.length > 0;
   showMessage('history-task-empty', history.length ? 'No recent tasks match these filters.' : 'Finished tasks will appear here.');
   showMessage('history-task-notice', historyUnavailable ? 'Some task history is temporarily unavailable.' :
@@ -103,7 +112,7 @@ async function load() {
   loading = true;
   try {
     snapshot = await request('/api/tasks');
-    for (const id of pending) if (!snapshot.active.some(task => task.id === id && task.canCancel)) pending.delete(id);
+    for (const id of pending) if (![...snapshot.active, ...(snapshot.scheduled ?? [])].some(task => task.id === id && task.canCancel)) pending.delete(id);
     if (feedback === 'Loading tasks…' || feedback === 'Could not load tasks. Reconnecting…') feedback = '';
   } catch { feedback = 'Could not load tasks. Reconnecting…'; }
   finally {
@@ -120,10 +129,10 @@ async function cancel({ id, action }) {
   if (button) button.disabled = true;
   try {
     const { token } = await request('/api/state');
-    await request('/api/tasks/cancel', { method: 'POST', headers: {
+    const result = await request('/api/tasks/cancel', { method: 'POST', headers: {
       'Content-Type': 'application/json', 'X-StackForge-Token': token
     }, body: JSON.stringify({ id }) });
-    feedback = ['database-migrate', 'database-rollback'].includes(action) ?
+    feedback = result.cancelled ? 'Scheduled check cancelled.' : ['database-migrate', 'database-rollback'].includes(action) ?
       'Cancellation requested. Check database history before starting again.' : 'Cancellation requested.';
   } catch (error) {
     pending.delete(id);

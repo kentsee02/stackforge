@@ -17,7 +17,8 @@ function projectDetails(project) {
       hasInstallCommands: Boolean(startup?.services.some(service => service.installCommand)) }) };
 }
 
-export function createProjectQueries({ projects, projectConfig, runtime, operations, removals, databaseOperation, activity, databaseActivity }) {
+export function createProjectQueries({ projects, projectConfig, runtime, operations, removals, databaseOperation, activity, databaseActivity,
+  scheduledActivity = () => ({ entries: [] }) }) {
   async function describe(project) {
     return { ...projectDetails(project), ...(project.unmanaged && { hasComposeDatabase: await hasImportedCompose(project) }) };
   }
@@ -73,7 +74,7 @@ export function createProjectQueries({ projects, projectConfig, runtime, operati
 
   async function inspect(project, view) {
     if (view === 'activity') {
-      const histories = await Promise.all([activity(project), databaseActivity(project)]);
+      const histories = await Promise.all([activity(project), databaseActivity(project), scheduledActivity(project)]);
       const entries = histories.flatMap(({ entries }) => entries).sort((a, b) => b.finishedAt.localeCompare(a.finishedAt));
       return { entries: entries.slice(0, recentOperationLimit), limited: histories.some(history => history.limited) };
     }

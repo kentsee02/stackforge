@@ -1,7 +1,7 @@
-import { setText } from '/i18n.js';
+import { setText, translate } from '/i18n.js';
 
-export function createProjectToolsPanel({ $, request, showMessage, renderOutput, state, selectedId, renderPage: render, act }) {
-  let toolsView;
+export function createProjectToolsPanel({ $, request, post, showMessage, renderOutput, state, selectedId, renderPage: render, act }) {
+  let toolsView, scheduling, scheduledFor;
 
   const checkStates = { running: 'Check running…', cancelling: 'Cancelling check…', succeeded: 'Check passed', failed: 'Check failed', cancelled: 'Check cancelled' };
   const checkScopes = { root: 'Project · {command}', frontend: 'Frontend · {command}', backend: 'Backend · {command}', maven: 'Backend · {command}' };
@@ -70,6 +70,9 @@ export function createProjectToolsPanel({ $, request, showMessage, renderOutput,
     $('check-command').disabled = unavailable || view.loading || !loaded;
     $('run-check').disabled = busy || unavailable || view.loading || !loaded;
     $('run-check').hidden = active;
+    $('check-schedule').hidden = active;
+    $('check-schedule').disabled = unavailable || Boolean(project.offline) || view.loading || !loaded;
+    $('check-schedule-message').hidden = scheduledFor !== project.id;
     $('check-cancel').hidden = !active;
     $('check-cancel').disabled = Boolean(state.pending) || status === 'cancelling';
     showMessage($('check-message'), view.loading ? 'Reading available checks…' : view.data && !loaded ? 'No build, test, or lint commands were found.' : loaded && busy ? 'Stop the project before running checks.' : '');
@@ -150,6 +153,85 @@ export function createProjectToolsPanel({ $, request, showMessage, renderOutput,
     invalidateChecks(id);
     checkConfigMessage = { id, message: 'Custom check commands saved.' };
   }
+
+  function localTime(date) {
+    return new Date(+date - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+  }
+
+  function renderSchedule() {
+    if (!scheduling) return;
+    const { preview, working, error } = scheduling;
+    $('check-schedule-time').disabled = Boolean(working);
+    $('check-schedule-cancel').disabled = Boolean(working);
+    $('check-schedule-submit').disabled = Boolean(working);
+    $('check-schedule-submit').className = preview ? 'primary' : 'secondary';
+    setText($('check-schedule-submit'), working ? 'Checking schedule…' : preview ? 'Confirm schedule' : 'Review schedule');
+    $('check-schedule-review').hidden = !preview;
+    $('check-schedule-error').hidden = !error;
+    showMessage($('check-schedule-error'), error);
+    if (!preview) return;
+    $('check-schedule-target').textContent = `${preview.project} · ${preview.directory === '.' ? translate('Project root') : preview.directory}`;
+    $('check-schedule-command').textContent = preview.command;
+    $('check-schedule-script').textContent = preview.script ?? '';
+    $('check-schedule-script').hidden = !preview.script;
+    const time = $('check-schedule-review-time');
+    time.dateTime = preview.runAt;
+    time.textContent = new Intl.DateTimeFormat(document.documentElement.lang, { dateStyle: 'medium', timeStyle: 'long' }).format(new Date(preview.runAt));
+  }
+
+  $('check-schedule').addEventListener('click', () => {
+    const checkId = $('check-command').value;
+    if (!checkId || !selectedId()) return;
+    scheduling = { projectId: selectedId(), checkId };
+    const field = $('check-schedule-time');
+    field.min = localTime(new Date(Date.now() + 60_000));
+    field.value = localTime(new Date(Date.now() + 15 * 60_000));
+    renderSchedule();
+    $('check-schedule-dialog').showModal();
+  });
+  $('check-schedule-time').addEventListener('input', () => {
+    if (!scheduling) return;
+    scheduling.preview = scheduling.error = undefined;
+    renderSchedule();
+  });
+  $('check-schedule-cancel').addEventListener('click', () => $('check-schedule-dialog').close());
+  $('check-schedule-dialog').addEventListener('cancel', event => { if (scheduling?.working) event.preventDefault(); });
+  $('check-schedule-dialog').addEventListener('close', () => { scheduling = undefined; });
+  $('language').addEventListener('change', renderSchedule);
+  $('check-schedule-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    const draft = scheduling;
+    if (!draft || draft.working) return;
+    const value = $('check-schedule-time').value;
+    const date = new Date(value);
+    if (!(+date > Date.now()) || localTime(date) !== value) {
+      draft.error = 'Choose an available check and a future date and time.';
+      renderSchedule();
+      return;
+    }
+    draft.working = true;
+    draft.error = undefined;
+    renderSchedule();
+    try {
+      const { token } = await request('/api/state');
+      const { projectId, checkId, preview } = draft;
+      const data = await post('/api/tasks/schedule', token, preview ? { mode: 'confirm', projectId, previewId: preview.previewId } :
+        { mode: 'preview', projectId, checkId, runAt: date.toISOString() }, 12000);
+      if (preview) {
+        scheduledFor = projectId;
+        $('check-schedule-dialog').close();
+      } else draft.preview = data;
+    } catch (error) {
+      draft.error = error.message;
+      if (!['TypeError', 'TimeoutError', 'AbortError'].includes(error.name)) draft.preview = undefined;
+    }
+    finally {
+      draft.working = false;
+      renderSchedule();
+      if (scheduling === draft && draft.preview) $('check-schedule-submit').focus();
+      render();
+    }
+  });
 
   for (const tool of ['checks', 'git']) {
     $('project-' + tool).addEventListener('toggle', () => loadProjectTool(tool, true));

@@ -138,6 +138,13 @@
 .project-check-field { flex: 1 1 185px; min-width: 0; font-size: 13px; }
 .project-check-field select { display: block; width: 100%; min-height: 36px; margin-top: 4px; padding: 5px 8px; color: var(--text); background: var(--surface); border: 1px solid var(--control); border-radius: 6px; }
 .project-check-form .secondary { margin: 0; }
+#check-schedule-time { width: 100%; max-width: none; margin-top: 6px; color: var(--text); }
+#check-schedule-review { margin-block: 12px; padding-block: 10px; border-block: 1px solid var(--border); overflow-wrap: anywhere; }
+#check-schedule-review p { margin: 0 0 4px; font-weight: 600; }
+#check-schedule-review :is(code, time, pre) { display: block; margin-block: 4px; }
+#check-schedule-review pre { max-height: 130px; overflow: auto; white-space: pre-wrap; }
+#check-schedule-review time { color: var(--muted); }
+#check-schedule-submit { width: auto; min-height: 36px; padding-inline: 14px; }
 #project-activity-status:empty { display: none; }
 .project-activity-list { list-style: none; padding: 0; margin: 8px 0 12px; }
 .project-activity-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 2px 12px; padding: 8px 0; border-bottom: 1px solid var(--border); }
@@ -154,6 +161,8 @@
 @media (max-width: 600px) {
   .project-check-field { flex-basis: 100%; }
   .project-check-field select, .project-check-form .secondary, #git-refresh, #project-activity-refresh { min-height: 44px; }
+  #check-schedule-time { min-height: 44px; font-size: 16px; }
+  #check-schedule-form .project-trash-actions button { min-height: 44px; }
   .project-check-field select { font-size: 16px; }
 }
 #dependency-log { margin-top: 8px; }

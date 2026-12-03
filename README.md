@@ -72,6 +72,8 @@ In **Projects**, select a project and open **Project activity** to see up to 50 
 
 Open **Tasks** from the workspace navigation to see running work across projects and filter the 50 most recent outcomes. Select a project name to open its details, or select a creation task to see its progress, logs and recovery options. Eligible running tasks offer **Cancel task**. Each workflow keeps its existing execution and cancellation rules.
 
+To schedule a build, test, or lint check, open **Projects → Build, test & lint**, select a check, and choose **Run later**. Pick a local date and time, review the project, directory and command, then confirm. **Tasks → Scheduled tasks** shows upcoming checks and lets you cancel them. A due check waits until StackForge is open and the project is idle, including after a restart. StackForge compares the approved check definition and project directory with their current state before launching. Review and schedule the check again if it changed or was interrupted.
+
 On Windows, StackForge uses the built-in .NET Framework compiler to prepare a local helper for cancellable npm installs and checks. Windows tracks each invocation and its descendants together, so cancelling one task leaves parallel npm tasks running.
 
 **Install dependencies** runs npm or the Maven Wrapper for StackForge-generated projects. To define a custom install for an external project, add a trusted **Install command** in Startup configuration. A service can have an install command alone, which is useful for a workspace root or a library. Custom commands run in order from their respective folders and skip blank entries. Starting a project runs its startup commands only. The installation log shows progress and errors, and you can cancel and retry.

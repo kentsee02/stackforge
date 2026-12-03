@@ -344,6 +344,33 @@ try {
   await page.locator('#check-config-rows [name="command"]').last().fill('node --version');
   await page.locator('#check-config-save').click();
   await contains('#check-config-message', 'Custom check commands saved.');
+  await page.locator('#check-command option').filter({ hasText: 'node --version' }).waitFor({ state: 'attached' });
+  const scheduledCheck = await page.locator('#check-command option').filter({ hasText: 'node --version' }).getAttribute('value');
+  await page.locator('#check-command').selectOption(scheduledCheck);
+  await page.getByRole('button', { name: 'Run later', exact: true }).click();
+  await contains('#check-schedule-title', 'Schedule project check');
+  await page.locator('#check-schedule-submit').click();
+  await contains('#check-schedule-command', 'node --version');
+  assert.equal(await page.locator('#check-schedule-submit').textContent(), 'Confirm schedule');
+  await page.locator('#language').selectOption('zh-CN');
+  await contains('#check-schedule-title', '预约项目检查');
+  await contains('#check-schedule-submit', '确认预约');
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.ok(await page.locator('#check-schedule-dialog').evaluate(element => element.scrollWidth <= element.clientWidth + 1));
+  await page.locator('#check-schedule-submit').click();
+  await contains('#check-schedule-message', '已预约检查。');
+  const queuePage = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  try {
+    await queuePage.goto(origin + await page.getByRole('link', { name: '查看预约任务' }).getAttribute('href'));
+    await contains('#scheduled-tasks li', 'Build project', queuePage);
+    await queuePage.locator('#language').selectOption('zh-CN');
+    await contains('#scheduled-tasks li', '已预约', queuePage);
+    await queuePage.locator('#scheduled-tasks button').click();
+    await contains('#task-feedback', '已取消预约检查。', queuePage);
+    await contains('#recent-tasks', '已取消', queuePage);
+  } finally { await queuePage.close(); }
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.locator('#language').selectOption('en');
   await page.locator('#project-git summary').click();
   await contains('#git-message', 'This project has no local Git repository.');
   async function exerciseRuntime(name, kind, viaPreflight = false) {

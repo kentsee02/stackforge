@@ -27,6 +27,8 @@ import { createDatabaseWorkflows } from '../database/workflows.mjs';
 import { serveAsset } from './assets.mjs';
 import { createDatabaseRoutes } from './database-routes.mjs';
 import { createProjectWorkflows } from '../projects/project-workflows.mjs';
+import { prepareProjectCheck } from '../projects/project-tools.mjs';
+import { createScheduledChecks } from '../projects/scheduled-checks.mjs';
 import { createProjectRoutes, matchProjectAction } from './project-routes.mjs';
 import { createGenerationRoutes } from './generation-routes.mjs';
 import { createTaskRoutes } from './task-routes.mjs';
@@ -41,7 +43,7 @@ function retryPublication(path, options, report, { signal, verifyProject }) {
   return publishProject(path, options, report, command, verifyProject);
 }
 
-export function createApp({ generate = generateProject, check = checkEnvironment, inspectEnvironment = localEnvironmentInventory(), publish = retryPublication, clone = cloneGithub, defaultDir = defaultProjectsDirectory(), stateDir = resolve(root, '.stackforge/jobs'), settingsFile = stateDir ? join(dirname(stateDir), 'settings.json') : false, desktop = createDesktop(), integrations = createIntegrationChecks({ desktop }), runtime = new ProjectRuntime(), operations = new ProjectOperations(), localDatabase = {}, databaseAdapters = {} } = {}) {
+export function createApp({ generate = generateProject, check = checkEnvironment, inspectEnvironment = localEnvironmentInventory(), publish = retryPublication, clone = cloneGithub, defaultDir = defaultProjectsDirectory(), stateDir = resolve(root, '.stackforge/jobs'), settingsFile = stateDir ? join(dirname(stateDir), 'settings.json') : false, desktop = createDesktop(), integrations = createIntegrationChecks({ desktop }), runtime = new ProjectRuntime(), operations = new ProjectOperations(), localDatabase = {}, databaseAdapters = {}, scheduledCheckOptions = {} } = {}) {
   const token = randomBytes(32).toString('hex');
   const settings = new Settings(settingsFile);
   const projectConfig = new ProjectConfig(stateDir ? join(dirname(stateDir), 'projects.json') : false);
@@ -73,12 +75,22 @@ export function createApp({ generate = generateProject, check = checkEnvironment
     databaseBusy: database.blocksProjectAction, chooseDatabase: database.selectedCompose, recordDatabase: database.record, recordActivity: activity.begin,
     verifyDeletion: database.verifyDeletion, syncDatabaseBindings: database.scan,
     openProject: (...args) => desktop.openProject(...args) });
+  const scheduledChecks = createScheduledChecks({ ...scheduledCheckOptions, directory: stateDir && join(dirname(stateDir), 'scheduled-checks'),
+    projects: managedProjects,
+    prepare: (project, id) => prepareProjectCheck({ ...project, customChecks: projectConfig.checks(project) }, id, true),
+    canDispatch: project => !closing && !isProjectRunning(project) && !isProjectBusy(project),
+    dispatch: async (project, task, record) => {
+      const current = managedProjects().find(item => item.id === project.id && item.path === project.path);
+      if (!current) throw new Error('The scheduled project is no longer registered.');
+      return execute(current, 'run-check', { check: task.checkId }, { id: task.id, approval: task.approval, record });
+    } });
   const queries = createProjectQueries({ projects, projectConfig, operations, runtime, removals, databaseOperation: database.operation,
-    activity: activity.recent, databaseActivity: database.activity });
+    activity: activity.recent, databaseActivity: database.activity,
+    scheduledActivity: async project => ({ entries: (await scheduledChecks.snapshot(project.id)).history }) });
   const projectRoutes = createProjectRoutes({ projects, queries, databaseRoutes, removals,
     isCreatingProject: () => jobs.busy, clone, execute });
   const generationRoutes = createGenerationRoutes({ jobs, check, desktop });
-  const taskRoutes = createTaskRoutes({ projects: managedProjects, jobs, operations, database, activity });
+  const taskRoutes = createTaskRoutes({ projects: managedProjects, jobs, operations, database, activity, scheduledChecks });
 
   function authorized(req, contentType) {
     const origin = req.headers.origin;
@@ -106,7 +118,7 @@ export function createApp({ generate = generateProject, check = checkEnvironment
       if (req.method === 'POST' && await databaseRoutes.archive(req, res, url.pathname, authorized)) return;
       if (req.method === 'GET' && generationRoutes.get(res, url)) return;
       const projectAction = matchProjectAction(url.pathname);
-      if (req.method === 'POST' && (projectAction || ['/api/tasks/cancel', '/api/projects', '/api/projects/import', '/api/projects/clone', '/api/projects/clone-cancel', '/api/checks', '/api/preferences', '/api/desktop/pick-directory', '/api/integrations/github'].includes(url.pathname) || /^\/api\/jobs\/[^/]+\/(publish|retry|cancel|open)$/.test(url.pathname))) {
+      if (req.method === 'POST' && (projectAction || ['/api/tasks/cancel', '/api/tasks/schedule', '/api/projects', '/api/projects/import', '/api/projects/clone', '/api/projects/clone-cancel', '/api/checks', '/api/preferences', '/api/desktop/pick-directory', '/api/integrations/github'].includes(url.pathname) || /^\/api\/jobs\/[^/]+\/(publish|retry|cancel|open)$/.test(url.pathname))) {
         if (!authorized(req, 'application/json')) return send(res, 403, { error: '请求来源无效，请刷新本机页面后重试。' });
         if (jobs.busy && (['/api/projects', '/api/desktop/pick-directory'].includes(url.pathname) || /\/(publish|retry)$/.test(url.pathname))) return send(res, 409, { error: '已有任务正在执行，请等待或取消。' });
         const chunks = []; let size = 0;
@@ -117,6 +129,7 @@ export function createApp({ generate = generateProject, check = checkEnvironment
         try { payload = JSON.parse(body); if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new Error(); }
         catch { return send(res, 400, { error: 'Invalid JSON request.' }); }
         if (url.pathname === '/api/tasks/cancel') return await taskRoutes.cancel(res, payload);
+        if (url.pathname === '/api/tasks/schedule') return await taskRoutes.schedule(res, payload);
         if (url.pathname === '/api/integrations/github') return send(res, 200, await integrations.verifyGithub());
         if (projectRoutes.cloning && (['/api/projects', '/api/projects/import', '/api/projects/clone'].includes(url.pathname) || /\/api\/jobs\/[^/]+\/retry$/.test(url.pathname))) {
           return send(res, 409, { error: 'Wait for the GitHub clone to finish.' });
@@ -144,9 +157,13 @@ export function createApp({ generate = generateProject, check = checkEnvironment
       return send(res, 404, { error: '页面不存在。' });
     } catch (error) { return send(res, 500, { error: error.message }); }
   });
+  server.once('listening', () => {
+    void Promise.all([jobs.ready, projectConfig.ready]).then(() => scheduledChecks.start()).catch(() => {});
+  });
   server.requestTimeout = 30_000;
   server.shutdownTasks = async () => {
     closing = true;
+    await scheduledChecks.shutdown();
     desktop.shutdown();
     const clone = projectRoutes.shutdown();
     await Promise.allSettled([jobs.shutdown(), settings.pending, projectConfig.pending, runtime.shutdown(), operations.shutdown(),

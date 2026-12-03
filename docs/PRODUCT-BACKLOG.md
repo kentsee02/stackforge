@@ -4,7 +4,7 @@ The [architecture specification](../ARCHITECTURE.md) defines the product boundar
 
 ## Current priority
 
-The native and remote SQL Server recovery assessment is complete in v0.67.1. The [architecture records the provider-specific requirements](../ARCHITECTURE.md#external-sql-server-recovery). Deferred task scheduling is next. Each delivered milestone includes operating documentation, coverage notes, and a versioned Git commit.
+Deferred project-check scheduling is the v0.68.0 milestone. Native PostgreSQL and MySQL provisioning is next. Each delivered milestone includes operating documentation, coverage notes, and a versioned Git commit.
 
 ### Open migration work
 
@@ -18,10 +18,9 @@ The native and remote SQL Server recovery assessment is complete in v0.67.1. The
 
 ## Product candidates in priority order
 
-1. **Deferred task scheduling.** Evaluate explicit scheduling, persistent waiting jobs, and revalidation of approvals and project identity at dispatch time.
-2. **Native PostgreSQL and MySQL provisioning.** Evaluate setup on supported operating systems using their service and permissions model.
-3. **Additional Drizzle dialects.** Extend Turso source preview after validating provider authentication, target identity, history verification and recovery. Validate CockroachDB, SingleStore and SQL Server against their own dialects.
-4. **Cloud database lifecycle.** Evaluate provider-specific creation, lifecycle and deletion with separate provider permissions.
+1. **Native PostgreSQL and MySQL provisioning.** Evaluate setup on supported operating systems using their service and permissions model.
+2. **Additional Drizzle dialects.** Extend Turso source preview after validating provider authentication, target identity, history verification and recovery. Validate CockroachDB, SingleStore and SQL Server against their own dialects.
+3. **Cloud database lifecycle.** Evaluate provider-specific creation, lifecycle and deletion with separate provider permissions.
 
 ### Deferred external SQL Server recovery
 

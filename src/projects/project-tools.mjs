@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
-import { lstat, realpath } from 'node:fs/promises';
-import { join } from 'node:path';
+import { lstat, readFile, realpath } from 'node:fs/promises';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { directoryIdentity } from '../platform/project-identity.mjs';
 import { projectPathKey } from './project-config.mjs';
 import { inspectRecordedProject } from './project-folder.mjs';
 import { scanProjectServices } from './detection/project-services.mjs';
@@ -10,6 +11,8 @@ import { checkNames, inspectToolchains, mavenProject } from './detection/project
 
 const mavenGoals = ['package', 'test'];
 const checkKey = value => createHash('sha256').update(value).digest('hex').slice(0, 24);
+export const projectCheckId = /^(?:(?:root|frontend|backend|(?:service|tool|custom):[a-f0-9]{24}):(?:build|test|lint)|maven:(?:package|test))$/;
+export const checkChanged = 'The scheduled project check changed. Review it and schedule it again.';
 
 export async function projectChecks(project) {
   await inspectRecordedProject(project);
@@ -23,7 +26,8 @@ export async function projectChecks(project) {
       const key = scope === 'service' ? 'service:' + checkKey(directory) : scope;
       for (const name of checkNames) {
         if (typeof scripts?.[name] === 'string' && scripts[name].trim()) {
-          checks.push({ id: `${key}:${name}`, scope, directory, tool, name, cwd, command: `${tool} run ${name}` });
+          checks.push({ id: `${key}:${name}`, scope, directory, tool, name, cwd, command: `${tool} run ${name}`,
+            evidence: 'package.json', script: scripts[name] });
         }
       }
     }
@@ -33,7 +37,8 @@ export async function projectChecks(project) {
       for (const name of mavenGoals) {
         const kind = name === 'package' ? 'build' : 'test';
         const id = managed ? `maven:${name}` : `tool:${checkKey(directory + '\0maven')}:${kind}`;
-        checks.push({ id, scope, directory, tool: 'maven', name, cwd, wrapper, args: ['-B', name], command: `Maven Wrapper ${name}` });
+        checks.push({ id, scope, directory, tool: 'maven', name, cwd, wrapper, args: ['-B', name],
+          command: `Maven Wrapper ${name}`, evidence: 'pom.xml · ' + wrapper });
       }
     }
     const toolchains = await inspectToolchains(cwd, root);
@@ -50,6 +55,38 @@ export async function projectChecks(project) {
   }
   const order = ['root', 'frontend', 'backend', 'service'];
   return checks.sort((left, right) => order.indexOf(left.scope) - order.indexOf(right.scope));
+}
+
+async function definitionFile(root, cwd, filename) {
+  const path = resolve(cwd, filename);
+  const inside = relative(root, path);
+  if (inside.split(sep)[0] === '..' || isAbsolute(inside)) throw new Error(checkChanged);
+  const info = await lstat(path).catch(error => { if (error.code !== 'ENOENT') throw error; });
+  if (!info) return [inside, null];
+  if (!info.isFile() || info.size > 4 * 1024 * 1024 || projectPathKey(await realpath(path)) !== projectPathKey(path)) {
+    throw new Error(checkChanged);
+  }
+  return [inside, createHash('sha256').update(await readFile(path)).digest('hex')];
+}
+
+export async function prepareProjectCheck(project, id, review = false) {
+  const check = (await projectChecks(project)).find(item => item.id === id);
+  if (!check) throw new Error('This project check is no longer available.');
+  const expected = check.tool === 'custom' ? project.customChecks.identity : project.startup?.identity ?? project.cloneIdentity ?? project.folderIdentity;
+  const { identity, root, commands: [verified] } = await resolveStartup(project, [check], expected);
+  if (projectPathKey(verified.cwd) !== projectPathKey(check.cwd)) throw new Error('This project check is no longer available.');
+  if (!review) return { check };
+  const directory = directoryIdentity(await lstat(verified.cwd, { bigint: true }));
+  if (!directory) throw new Error(checkChanged);
+  const files = check.evidence?.split(' · ') ?? [];
+  if (check.wrapper) {
+    const launcher = dirname(check.wrapper);
+    files.push(join(launcher, '.mvn/wrapper/maven-wrapper.properties'), join(launcher, '.mvn/maven.config'));
+  }
+  if (check.tool === 'Gradle') files.push(join(dirname(check.program), 'gradle/wrapper/gradle-wrapper.properties'), 'settings.gradle', 'settings.gradle.kts');
+  const definitions = await Promise.all([...new Set(files)].map(filename => definitionFile(root, check.cwd, filename)));
+  const approval = createHash('sha256').update(JSON.stringify([identity, directory, projectPathKey(root), check, definitions])).digest('hex');
+  return { check, approval };
 }
 
 export async function projectGitStatus(project, command) {

@@ -460,7 +460,7 @@ const selectedId = () => selected;
 const selectedProject = () => projects.find(project => project.id === selected);
 const startup = createStartupPanel({ $, request, showMessage, state, selectedId, selectedProject, renderPage: render, act });
 const dependencies = createDependenciesPanel({ $, request, showMessage, renderOutput, diagnosticMessages, state, selectedId, selectedProject, renderPage: render, act });
-const tools = createProjectToolsPanel({ $, request, showMessage, renderOutput, state, selectedId, renderPage: render, act });
+const tools = createProjectToolsPanel({ $, request, post, showMessage, renderOutput, state, selectedId, renderPage: render, act });
 const activity = createActivityPanel({ $, request, showMessage });
 const developmentPostgres = createDevelopmentPostgres({ $, request, post, state, renderPage: render,
   reloadDiscovery: () => database.reloadDiscovery(), openExisting: action => database.openExisting(action),

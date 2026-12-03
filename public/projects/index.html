@@ -133,9 +133,11 @@
             <form id="check-form" class="project-check-form" hidden>
               <label class="project-check-field" for="check-command"><span data-i18n="执行命令">Command</span><select id="check-command" required></select></label>
               <button id="run-check" type="submit" class="secondary" data-i18n="运行检查">Run check</button>
+              <button id="check-schedule" type="button" class="secondary" data-i18n="预约运行">Run later</button>
               <button id="check-cancel" type="button" class="secondary" data-i18n="取消检查" hidden>Cancel check</button>
             </form>
             <p id="check-message" class="hint" role="status"></p>
+            <p id="check-schedule-message" class="hint" role="status" hidden><span data-i18n="已预约检查。">Check scheduled.</span> <a href="/tasks#scheduled-task-title" data-i18n="查看预约任务">View scheduled tasks</a></p>
             <p id="check-last" class="hint" hidden><span data-i18n="最近执行">Last run</span> <code id="check-last-command"></code></p>
             <p id="check-error" class="hint project-operation-error" role="status" hidden></p>
             <pre id="check-output" tabindex="0" aria-label="Check log" data-i18n-aria-label="检查日志" hidden></pre>
@@ -299,6 +301,27 @@
       </div>
     </main>
   </div>
+  <dialog id="check-schedule-dialog" class="project-trash-dialog" aria-labelledby="check-schedule-title" aria-describedby="check-schedule-description">
+    <h2 id="check-schedule-title" data-i18n="预约项目检查">Schedule project check</h2>
+    <p id="check-schedule-description" class="hint" data-i18n="StackForge 打开且项目空闲时会执行到期的检查。">Due checks run while StackForge is open and the project is idle.</p>
+    <form id="check-schedule-form" method="dialog">
+      <label class="inline-field project-trash-field" for="check-schedule-time">
+        <span data-i18n="运行时间（本地时间）">Run at (local time)</span>
+        <input id="check-schedule-time" type="datetime-local" required autofocus>
+      </label>
+      <div id="check-schedule-review" hidden>
+        <p id="check-schedule-target"></p>
+        <code id="check-schedule-command"></code>
+        <pre id="check-schedule-script" tabindex="0" hidden></pre>
+        <time id="check-schedule-review-time"></time>
+      </div>
+      <p id="check-schedule-error" class="hint project-operation-error" role="status" hidden></p>
+      <div class="project-trash-actions">
+        <button type="button" id="check-schedule-cancel" class="secondary" data-i18n="返回">Go back</button>
+        <button type="submit" id="check-schedule-submit" class="secondary" data-i18n="预览预约">Review schedule</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="project-trash-dialog" class="project-trash-dialog" aria-labelledby="project-trash-title" aria-describedby="project-trash-description project-trash-path">
     <h2 id="project-trash-title" data-i18n="删除项目？">Delete project?</h2>
     <p id="project-trash-description">The entire local project folder will move to the system trash. You can restore it from there.</p>

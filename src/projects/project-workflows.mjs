@@ -74,7 +74,7 @@ export function createProjectWorkflows({ projectConfig, operations, runtime, rem
     });
   }
 
-  function startOperation(project, action, payload, detectedInstall) {
+  function startOperation(project, action, payload, detectedInstall, scheduled) {
     const session = runtime.status(project);
     const inTransition = ['starting', 'stopping'].includes(session.status);
     const isDatabaseAction = action.startsWith('database-');
@@ -96,9 +96,10 @@ export function createProjectWorkflows({ projectConfig, operations, runtime, rem
       const activity = action === 'run-check' && typeof payload.check === 'string' ? 'check-' + payload.check.split(':').at(-1) : action;
       operations.start(target, action, projectConfig.ports(project), {
         checkId: payload.check, installPlanId: detectedInstall ? payload.planId : undefined, confirmVolume: payload.confirmVolume, activity,
+        ...(scheduled && { taskId: scheduled.id, approval: scheduled.approval }),
         chooseDatabase: ['database-start', 'database-stop'].includes(action) && payload.bindingId !== undefined ?
           () => chooseDatabase(project, payload.bindingId) : undefined,
-        record: isDatabaseAction ? recordDatabase(project, action) : recordActivity(project, activity),
+        record: scheduled?.record ?? (isDatabaseAction ? recordDatabase(project, action) : recordActivity(project, activity)),
         verifyDeletion: action === 'database-delete' ? target => verifyDeletion(project, target) : undefined
       });
       return operations.status(project, true);
@@ -138,7 +139,7 @@ export function createProjectWorkflows({ projectConfig, operations, runtime, rem
     } catch (error) { throw new ProjectActionError(error.message); }
   }
 
-  return async function execute(project, action, payload) {
+  return async function execute(project, action, payload, scheduled) {
     if (databaseBusy(project, action)) throw new ProjectActionError(busy);
     if (project.unmanaged && !externalActions.has(action)) throw new ProjectActionError('This action requires a StackForge project.');
     if (project.unmanaged && action === 'start' && !project.startup?.services.some(service => service.command)) {
@@ -160,7 +161,7 @@ export function createProjectWorkflows({ projectConfig, operations, runtime, rem
     }
     if (action !== 'stop' && operations.active(project)) throw new ProjectActionError(busy);
     if (action === 'install-terminal') return openBuildApprovalTerminal(project);
-    if (action === 'install' || action === 'run-check' || action.startsWith('database-')) return startOperation(project, action, payload, detectedInstall);
+    if (action === 'install' || action === 'run-check' || action.startsWith('database-')) return startOperation(project, action, payload, detectedInstall, scheduled);
     if (action === 'ports') return changePorts(project, payload.ports);
     if (action === 'check-config') return changeChecks(project, payload.commands);
     if (action === 'startup') return changeStartup(project, payload.services);
