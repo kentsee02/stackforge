@@ -20,9 +20,8 @@ export const redisBootstrap = `
   application=$(printf '%s' "$${redisPassword}" | sha256sum)
   printf 'user default off resetpass\nuser stackforge_admin on #%s ~* &* +@all\nuser stackforge on #%s ~* &* +@all -@admin -@dangerous +info\n' \
     "\${admin%% *}" "\${application%% *}" > /run/stackforge/redis.acl
-  : > /run/stackforge/redis.conf
-  chown redis:redis /run/stackforge /run/stackforge/redis.acl /run/stackforge/redis.conf
-  exec docker-entrypoint.sh redis-server /run/stackforge/redis.conf --dir /data --dbfilename dump.rdb --appendonly no --save 60 1 \
+  chown redis:redis /run/stackforge /run/stackforge/redis.acl
+  exec docker-entrypoint.sh redis-server --dir /data --dbfilename dump.rdb --appendonly no --save 60 1 \
     --databases 1 --maxmemory ${redisMemory} --maxmemory-policy noeviction --bind 0.0.0.0 --protected-mode yes \
     --aclfile /run/stackforge/redis.acl --unixsocket ${redisSocket} --unixsocketperm 700`;
 

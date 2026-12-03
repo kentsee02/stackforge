@@ -125,7 +125,6 @@ try {
   assert.equal(await appCli(['PING']), 'PONG');
   assert.match(await appCli(['INFO']), /redis_version:8\.0\.[0-9]+/);
   assert.match(await appCli(['INFO', 'memory']), /maxmemory_policy:noeviction/);
-  assert.equal(await appCli(['COMMAND', 'INFO', 'JSON.SET']), '');
   await assert.rejects(appCli(['CONFIG', 'GET', '*']), /NOPERM/);
   await assert.rejects(docker(['exec', source.record.container, 'redis-cli', '-e', 'PING']), /NOAUTH/);
   const target = await provision(await fixture('target', 'redis://:changeme@localhost:6379/0'), 'target_redis');
@@ -160,6 +159,16 @@ try {
   await source.query(['FUNCTION', 'LOAD', "#!lua name=fixture\nredis.register_function('example', function() return 1 end)"]);
   assert.match((await archive(source, { expected: 409 })).error, /function libraries/);
   await source.query(['FUNCTION', 'DELETE', 'fixture']);
+  if ((await source.query(['COMMAND', 'INFO', 'FT._LIST'])).trim()) {
+    await source.query(['FT.CREATE', 'fixture_index', 'ON', 'HASH', 'PREFIX', '1', 'documents:', 'SCHEMA', 'title', 'TEXT']);
+    assert.match((await archive(source, { expected: 409 })).error, /search indexes/);
+    await source.query(['FT.DROPINDEX', 'fixture_index']);
+  }
+  if ((await source.query(['COMMAND', 'INFO', 'JSON.SET'])).trim()) {
+    await source.query(['JSON.SET', 'fixture_json', '$', '{}']);
+    assert.match((await archive(source, { expected: 409 })).error, /core key types/);
+    await source.query(['DEL', 'fixture_json']);
+  }
   await source.send({ mode: 'stop' });
   assert.equal((await source.read()).status, 'stopped');
   await source.send({ mode: 'start' });

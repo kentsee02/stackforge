@@ -5,7 +5,7 @@ import { backupLimit } from './docker-transfer.mjs';
 
 const label = 'io.stackforge.redis-restore-check';
 const limits = 'Redis backup and restore support up to 2048 keys and 32 MiB of serialized key data.';
-const unsupported = 'Redis backup and restore support core key types without Redis function libraries.';
+const unsupported = 'Redis backup and restore require core key types and an instance without function libraries or search indexes.';
 const empty = 'Redis restore requires a verified empty project instance.';
 const rdb = Buffer.from('REDIS');
 const maxKeys = 2048;
@@ -98,6 +98,7 @@ function compareInventory(expected, actual) {
 
 async function verifyDataScope(query) {
   if (await query(['FUNCTION', 'LIST'])) throw new Error(unsupported);
+  if ((await query(['COMMAND', 'INFO', 'FT._LIST'])).trim() && await query(['FT._LIST'])) throw new Error(unsupported);
 }
 
 async function isolatedRedis(cli, image, data, signal, examine) {
@@ -106,8 +107,7 @@ async function isolatedRedis(cli, image, data, signal, examine) {
   try {
     const launch = `for n in $(seq 1 90); do
       if [ -f /data/ready ]; then
-        : > /tmp/stackforge-redis.conf
-        exec redis-server /tmp/stackforge-redis.conf --port 0 --unixsocket ${redisSocket} --unixsocketperm 700 --dir /data --dbfilename dump.rdb \
+        exec redis-server --port 0 --unixsocket ${redisSocket} --unixsocketperm 700 --dir /data --dbfilename dump.rdb \
           --databases 1 --save '' --appendonly no --maxmemory ${redisMemory} --maxmemory-policy noeviction
       fi
       sleep 1
