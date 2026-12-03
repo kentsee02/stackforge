@@ -8,22 +8,23 @@ export async function launchNativeDatabase(driver, { initFile, expected, command
   throwIfCancelled(signal);
   let child;
   let exited = false;
+  let failure;
   if (driver.windowsStart) {
     try {
       await command(driver.windowsStart.program, driver.windowsStart.args, { env: driver.env, timeout: 44000 });
-    } catch { throw new Error(nativeStartFailed); }
+    } catch (error) { throw new Error(nativeStartFailed, { cause: error }); }
   } else {
     child = spawn(driver.program, [...driver.args, ...(initFile ? ['--init-file=' + initFile] : [])], {
       windowsHide: true, detached: true, env: driver.env, stdio: 'ignore'
     });
-    child.once('error', () => { exited = true; });
+    child.once('error', error => { exited = true; failure = error; });
     child.once('exit', () => { exited = true; });
     child.unref();
   }
   const deadline = Date.now() + timeout;
   while (!exited && Date.now() < deadline) {
     try { return await driver.inspect(expected, null); }
-    catch { await delay(350); }
+    catch (error) { failure = error; await delay(350); }
   }
-  throw new Error(nativeStartFailed);
+  throw new Error(nativeStartFailed, { cause: failure });
 }

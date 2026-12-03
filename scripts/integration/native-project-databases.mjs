@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -32,8 +32,17 @@ async function verify() {
     const driver = factory({ toolchain, data, name: 'fixture_database', port: await freePort(), credentials });
     if (engine === 'postgres') await withNativeBootstrapFile(root, credentials.admin + '\n', driver.initialize);
     else await driver.initialize();
-    const running = engine === 'postgres' ? await launchNativeDatabase(driver) :
-      await withNativeBootstrapFile(root, driver.startupSql, initFile => launchNativeDatabase(driver, { initFile }));
+    let running;
+    try {
+      running = engine === 'postgres' ? await launchNativeDatabase(driver) :
+        await withNativeBootstrapFile(root, driver.startupSql, initFile => launchNativeDatabase(driver, { initFile }));
+    } catch (error) {
+      const file = engine === 'mysql' ? join(data, 'stackforge-error.log') : join(dirname(data), 'postgres.log');
+      const log = await readFile(file, 'utf8').catch(() => '');
+      const details = [error.message, error.cause?.message, log.slice(-6000)].join('\n')
+        .replaceAll(credentials.admin, '[redacted]').replaceAll(credentials.application, '[redacted]');
+      throw new Error(details);
+    }
     try {
       await driver.configure(running);
       await assert.rejects(driver.inspect('different-instance'), /verify the project native database/);

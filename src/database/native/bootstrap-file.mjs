@@ -9,7 +9,7 @@ $acl.SetOwner($identity)
 $acl.SetAccessRuleProtection($true, $false)
 $rule = [System.Security.AccessControl.FileSystemAccessRule]::new($identity, 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow')
 $acl.AddAccessRule($rule)
-Set-Acl -LiteralPath $env:STACKFORGE_PRIVATE_DATABASE_DIRECTORY -AclObject $acl`;
+[System.IO.Directory]::SetAccessControl($env:STACKFORGE_PRIVATE_DATABASE_DIRECTORY, $acl)`;
 
 export async function withNativeBootstrapFile(directory, content, action, { command = run, signal } = {}) {
   throwIfCancelled(signal);

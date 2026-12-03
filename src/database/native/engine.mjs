@@ -94,7 +94,8 @@ export function nativeMysql({ command = run, toolchain, data, name, port, creden
   return {
     program: programs.server,
     args: ['--no-defaults', ...paths, '--bind-address=' + nativeHost, '--port=' + port, '--skip-name-resolve', '--mysqlx=OFF',
-      '--partial-revokes=ON', '--skip-log-bin', '--local-infile=OFF', '--secure-file-priv=NULL', ...(process.platform === 'win32' ? ['--console'] : [])],
+      '--partial-revokes=ON', '--skip-log-bin', '--local-infile=OFF', '--secure-file-priv=NULL',
+      '--pid-file=' + join(data, 'stackforge.pid'), '--log-error=' + join(data, 'stackforge-error.log')],
     env: base,
     startupSql,
     async initialize() {
