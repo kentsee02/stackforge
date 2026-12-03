@@ -32,7 +32,7 @@ async function migrationFiles(folder, { out, engine }, signal) {
   const dialect = engine === 'turso' ? 'sqlite' : engine ?? 'postgresql';
   const journalVersions = { mysql: ['5', '7'], sqlite: ['5', '6', '7'], postgresql: ['7'] }[dialect];
   const entryVersions = { mysql: ['5'], sqlite: ['5', '6'], postgresql: ['7'] }[dialect];
-  if (!journalVersions.includes(journal.version) || journal.dialect !== dialect ||
+  if (!journalVersions?.includes(journal.version) || journal.dialect !== dialect ||
       !Array.isArray(journal.entries) || !journal.entries.length || journal.entries.length > maxEntries) throw new Error();
   const tags = new Set();
   const result = [];
@@ -210,6 +210,7 @@ export async function previewDrizzle({ project, requirementId, command, resolveC
   if (config.engine === 'turso') return previewTursoDrizzle({ project, identity, requirement, config, migration, checkPlan: historyCheck,
     respond, signal, send: hostedFetch });
   if (config.environmentConflict) return respond('environment-conflict', { sources: config.environmentSources });
+  if (['cockroach', 'singlestore', 'mssql'].includes(config.engine)) return respond('dialect-preview');
   if (config.engine === 'sqlite') return previewSqliteDrizzle({ project, identity, config, requirement, databaseFile, approval,
     rollback, migration, readFiles, respond, signal, verifyTarget });
   if (requirement.status !== 'configured') return respond('configuration-needed');

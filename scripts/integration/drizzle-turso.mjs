@@ -52,10 +52,11 @@ try {
     if (attempt >= 50) throw new Error('The authenticated libSQL engine did not start.');
     await delay(200);
   }
-  async function query(sql, auth = writer) {
+  async function query(sql, auth = writer, status = 200) {
     const response = await fetch(origin + '/v2/pipeline', { method: 'POST', headers: { Authorization: 'Bearer ' + auth, 'Content-Type': 'application/json' },
       body: JSON.stringify({ requests: [{ type: 'execute', stmt: { sql, want_rows: true } }, { type: 'close' }] }) });
-    assert.equal(response.status, 200);
+    assert.equal(response.status, status);
+    if (status !== 200) { await response.body?.cancel(); return; }
     return (await response.json()).results[0];
   }
   app = createApp({ stateDir: false, databaseAdapters: { async hostedFetch(url, options) {
@@ -96,8 +97,7 @@ try {
   await setConnection(reader, 'turso.io.example.com');
   assert.equal((await preview()).status, 'hosted-preview');
   await setConnection(reader);
-  const denied = await query('CREATE TABLE must_not_exist (id INTEGER PRIMARY KEY);', reader);
-  assert.equal(denied.type, 'error');
+  await query('CREATE TABLE must_not_exist (id INTEGER PRIMARY KEY);', reader, 403);
   const [migration] = JSON.parse(await readFile(join(project, 'drizzle/meta/_journal.json'), 'utf8')).entries;
   const sql = await readFile(join(project, 'drizzle', migration.tag + '.sql'), 'utf8');
   for (const statement of sql.split('--> statement-breakpoint').filter(part => part.trim())) {

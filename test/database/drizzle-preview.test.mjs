@@ -58,9 +58,10 @@ test('Drizzle configuration accepts a static PostgreSQL target and rejects ambig
     out: 'lib/migrations', historySchema: 'drizzle', historyTable: '__drizzle_migrations' });
   assert.equal((await detect(config.replace('postgresql', 'sqlite'))).engine, 'sqlite');
   assert.equal((await detect(config.replace('postgresql', 'turso'))).engine, 'turso');
+  for (const dialect of ['cockroach', 'singlestore', 'mssql']) assert.equal((await detect(config.replace('postgresql', dialect))).engine, dialect);
   for (const input of [
     config.replace('./lib/migrations', '../outside'),
-    config.replace('postgresql', 'cockroach'),
+    config.replace('postgresql', 'unknown'),
     config.replace('out:', '...overrides, out:'),
     config.replace('out:', 'dialect: "postgresql", out:'),
     config.replace('out:', 'driver: "pglite", out:'),

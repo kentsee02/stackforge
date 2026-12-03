@@ -964,6 +964,8 @@ export const messages = [
   ['请先用 Drizzle 升级旧版 Turso 迁移历史，再使用 v1 迁移目录。', 'Upgrade the legacy Turso migration history with Drizzle before using these v1 folders.'],
   ['检查托管迁移历史', 'Check hosted migration history'],
   ['托管迁移检查已变更，请重新核对连接。', 'The hosted migration check changed. Review the connection again.'],
+  ['可以审阅 Drizzle v1 迁移文件。', 'Drizzle v1 migration files are available for review.'],
+  ['无法验证 Drizzle v1 迁移文件。', 'The Drizzle v1 migration files could not be verified.'],
   ['本机数据库仍在停止，请刷新状态后重试。', 'The native database is still stopping. Refresh its status before retrying.'],
   ['请先启动已验证的本机数据库，再传输数据。', 'Start the verified native database before transferring data.'],
   ['创建项目专属 MySQL', 'Create project MySQL'],

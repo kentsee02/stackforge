@@ -10,6 +10,7 @@ const statuses = {
   'apply-failed': 'Could not complete the Drizzle migration. Check the database and preview again.',
   'apply-unverified': 'The migration transaction finished. Check again to verify the database history.',
   'files-unavailable': 'The PostgreSQL Drizzle journal or one of its SQL files could not be verified.',
+  'dialect-preview': 'Drizzle v1 migration files are available for review.',
   'configuration-needed': 'Save a supported direct PostgreSQL URL in the displayed variable, then check again.',
   'environment-conflict': 'The connection variable has conflicting sources. Resolve them and check again.',
   'remote-target': 'Choose a local PostgreSQL URL to verify migration history.',
@@ -181,8 +182,10 @@ export function drizzlePreview(projectId, requirement, { request, post }) {
       const mysql = result.engine === 'mysql';
       const sqlite = result.engine === 'sqlite';
       const engineStatuses = { mysql: mysqlStatuses, sqlite: sqliteStatuses, turso: tursoStatuses }[result.engine];
+      const additional = ['cockroach', 'singlestore', 'mssql'].includes(result.engine);
       setText(status, [engineStatuses?.[result.status] || statuses[result.status], result.sources?.join(', '),
         result.applyBlocked && 'This batch contains SQL outside the supported migration commands for this database.']);
+      if (additional && result.status === 'files-unavailable') setText(status, 'The Drizzle v1 migration files could not be verified.');
       hostedPlan = result.historyPlan;
       checkHosted.hidden = !hostedPlan;
       files.replaceChildren();
