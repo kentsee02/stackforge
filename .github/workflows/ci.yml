@@ -67,6 +67,20 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'PostgreSQL did not become ready' }
           $env:STACKFORGE_TEST_PG_PASSWORD = 'root'
           npm run test:database-integration -- --windows-native
+  native-project-databases:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify project-owned native PostgreSQL and MySQL
+        run: node scripts/integration/native-project-databases.mjs
   sql-server-integration:
     runs-on: ubuntu-latest
     timeout-minutes: 15

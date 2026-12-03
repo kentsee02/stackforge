@@ -1,0 +1,117 @@
+import { dirname, join, resolve } from 'node:path';
+import { run } from '../../platform/process.mjs';
+import { projectPathKey } from '../../projects/project-config.mjs';
+import { nativeDatabaseEnvironment } from './toolchain.mjs';
+
+export const nativeHost = '127.0.0.1';
+export const nativeUser = 'stackforge';
+export const nativeAdmin = 'stackforge_admin';
+export const nativeIdentityChanged = 'Could not verify the project native database instance.';
+export const nativeCatalogName = name => typeof name === 'string' && /^[a-z][a-z\d_]{0,62}$/.test(name) &&
+  !['postgres', 'template0', 'template1', 'mysql', 'information_schema', 'performance_schema', 'sys'].includes(name);
+const password = /^[a-f\d]{48}$/;
+
+function checkedOptions({ toolchain, name, port, credentials }) {
+  if (toolchain?.status !== 'ready' || !nativeCatalogName(name) || !Number.isInteger(port) || port < 1024 || port > 65535 ||
+      !password.test(credentials?.admin ?? '') || !password.test(credentials?.application ?? '')) throw new Error(nativeIdentityChanged);
+}
+
+export function nativePostgres({ command = run, toolchain, data, name, port, credentials, signal }) {
+  checkedOptions({ toolchain, name, port, credentials });
+  const base = nativeDatabaseEnvironment();
+  const { programs } = toolchain;
+  const query = async (sql, { database = 'postgres', user = nativeAdmin, secret = credentials.admin, operationSignal = signal } = {}) =>
+    (await command(programs.client, ['-X', '-w', '-qAt', '-F', '\t', '-v', 'ON_ERROR_STOP=1', '-h', nativeHost, '-p', String(port),
+      '-U', user, '-d', database], { env: { ...base, PGPASSWORD: secret, PGSSLMODE: 'disable', PGCONNECT_TIMEOUT: '3' },
+      signal: operationSignal, timeout: 15000, stdoutOnly: true, input: Buffer.from(sql + '\n') })).trim();
+  async function inspect(expected, operationSignal) {
+    const output = await query(`SELECT system_identifier::text, current_setting('data_directory'), current_setting('port'),
+      current_setting('listen_addresses'), current_setting('server_version_num'), pg_is_in_recovery() FROM pg_control_system();`, { operationSignal });
+    const [identity, directory, actualPort, address, version, recovery] = output.split('\t');
+    if (!/^\d{1,20}$/.test(identity) || expected && expected !== identity || !directory || projectPathKey(resolve(directory)) !== projectPathKey(data) ||
+        actualPort !== String(port) || address !== nativeHost || !/^\d{5,6}$/.test(version) || recovery !== 'f' ||
+        Math.trunc(Number(version) / 10000) !== Number(toolchain.version.split('.')[0])) throw new Error(nativeIdentityChanged);
+    return identity;
+  }
+  return {
+    program: programs.server,
+    args: ['-D', data, '-h', nativeHost, '-p', String(port), '-c', 'unix_socket_directories='],
+    ...(process.platform === 'win32' && { windowsStart: { program: programs.control,
+      args: ['-D', data, '-l', join(dirname(data), 'postgres.log'), '-o', `-h ${nativeHost} -p ${port} -c unix_socket_directories=`, '-w', '-t', '35', 'start'] } }),
+    env: base,
+    async initialize(privateFile) {
+      await command(programs.initialize, ['-D', data, '--auth=scram-sha-256', '--username=' + nativeAdmin, '--pwfile=' + privateFile,
+        '--encoding=UTF8', '--locale=C'], { env: base, signal, timeout: 180000 });
+    },
+    inspect,
+    async configure(identity) {
+      if (await inspect(identity) !== identity) throw new Error(nativeIdentityChanged);
+      await query(`SELECT format('CREATE ROLE %I LOGIN PASSWORD %L', '${nativeUser}', '${credentials.application}')
+        WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${nativeUser}')
+        \\gexec
+        SELECT format('CREATE DATABASE %I OWNER %I', '${name}', '${nativeUser}')
+        WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = '${name}')
+        \\gexec`);
+      const owns = await query(`SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname = '${name}';`);
+      if (owns !== nativeUser || await query('SELECT current_user;', { database: name, user: nativeUser, secret: credentials.application }) !== nativeUser) {
+        throw new Error(nativeIdentityChanged);
+      }
+    },
+    async stop(identity) {
+      await inspect(identity, null);
+      await command(programs.control, ['-D', data, '-m', 'fast', '-w', '-t', '25', 'stop'], { env: base, timeout: 27000 });
+    }
+  };
+}
+
+export function nativeMysql({ command = run, toolchain, data, name, port, credentials, signal }) {
+  checkedOptions({ toolchain, name, port, credentials });
+  const base = nativeDatabaseEnvironment();
+  const { programs } = toolchain;
+  const paths = ['--basedir=' + dirname(toolchain.directory), '--datadir=' + data];
+  const connection = ['--no-defaults', '--protocol=TCP', '--host=' + nativeHost, '--port=' + port, '--connect-timeout=3',
+    '--ssl-mode=VERIFY_CA', '--ssl-ca=' + join(data, 'ca.pem')];
+  const query = async (sql, { database, user = nativeAdmin, secret = credentials.admin, operationSignal = signal } = {}) =>
+    (await command(programs.client, [...connection, '--no-login-paths', '--batch', '--raw', '--skip-column-names', '--skip-reconnect',
+      '--local-infile=0', '--user=' + user, ...(database ? ['--database=' + database] : [])],
+    { env: { ...base, MYSQL_PWD: secret }, signal: operationSignal, timeout: 15000, stdoutOnly: true, input: Buffer.from(sql + '\n') })).trim();
+  async function inspect(expected, operationSignal) {
+    const output = await query('SELECT @@server_uuid, @@datadir, @@port, @@bind_address, VERSION(), @@global.read_only;', { operationSignal });
+    const [identity, directory, actualPort, address, version, readOnly] = output.split('\t');
+    if (!/^[a-f\d-]{36}$/i.test(identity) || expected && expected !== identity || !directory || projectPathKey(resolve(directory)) !== projectPathKey(data) ||
+        actualPort !== String(port) || address !== nativeHost || !version?.startsWith(toolchain.version) || readOnly !== '0') throw new Error(nativeIdentityChanged);
+    return identity;
+  }
+  const account = user => `'${user}'@'${nativeHost}'`;
+  const startupSql = [
+    `ALTER USER 'root'@'localhost' IDENTIFIED BY '${credentials.admin}';`,
+    `CREATE USER IF NOT EXISTS ${account(nativeAdmin)} IDENTIFIED BY '${credentials.admin}';`,
+    `GRANT ALL PRIVILEGES ON *.* TO ${account(nativeAdmin)} WITH GRANT OPTION;`,
+    `CREATE DATABASE IF NOT EXISTS \`${name}\`;`,
+    `CREATE USER IF NOT EXISTS ${account(nativeUser)} IDENTIFIED BY '${credentials.application}';`,
+    `GRANT ALL PRIVILEGES ON \`${name}\`.* TO ${account(nativeUser)};`
+  ].join('\n');
+  return {
+    program: programs.server,
+    args: ['--no-defaults', ...paths, '--bind-address=' + nativeHost, '--port=' + port, '--skip-name-resolve', '--mysqlx=OFF',
+      '--partial-revokes=ON', '--skip-log-bin', '--local-infile=OFF', '--secure-file-priv=NULL', ...(process.platform === 'win32' ? ['--console'] : [])],
+    env: base,
+    startupSql,
+    async initialize() {
+      await command(programs.server, ['--no-defaults', '--initialize', ...paths, ...(process.platform === 'win32' ? ['--console'] : [])],
+        { env: base, signal, timeout: 240000 });
+    },
+    inspect,
+    async configure(identity) {
+      await inspect(identity);
+      if (await query('SELECT CURRENT_USER();', { database: name, user: nativeUser, secret: credentials.application }) !== nativeUser + '@' + nativeHost) {
+        throw new Error(nativeIdentityChanged);
+      }
+    },
+    async stop(identity) {
+      await inspect(identity, null);
+      await command(programs.control, [...connection, '--no-login-paths', '--user=' + nativeAdmin, 'shutdown'],
+        { env: { ...base, MYSQL_PWD: credentials.admin }, timeout: 27000 });
+    }
+  };
+}
