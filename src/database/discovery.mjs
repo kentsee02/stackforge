@@ -24,7 +24,7 @@ const engines = Object.assign(Object.create(null), { postgres: 'postgres', postg
 const ports = { postgres: 5432, mysql: 3306, sqlserver: 1433, mongodb: 27017, redis: 6379 };
 const sqlalchemyScheme = /^(postgres(?:ql)?|mysql)\+[a-z][a-z0-9_]*$/i;
 const prismaConfigs = ['ts', 'js', 'mts', 'mjs', 'cts', 'cjs'].flatMap(ext => [`prisma.config.${ext}`, `.config/prisma.${ext}`]);
-const connectionKey = /^(?:[A-Z0-9]+_)*(?:DATABASE_URL|DIRECT_URL|DB_URL|REDIS_URL)$/i;
+const connectionKey = /^(?:[A-Z0-9]+_)*(?:DATABASE_URL|DIRECT_URL|DB_URL|REDIS_URL|MONGO(?:DB)?_(?:URI|URL))$/i;
 const placeholder = /(?:\$\{|\{\{|<[^>]+>|\b(?:changeme|placeholder|replace[_-]?(?:me|with)|your[_-](?:host|database|db|password)|example\.com)\b)/i;
 const clean = value => String(value ?? '').trim().replace(/^(['"])(.*)\1$/, '$2');
 const validHost = host => host && (isIP(host) || /^(?=.{1,253}$)[a-z\d]+(?:[a-z\d.-]*[a-z\d])?$/i.test(host)) && !placeholder.test(host);
@@ -46,7 +46,8 @@ function connection(value, fallback, template) {
   if (!text) return { engine, status: 'missing' };
   let decoded = text;
   try { decoded = decodeURIComponent(text); } catch { /* Leave malformed escapes ambiguous below. */ }
-  if (template || placeholder.test(decoded)) return { engine, status: 'placeholder' };
+  const incomplete = placeholder.test(decoded);
+  if (template || incomplete && protocol !== 'mongodb') return { engine, status: 'placeholder' };
   if (protocol && !byProtocol) return { engine, status: 'ambiguous' };
   if (engine === 'sqlite') {
     const path = text.replace(/^(?:sqlite(?:3)?|file):(?:\/\/\/)?/i, '');
@@ -57,18 +58,26 @@ function connection(value, fallback, template) {
     const host = url.hostname.replace(/^\[|\]$/g, '').toLowerCase();
     const port = url.port ? boundedPort(url.port) : ports[engine];
     const name = decodeURIComponent(url.pathname.replace(/^\//, '')) || (engine === 'redis' ? '0' : '');
-    if (validHost(host) && port && (!name || databaseName.test(name))) return { engine, host, port, ...(name && { name }),
-      ...(protocol === 'mariadb' && { variant: 'mariadb' }), status: 'configured' };
+    if (validHost(host) && port && (!name || databaseName.test(name) && (!incomplete || !placeholder.test(name)))) {
+      return { engine, host, port, ...(name && { name }), ...(protocol === 'mariadb' && { variant: 'mariadb' }),
+        status: incomplete ? 'placeholder' : 'configured' };
+    }
   } catch { /* A declaration can be incomplete or use a dynamic connection string. */ }
-  return { engine, status: 'ambiguous' };
+  return { engine, status: incomplete ? 'placeholder' : 'ambiguous' };
 }
 
 export function databaseConnectionValue(value, engine) {
   if (typeof value !== 'string' || value.length > 4096) return;
   const url = value.trim();
-  if (!/^(?:postgres(?:ql)?|mysql):\/\//i.test(url) || /[\s\u0000-\u001f\u007f'"$#]/.test(url)) return;
+  if (!/^(?:postgres(?:ql)?|mysql|mongodb):\/\//i.test(url) || /[\s\u0000-\u001f\u007f'"$#]/.test(url)) return;
   const target = connection(url);
   if (target.engine !== engine || target.status !== 'configured' || !target.name) return;
+  if (engine === 'mongodb') {
+    const parsed = new URL(url);
+    if (target.host === '127.0.0.1' && parsed.username === 'stackforge' && /^[a-f\d]{48}$/.test(parsed.password) &&
+        [...parsed.searchParams].length === 1 && parsed.searchParams.get('authSource') === target.name) return url;
+    return;
+  }
   const options = [...new URL(url).searchParams.keys()].map(key => key.toLowerCase());
   if (!options.some(key => ['host', 'hostaddr', 'port', 'dbname', 'database', 'service'].includes(key))) return url;
 }
@@ -230,7 +239,8 @@ export async function discoverDatabases(project, { includeConnections = false, i
       for (const [key, value] of Object.entries(envValues)) {
         if (!connectionKey.test(key)) continue;
         const provider = clean(envValues.DB_CONNECTION ?? envValues.DB_DRIVER ?? envValues.DATABASE_ENGINE).toLowerCase();
-        const id = add(directory, file, key, { ...connection(value, key === 'REDIS_URL' ? 'redis' : engines[provider], template),
+        const inferred = /(?:^|_)MONGO(?:DB)?_(?:URI|URL)$/i.test(key) ? 'mongodb' : key === 'REDIS_URL' ? 'redis' : engines[provider];
+        const id = add(directory, file, key, { ...connection(value, inferred, template),
           ...(!template && { environmentVariable: key, environmentFile: file }) });
         if (includeConnections && id && !template) connections.set(id, { value });
       }
@@ -392,7 +402,7 @@ export async function discoverDatabases(project, { includeConnections = false, i
   const requirements = [...findings.values()].sort((a, b) => a.source.localeCompare(b.source) || a.id.localeCompare(b.id));
   for (const item of requirements) {
     const key = item.environmentVariable;
-    if (!key || !/^[A-Z_][A-Z0-9_]*$/.test(key) || !['postgres', 'mysql'].includes(item.engine) ||
+    if (!key || !/^[A-Z_][A-Z0-9_]*$/.test(key) || !['postgres', 'mysql', 'mongodb'].includes(item.engine) ||
         !['configured', 'placeholder', 'ambiguous'].includes(item.status) || Object.hasOwn(process.env, key)) continue;
     const folder = resolve(root, item.directory);
     const sources = await Promise.all(['.env', '.env.local'].map(async file => {

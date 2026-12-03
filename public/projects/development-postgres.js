@@ -11,8 +11,9 @@ export function createDevelopmentPostgres({ $, request, post, state, renderPage,
   const el = name => $('development-postgres-' + name);
   const panel = $('project-development-postgres');
   let view, confirmation, timer, shownStatus;
-  const engines = { postgres: 'PostgreSQL', mysql: 'MySQL', sqlserver: 'SQL Server' };
-  const createLabels = { postgres: 'Create project PostgreSQL', mysql: 'Create project MySQL', sqlserver: 'Create project SQL Server' };
+  const engines = { postgres: 'PostgreSQL', mysql: 'MySQL', sqlserver: 'SQL Server', mongodb: 'MongoDB' };
+  const createLabels = { postgres: 'Create project PostgreSQL', mysql: 'Create project MySQL', sqlserver: 'Create project SQL Server',
+    mongodb: 'Create project MongoDB' };
   const selectedOption = () => view?.info?.options?.find(item => item.id === el('choice').value);
 
   function renderConfirmation() {
@@ -62,7 +63,10 @@ export function createDevelopmentPostgres({ $, request, post, state, renderPage,
     el('backup').hidden = el('restore').hidden = !info?.archive;
     el('backup').disabled = disabled || !info?.archive?.backup;
     el('restore').disabled = disabled || !info?.archive?.restore;
-    el('restore-hint').hidden = info?.engine !== 'sqlserver' || !info.archive || info.archive.restore;
+    const restoreHint = { sqlserver: 'SQL Server restore requires a verified empty project database.',
+      mongodb: 'MongoDB restore requires a verified empty project database.' }[info?.engine];
+    el('restore-hint').hidden = !restoreHint || !info.archive || info.archive.restore;
+    if (!el('restore-hint').hidden) setText(el('restore-hint'), restoreHint);
     el('connect').hidden = !info?.connections?.length || offline;
     for (const name of ['choice', 'name', 'port', 'preview', 'start', 'stop', 'delete', 'save', 'requirement']) el(name).disabled = disabled;
     el('refresh').disabled = working;
@@ -95,7 +99,8 @@ export function createDevelopmentPostgres({ $, request, post, state, renderPage,
     const engine = selectedOption()?.engine;
     if (!engine || view.portEngine === engine) return;
     view.portEngine = engine;
-    el('port').value = engine === 'mysql' ? view.info.mysqlPort : engine === 'sqlserver' ? view.info.sqlServerPort : view.info.port;
+    const port = { mysql: 'mysqlPort', sqlserver: 'sqlServerPort', mongodb: 'mongoPort' }[engine] ?? 'port';
+    el('port').value = view.info[port];
   }
 
   async function load() {

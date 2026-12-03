@@ -1,13 +1,13 @@
 import { databaseKey, discoverDatabases } from './discovery.mjs';
 import { databaseResource } from './registry.mjs';
 
-const relational = ['postgres', 'mysql', 'sqlserver'];
+const guidedEngines = ['postgres', 'mysql', 'sqlserver', 'mongodb'];
 
 export async function developmentOptions(project, supported) {
   const { requirements, limited } = await discoverDatabases(project);
   const groups = new Map();
   for (const item of requirements) {
-    if (!relational.includes(item.engine) && !relational.includes(item.declaredEngine)) continue;
+    if (!guidedEngines.includes(item.engine) && !guidedEngines.includes(item.declaredEngine)) continue;
     if (!groups.has(item.directory)) groups.set(item.directory, []);
     groups.get(item.directory).push(item);
   }
@@ -15,7 +15,7 @@ export async function developmentOptions(project, supported) {
   for (const [directory, rows] of groups) {
     const configured = rows.filter(item => item.kind !== 'compose' && (item.orm || item.status !== 'declared'));
     const evidence = configured.length ? configured : rows;
-    const engines = new Set(evidence.flatMap(item => [item.engine, item.declaredEngine].filter(engine => relational.includes(engine))));
+    const engines = new Set(evidence.flatMap(item => [item.engine, item.declaredEngine].filter(engine => guidedEngines.includes(engine))));
     const conflict = configured.length > 0 && (engines.size > 1 || configured.some(item => item.status === 'ambiguous' ||
       item.declaredEngine && item.declaredEngine !== item.engine));
     for (const engine of engines) {

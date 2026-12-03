@@ -181,8 +181,8 @@ export class DatabaseRegistry {
       const server = this.value.servers[instance?.serverId];
       return eligible(binding.projectId) && matches(server, instance?.name);
     });
-    // A placeholder credential does not invalidate a literal SQL Server address for shared-use protection.
-    return bound || engine === 'sqlserver' && Object.entries(this.value.requirements).some(([id, requirements]) =>
+    // A placeholder credential can still point at a known server and database.
+    return bound || ['sqlserver', 'mongodb'].includes(engine) && Object.entries(this.value.requirements).some(([id, requirements]) =>
       eligible(id) && Array.isArray(requirements) && requirements.some(item =>
         item?.status === 'placeholder' && item.host && item.name && matches(item, item.name)));
   }

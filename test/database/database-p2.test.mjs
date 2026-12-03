@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { createApp } from '../../src/http/server.mjs';
 import { archiveBackup, inspectArchive, isLegacyBackup } from '../../src/database/backup/archive.mjs';
-import { sqlServerBackupSignature } from '../../src/database/backup/payload.mjs';
+import { mongoBackupSignature, sqlServerBackupSignature } from '../../src/database/backup/payload.mjs';
 import { run } from '../../src/platform/process.mjs';
 import { databaseVault } from '../../src/database/security/vault.mjs';
 import { cloneGithub } from '../../src/projects/project-clone.mjs';
@@ -26,6 +26,18 @@ test('SQL Server archive verifies signature, checksum and 2022 build direction, 
   const corrupt = Buffer.from(data);
   corrupt[corrupt.length - 1] ^= 1;
   assert.throws(() => inspectArchive(corrupt, 'sqlserver', '16.0.4201'), /checksum/);
+});
+
+test('MongoDB archives bind the native payload to its engine and checksum', () => {
+  const payload = Buffer.concat([mongoBackupSignature, Buffer.from('{"source":"project","names":[]}\n')]);
+  const { data, filename } = archiveBackup({ data: payload, engine: 'mongodb', version: '8.0.38', project: 'fixture' });
+  assert.match(filename, /-mongodb\.archive\.sfdb$/);
+  assert.deepEqual(inspectArchive(data, 'mongodb', '8.0.38').data, payload);
+  assert.throws(() => inspectArchive(data, 'mongodb', '7.0.18'), /incompatible/);
+  assert.throws(() => inspectArchive(data, 'postgres', '17.0'), /engine/);
+  assert.equal(isLegacyBackup(payload, 'mongodb'), false);
+  data[data.length - 1] ^= 1;
+  assert.throws(() => inspectArchive(data, 'mongodb', '8.0.38'), /checksum/);
 });
 const sqlite = await import('node:sqlite').catch(() => undefined);
 

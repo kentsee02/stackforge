@@ -2,6 +2,11 @@
 
 This archive preserves release work and regression notes. Current priorities are in the [product backlog](PRODUCT-BACKLOG.md). Reproducible adapter cases are in the [migration test matrix](MIGRATION-TEST-CASES.md).
 
+## v0.66.0 Project-owned MongoDB backup and restore
+
+- Provision one standalone MongoDB 8.0 instance for a detected service in an imported or cloned project. Save a scoped connection to an eligible Git-ignored environment file and verify the container, local volume, and database collection identity.
+- Download a checksummed logical archive, preview a restore in a network-isolated container, and confirm a write to an empty verified instance. Verify BSON collections, document counts and indexes. See the [MongoDB test cases](MONGODB-TEST-CASES.md).
+
 ## v0.65.0 Project-owned SQL Server backup and restore
 
 - Download a checksummed full SQL Server 2022 backup after restoring it in an isolated container and verifying integrity and the object inventory.

@@ -879,6 +879,35 @@ try {
   assert.equal(await page.locator('#development-postgres-apply').isEnabled(), true);
   await page.locator('#development-postgres-cancel').click();
   await page.unroute(developmentRoute);
+  const mongoOption = { ...sqlOption, engine: 'mongodb', directory: 'services/api', evidence: ['services/api/.env'] };
+  let mongoReady = false;
+  await page.route(developmentRoute, route => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: mongoReady ? {
+      status: 'ready', engine: 'mongodb', host: '127.0.0.1', name: 'mongo_project', port: 57017,
+      archive: { id: 'b'.repeat(64), backup: true, restore: true }
+    } : { status: 'absent', mongoPort: 57017, options: [mongoOption] } });
+    const { name, port, mode } = route.request().postDataJSON();
+    assert.equal(mode, 'preview');
+    assert.equal(port, 57017);
+    return route.fulfill({ json: { plan: 'mongo-preview', name, port, host: '127.0.0.1', directory: 'services/api',
+      image: 'docker.io/library/mongo:8.0', engine: 'mongodb' } });
+  });
+  await page.locator('#development-postgres-refresh').click();
+  await contains('#development-postgres-evidence', 'services/api/.env');
+  await page.locator('#development-postgres-preview').click();
+  await contains('#development-postgres-dialog-title', '创建项目专属 MongoDB');
+  await page.locator('#language').selectOption('en');
+  await contains('#development-postgres-dialog-title', 'Create project MongoDB');
+  await page.locator('#development-postgres-cancel').click();
+  mongoReady = true;
+  await page.locator('#development-postgres-refresh').click();
+  await page.locator('#development-postgres-restore').click();
+  await contains('#database-dedicated-restore-requirements', 'Choose a MongoDB StackForge backup up to 64 MiB');
+  assert.equal(await page.locator('#database-restore-file').getAttribute('accept'), '.sfdb');
+  await page.locator('#language').selectOption('zh-CN');
+  await contains('#database-dedicated-restore-requirements', '请选择不超过 64 MiB 的 MongoDB StackForge 备份');
+  await page.keyboard.press('Escape');
+  await page.unroute(developmentRoute);
   assert.deepEqual(errors, []);
   console.log('Verified bilingual workspace settings, environment, integrations, dashboard, task center, startup, database setup, and migration previews in imported and cloned projects.');
 } finally {

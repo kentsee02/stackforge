@@ -1,5 +1,17 @@
 // [Chinese source, English translation]. {name} slots preserve runtime values.
 export const messages = [
+  ['创建项目专属 MongoDB', 'Create project MongoDB'],
+  ['请重新扫描并选择缺少连接设置的数据库变量。', 'Rescan and choose a missing database connection variable.'],
+  ['无法核验项目 MongoDB 数据库。', 'Could not verify the project MongoDB database.'],
+  ['MongoDB 尚未就绪。请检查 Docker 容器后重试。', 'MongoDB did not become ready. Check the Docker container and retry.'],
+  ['MongoDB 归档或集合清单无效。', 'The MongoDB archive or its collection manifest is invalid.'],
+  ['MongoDB 备份最多支持 64 个标准集合，文档总量不得超过 256 MiB。', 'MongoDB backup supports up to 64 standard collections and 256 MiB of documents.'],
+  ['MongoDB 恢复需要一个已核验的空项目数据库。', 'MongoDB restore requires a verified empty project database.'],
+  ['请选择不超过 64 MiB 的 MongoDB StackForge 备份。恢复需要空白的项目专属数据库。', 'Choose a MongoDB StackForge backup up to 64 MiB. Restore requires an empty project-owned database.'],
+  ['请选择不超过 64 MiB 的 MongoDB StackForge 备份。', 'Choose a MongoDB StackForge backup up to 64 MiB.'],
+  ['无法在隔离容器中恢复并验证 MongoDB 备份。', 'The MongoDB backup could not be restored and verified in isolation.'],
+  ['无法创建 MongoDB 备份。请检查项目数据库和可用磁盘空间。', 'Could not create the MongoDB backup. Check the project database and available disk space.'],
+  ['MongoDB 恢复未完成。请检查目标数据库，再使用空的项目数据库重试。', 'MongoDB restore did not finish. Inspect the target before retrying with an empty project database.'],
   ['SQL Server 恢复需要一个已核验的空项目数据库。', 'SQL Server restore requires a verified empty project database.'],
   ['请选择不超过 64 MiB 的 SQL Server StackForge 备份。恢复需要空白的项目专属数据库。', 'Choose a SQL Server StackForge backup up to 64 MiB. Restore requires an empty project-owned database.'],
   ['请选择不超过 64 MiB 的 SQL Server StackForge 备份。', 'Choose a SQL Server StackForge backup up to 64 MiB.'],

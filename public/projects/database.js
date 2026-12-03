@@ -512,9 +512,13 @@ export function createDatabasePanel({ $, request, post, showMessage, renderOutpu
     if (!project || state.pending) return;
     restoring = { project, binding };
     $('database-restore-form').reset();
-    const sqlServer = binding?.development && binding.engine === 'sqlserver';
-    $('database-restore-file').accept = sqlServer ? '.sfdb' : '.sfdb,.dump,.sql';
-    $('sql-server-restore-requirements').hidden = !sqlServer;
+    const requirements = binding?.development && {
+      sqlserver: 'Choose a SQL Server StackForge backup up to 64 MiB. Restore requires an empty project-owned database.',
+      mongodb: 'Choose a MongoDB StackForge backup up to 64 MiB. Restore requires an empty project-owned database.'
+    }[binding.engine];
+    $('database-restore-file').accept = requirements ? '.sfdb' : '.sfdb,.dump,.sql';
+    $('database-dedicated-restore-requirements').hidden = !requirements;
+    if (requirements) setText($('database-dedicated-restore-requirements'), requirements);
     $('database-restore-name').required = false;
     $('database-restore-confirm-field').hidden = true;
     showMessage($('database-restore-preview'), '');
@@ -528,7 +532,7 @@ export function createDatabasePanel({ $, request, post, showMessage, renderOutpu
   });
   function validRestore() {
     const file = $('database-restore-file').files[0];
-    const limit = restoring?.binding?.development && restoring.binding.engine === 'sqlserver' ? 64 : 512;
+    const limit = restoring?.binding?.development && ['sqlserver', 'mongodb'].includes(restoring.binding.engine) ? 64 : 512;
     return file?.size > 0 && file.size <= limit * 1024 * 1024 + 4096 && !state.pending &&
       (!restoring?.approval || $('database-restore-name').value === restoring.approval.name);
   }
