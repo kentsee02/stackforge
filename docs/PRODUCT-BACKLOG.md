@@ -4,7 +4,7 @@ The [architecture specification](../ARCHITECTURE.md) defines the product boundar
 
 ## Current priority
 
-Project-owned Redis and verified RDB backup and restore are the v0.67.0 milestone. Work through the remaining candidates in the order below. Each delivered milestone includes operating documentation, coverage notes, and a versioned Git commit.
+The native and remote SQL Server recovery assessment is complete in v0.67.1. The [architecture records the provider-specific requirements](../ARCHITECTURE.md#external-sql-server-recovery). Deferred task scheduling is next. Each delivered milestone includes operating documentation, coverage notes, and a versioned Git commit.
 
 ### Open migration work
 
@@ -18,11 +18,15 @@ Project-owned Redis and verified RDB backup and restore are the v0.67.0 mileston
 
 ## Product candidates in priority order
 
-1. **Native and remote SQL Server recovery.** Evaluate permissions, server-side backup storage, and target identity for each provider separately.
-2. **Deferred task scheduling.** Evaluate explicit scheduling, persistent waiting jobs, and revalidation of approvals and project identity at dispatch time.
-3. **Native PostgreSQL and MySQL provisioning.** Evaluate setup on supported operating systems using their service and permissions model.
-4. **Additional Drizzle dialects.** Extend Turso source preview after validating provider authentication, target identity, history verification and recovery. Validate CockroachDB, SingleStore and SQL Server against their own dialects.
-5. **Cloud database lifecycle.** Evaluate provider-specific creation, lifecycle and deletion with separate provider permissions.
+1. **Deferred task scheduling.** Evaluate explicit scheduling, persistent waiting jobs, and revalidation of approvals and project identity at dispatch time.
+2. **Native PostgreSQL and MySQL provisioning.** Evaluate setup on supported operating systems using their service and permissions model.
+3. **Additional Drizzle dialects.** Extend Turso source preview after validating provider authentication, target identity, history verification and recovery. Validate CockroachDB, SingleStore and SQL Server against their own dialects.
+4. **Cloud database lifecycle.** Evaluate provider-specific creation, lifecycle and deletion with separate provider permissions.
+
+### Deferred external SQL Server recovery
+
+- **Native.** Resume with a disposable native SQL Server instance and an explicitly designated backup directory. Verify the SQL Server service account and StackForge's file permissions separately. Validate integrated and SQL authentication, artifact identity, an isolated restore, and new-catalog recovery on each supported OS.
+- **Remote.** Resume with a disposable SQL Server reachable by DNS with a trusted certificate and delegated backup storage. Verify hostname matching, credential scope, artifact access from both server and client, and exact target identity. Evaluate Azure SQL Managed Instance and Azure SQL Database separately.
 
 ## Completed foundations
 

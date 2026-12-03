@@ -2,6 +2,11 @@
 
 This archive preserves release work and regression notes. Current priorities are in the [product backlog](PRODUCT-BACKLOG.md). Reproducible adapter cases are in the [migration test matrix](MIGRATION-TEST-CASES.md).
 
+## v0.67.1 External SQL Server recovery assessment
+
+- Documented the different identity, permissions, TLS and storage requirements for native and remote SQL Server. Project-owned recovery remains the available StackForge archive workflow. Native connection checks now explain that boundary.
+- Extended the disposable SQL Server 2022 integration to verify that a scoped backup operator can create a checksummed backup on the server, fails restore metadata checks, and cannot connect without certificate trust. The suite also verifies that recreating a catalog changes its GUID and that both external binding types reject archive requests.
+
 ## v0.67.0 Project-owned Redis and verified RDB recovery
 
 - Provision a standalone Redis 8.0 instance for a detected service and save a scoped connection to an eligible Git-ignored environment file. Recognize Redis alongside a primary database in the same service directory.

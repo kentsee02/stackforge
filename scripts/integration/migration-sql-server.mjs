@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createApp } from '../../src/http/server.mjs';
+import { sqlServerContainerQuery, sqlServerDatabaseGuid } from '../../src/database/docker/sql-server-development.mjs';
 import { run } from '../../src/platform/process.mjs';
 
 const root = await realpath(await mkdtemp(join(tmpdir(), 'stackforge-migration-mssql-')));
@@ -45,10 +46,19 @@ namespace Reports;
 public class ${name} : Migration { }`);
   }
   await writeFile(join(root, 'appsettings.json'), JSON.stringify({ ConnectionStrings: {
-    Application: `Server=tcp:127.0.0.1,${port};Database=${database};User Id=sa;Password=${password};TrustServerCertificate=True;`
+    Application: `Server=tcp:127.0.0.1,${port};Database=${database};User Id=sa;Password=${password};TrustServerCertificate=True;`,
+    External: 'Server=tcp:sql.stackforge.invalid,1433;Database=external_fixture;User Id=operator;Password=fixture-only;Encrypt=True;'
   } }));
 
-  app = createApp({ stateDir, databaseAdapters: { developmentPostgres: { async command(program, args, options) {
+  const localCommand = async (program, args, options) => {
+    assert.equal(program, 'sqlcmd');
+    assert.equal(args.includes(password), false);
+    const address = args.indexOf('-S') + 1;
+    assert.equal(args[address], 'tcp:127.0.0.1,' + port);
+    const localArgs = args.with(address, 'tcp:127.0.0.1,1433');
+    return docker(['exec', '-e', 'SQLCMDPASSWORD', containerId, cli, ...localArgs], options);
+  };
+  app = createApp({ stateDir, databaseAdapters: { command: localCommand, developmentPostgres: { async command(program, args, options) {
     try { return await run(program, args, options); }
     catch (error) {
       const input = options?.input?.toString();
@@ -57,14 +67,7 @@ public class ${name} : Migration { }`);
       }
       throw error;
     }
-  } } }, localDatabase: { async command(program, args, options) {
-    assert.equal(program, 'sqlcmd');
-    assert.equal(args.includes(password), false);
-    const address = args.indexOf('-S') + 1;
-    assert.equal(args[address], 'tcp:127.0.0.1,' + port);
-    const localArgs = args.with(address, 'tcp:127.0.0.1,1433');
-    return docker(['exec', '-e', 'SQLCMDPASSWORD', containerId, cli, ...localArgs], options);
-  } } });
+  } } }, localDatabase: { command: localCommand } });
   app.listen(0, '127.0.0.1');
   await once(app, 'listening');
   const origin = 'http://127.0.0.1:' + app.address().port;
@@ -80,6 +83,20 @@ public class ${name} : Migration { }`);
   }
   const { id } = await api('import', { path: root }, 201);
   const discovery = await api(id + '/database-discovery');
+  const loopback = discovery.bindings.find(item => item.instance.engine === 'sqlserver' && item.instance.provider === 'local');
+  const remote = discovery.bindings.find(item => item.instance.engine === 'sqlserver' && item.instance.provider === 'remote');
+  const status = await api(id + '/database-local-status', { bindingId: loopback.id });
+  assert.deepEqual(status.capabilities, { connect: true, backup: false, restore: false });
+  assert.match(status.restoreHint, /project-owned SQL Server/);
+  for (const binding of [loopback, remote]) {
+    const response = await fetch(origin + '/api/projects/' + id + '/database-archive', { method: 'POST', headers: {
+      'Content-Type': 'application/json', 'X-StackForge-Token': token, 'X-StackForge-Binding': binding.id
+    }, body: '{}' });
+    assert.equal(response.status, 409);
+    assert.match((await response.json()).error, /project-owned SQL Server/);
+  }
+  assert.match((await api(id + '/database-remote-profile', { mode: 'save', bindingId: remote.id,
+    user: 'operator', password: 'fixture-only', ca: join(root, 'unavailable.pem') }, 409)).error, /PostgreSQL and MySQL profiles/);
   const { id: sourceId } = discovery.migrationSources.find(item => item.adapter === 'ef-core');
   const { id: targetId } = discovery.efCoreTargets.find(item => item.engine === 'sqlserver');
   const endpoint = id + '/database-ef-core-preview';
@@ -103,6 +120,31 @@ public class ${name} : Migration { }`);
   await api(endpoint, { ...selection, table: 'invalid];' }, 409);
   console.log('Verified EF Core migration history against SQL Server 2022.');
   await api(id + '/database-native-migration', { ...selection, adapter: 'ef-core', operation: 'apply', mode: 'preview', scriptFile: 'apply.sql' }, 409);
+
+  const operator = 'stackforge_backup_operator';
+  const operatorPassword = 'Aa1!' + randomBytes(20).toString('hex');
+  const path = '/var/opt/mssql/data/stackforge-external-assessment.bak';
+  const admin = (target, sql) => sqlServerContainerQuery(docker, containerId, target, sql);
+  const operatorQuery = (target, sql, trust = true) => docker(['exec', '-i', '-e', 'SQLCMDPASSWORD', containerId, cli, '-S', 'tcp:127.0.0.1,1433',
+    '-d', target, '-U', operator, ...(trust ? ['-C'] : ['-N']), '-b', '-l', '5', '-h', '-1', '-W', '-x', '-X1'], {
+    env: { ...process.env, SQLCMDPASSWORD: operatorPassword }, input: Buffer.from(sql + '\nGO\n')
+  });
+  await admin('master', `CREATE LOGIN [${operator}] WITH PASSWORD=N'${operatorPassword}';`);
+  await admin(database, `CREATE USER [${operator}] FOR LOGIN [${operator}]; ALTER ROLE db_backupoperator ADD MEMBER [${operator}];`);
+  await assert.rejects(operatorQuery(database, 'SELECT DB_NAME();', false), /certificate|SSL|TLS/i);
+  await operatorQuery(database, `BACKUP DATABASE [${database}] TO DISK=N'${path}' WITH COPY_ONLY, CHECKSUM, COMPRESSION, INIT;`);
+  await docker(['exec', containerId, 'test', '-s', path]);
+  await admin('master', `RESTORE VERIFYONLY FROM DISK=N'${path}' WITH CHECKSUM;`);
+  await assert.rejects(operatorQuery('master', `RESTORE FILELISTONLY FROM DISK=N'${path}';`), /permission|not authorized/i);
+  await admin('master', 'CREATE DATABASE [recovery_identity_fixture];');
+  const identity = async () => (await admin('recovery_identity_fixture', 'SET NOCOUNT ON; SELECT ' + sqlServerDatabaseGuid + ';')).trim();
+  const before = await identity();
+  assert.match(before, /^[a-f\d-]{36}$/i);
+  await admin('master', 'DROP DATABASE [recovery_identity_fixture];');
+  await admin('master', 'CREATE DATABASE [recovery_identity_fixture];');
+  assert.match(await identity(), /^[a-f\d-]{36}$/i);
+  assert.notEqual(await identity(), before);
+  console.log('Verified direct SQL Server recovery boundaries, backup-only permissions, native media and replaced catalog identity.');
   await docker(['rm', '-f', containerId]);
   containerId = undefined;
 
