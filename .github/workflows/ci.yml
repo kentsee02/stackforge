@@ -110,6 +110,22 @@ jobs:
           binary=$(find "$libsql_dir" -type f -name sqld -print -quit)
           test -n "$binary"
           node scripts/integration/drizzle-turso.mjs "$binary"
+  drizzle-compatible-dialects:
+    strategy:
+      fail-fast: false
+      matrix:
+        dialect: [cockroach, singlestore]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify Drizzle history and restore on the actual database engine
+        env:
+          TEST_DIALECT: ${{ matrix.dialect }}
+        run: node scripts/integration/drizzle-compatible.mjs "$TEST_DIALECT"
   sql-server-integration:
     runs-on: ubuntu-latest
     timeout-minutes: 15

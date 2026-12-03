@@ -100,8 +100,12 @@ try {
   await query('CREATE TABLE must_not_exist (id INTEGER PRIMARY KEY);', reader, 403);
   const [migration] = JSON.parse(await readFile(join(project, 'drizzle/meta/_journal.json'), 'utf8')).entries;
   const sql = await readFile(join(project, 'drizzle', migration.tag + '.sql'), 'utf8');
-  for (const statement of sql.split('--> statement-breakpoint').filter(part => part.trim())) {
-    assert.equal((await query(statement)).type, 'ok');
+  // Peerly committed its introspected baseline as a comment. Prepare the pre-existing schema, keeping the original file hash.
+  const baseline = /\/\*([\s\S]+)\*\/\s*$/.exec(sql)?.[1];
+  assert.ok(baseline);
+  for (const statement of baseline.split('--> statement-breakpoint').filter(part => part.trim())) {
+    const result = await query(statement);
+    assert.equal(result.type, 'ok', result.error?.message);
   }
   assert.equal((await query('CREATE TABLE __drizzle_migrations (id INTEGER PRIMARY KEY, hash TEXT NOT NULL, created_at NUMERIC);')).type, 'ok');
   const hash = createHash('sha256').update(sql).digest('hex');
