@@ -160,6 +160,7 @@ export async function redisArchiveTarget({ cli, record, verify, identity, beginW
     async export() {
       await verify();
       await verifyDataScope(query);
+      await collectKeys(query);
       try {
         if (await query(['SAVE'], { timeout: 60000 }) !== 'OK') throw new Error('Snapshot failed.');
         return { data: await cli(['exec', container, 'cat', '/data/dump.rdb'], { binaryLimit: backupLimit, timeout: 60000 }) };
