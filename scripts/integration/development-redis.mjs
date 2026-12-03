@@ -140,6 +140,11 @@ try {
   await source.query(['SADD', 'set', 'cat', 'dog']);
   await source.query(['ZADD', 'scores', '1', 'first', '2', 'second']);
   await source.query(['XADD', 'stream', '1700000000000-0', 'value', 'message']);
+  await source.query(['XGROUP', 'CREATE', 'stream', 'readers', '0']);
+  await source.query(['XREADGROUP', 'GROUP', 'readers', 'reader', 'STREAMS', 'stream', '>']);
+  await source.query(['FUNCTION', 'LOAD', "#!lua name=fixture\nredis.register_function('example', function() return 1 end)"]);
+  assert.match((await archive(source, { expected: 409 })).error, /function libraries/);
+  await source.query(['FUNCTION', 'DELETE', 'fixture']);
   await source.send({ mode: 'stop' });
   assert.equal((await source.read()).status, 'stopped');
   await source.send({ mode: 'start' });
@@ -182,6 +187,7 @@ try {
   assert.equal(await target.query(['SISMEMBER', 'set', 'dog']), '1');
   assert.equal(await target.query(['ZSCORE', 'scores', 'second']), '2');
   assert.match(await target.query(['XRANGE', 'stream', '-', '+']), /1700000000000-0\nvalue\nmessage/);
+  assert.match(await target.query(['XPENDING', 'stream', 'readers']), /^1\n1700000000000-0/);
   await target.send({ mode: 'stop' });
   await target.send({ mode: 'start' });
   assert.equal(await target.query(['DBSIZE']), '7');

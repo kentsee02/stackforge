@@ -4,7 +4,8 @@ import { redisCli, redisMemory, redisSocket, waitForRedis } from '../docker/redi
 import { backupLimit } from './docker-transfer.mjs';
 
 const label = 'io.stackforge.redis-restore-check';
-const limits = 'Redis backup and restore support up to 2048 keys and 32 MiB of serialized values.';
+const limits = 'Redis backup and restore support up to 2048 keys and 32 MiB of serialized key data.';
+const unsupported = 'Redis backup and restore support core key types without Redis function libraries.';
 const empty = 'Redis restore requires a verified empty project instance.';
 const rdb = Buffer.from('REDIS');
 const maxKeys = 2048;
@@ -17,17 +18,20 @@ const collect = `
   if redis.call('DBSIZE') > ${maxKeys} then return redis.error_reply('StackForge key limit') end
   local rows = {}
   local size = 0
+  local supported = {string=true, list=true, hash=true, set=true, zset=true, stream=true}
   for _, key in ipairs(redis.call('KEYS', '*')) do
     local expires = redis.call('PEXPIRETIME', key)
     if expires ~= -2 then
       expires = math.max(0, expires)
       if expires > 9999999999999 then return redis.error_reply('StackForge expiration limit') end
+      local kind = redis.call('TYPE', key).ok
+      if not supported[kind] then return redis.error_reply('StackForge unsupported key type') end
       local row
       if ARGV[1] == 'payload' then
         local value = redis.call('DUMP', key)
         row = struct.pack('>I4I4', #key, #value) .. string.format('%013.0f', expires) .. key .. value
       else
-        row = redis.sha1hex(key) .. '|' .. redis.call('TYPE', key).ok .. '|' .. string.format('%.0f', expires) .. '\\n'
+        row = redis.sha1hex(key) .. '|' .. kind .. '|' .. string.format('%.0f', expires) .. '\\n'
       end
       size = size + #row
       if size > ${packetLimit} then return redis.error_reply('StackForge byte limit') end
@@ -78,6 +82,7 @@ async function collectKeys(query, payload = false) {
   } catch (error) {
     if (error.name === 'AbortError') throw error;
     if (error.code === 'OUTPUT_LIMIT' || /StackForge (?:key|byte|expiration) limit/.test(error.message)) throw new Error(limits);
+    if (/StackForge unsupported key type/.test(error.message)) throw new Error(unsupported);
     throw new Error('Could not read the Redis key inventory.');
   }
 }
@@ -89,6 +94,10 @@ function compareInventory(expected, actual) {
     return deadline === 0 || deadline > now;
   }).sort();
   return JSON.stringify(live(expected)) === JSON.stringify(live(actual));
+}
+
+async function verifyDataScope(query) {
+  if (await query(['FUNCTION', 'LIST'])) throw new Error(unsupported);
 }
 
 async function isolatedRedis(cli, image, data, signal, examine) {
@@ -110,9 +119,10 @@ async function isolatedRedis(cli, image, data, signal, examine) {
       { input: data, timeout: 45000 });
     const query = redisCli(cli, id, false);
     await waitForRedis(async () => await query(['PING']) === 'PONG', signal);
+    await verifyDataScope(query);
     return await examine(query);
   } catch (error) {
-    if (error.name === 'AbortError' || error.message === limits) throw error;
+    if (error.name === 'AbortError' || [limits, unsupported].includes(error.message)) throw error;
     throw new Error('The Redis backup could not be loaded and verified in isolation.');
   } finally {
     try {
@@ -148,6 +158,7 @@ export async function redisArchiveTarget({ cli, record, verify, identity, beginW
     async inventory() { await verify(); return collectKeys(query); },
     async export() {
       await verify();
+      await verifyDataScope(query);
       try {
         if (await query(['SAVE'], { timeout: 60000 }) !== 'OK') throw new Error('Snapshot failed.');
         return { data: await cli(['exec', container, 'cat', '/data/dump.rdb'], { binaryLimit: backupLimit, timeout: 60000 }) };

@@ -4,7 +4,7 @@ The [architecture specification](../ARCHITECTURE.md) defines the product boundar
 
 ## Current priority
 
-Project-owned MongoDB backup and restore is the v0.66.0 milestone. Work through the remaining candidates in the order below. Each delivered milestone includes operating documentation, coverage notes, and a versioned Git commit.
+Project-owned Redis and verified RDB backup and restore are the v0.67.0 milestone. Work through the remaining candidates in the order below. Each delivered milestone includes operating documentation, coverage notes, and a versioned Git commit.
 
 ### Open migration work
 
@@ -18,12 +18,11 @@ Project-owned MongoDB backup and restore is the v0.66.0 milestone. Work through 
 
 ## Product candidates in priority order
 
-1. **Redis.** Evaluate project-owned Docker provisioning and verified RDB backup and restore. Validate key types, expiration, isolated preview, and shared-target protection.
-2. **Native and remote SQL Server recovery.** Evaluate permissions, server-side backup storage, and target identity for each provider separately.
-3. **Deferred task scheduling.** Evaluate explicit scheduling, persistent waiting jobs, and revalidation of approvals and project identity at dispatch time.
-4. **Native PostgreSQL and MySQL provisioning.** Evaluate setup on supported operating systems using their service and permissions model.
-5. **Additional Drizzle dialects.** Extend Turso source preview after validating provider authentication, target identity, history verification and recovery. Validate CockroachDB, SingleStore and SQL Server against their own dialects.
-6. **Cloud database lifecycle.** Evaluate provider-specific creation, lifecycle and deletion with separate provider permissions.
+1. **Native and remote SQL Server recovery.** Evaluate permissions, server-side backup storage, and target identity for each provider separately.
+2. **Deferred task scheduling.** Evaluate explicit scheduling, persistent waiting jobs, and revalidation of approvals and project identity at dispatch time.
+3. **Native PostgreSQL and MySQL provisioning.** Evaluate setup on supported operating systems using their service and permissions model.
+4. **Additional Drizzle dialects.** Extend Turso source preview after validating provider authentication, target identity, history verification and recovery. Validate CockroachDB, SingleStore and SQL Server against their own dialects.
+5. **Cloud database lifecycle.** Evaluate provider-specific creation, lifecycle and deletion with separate provider permissions.
 
 ## Completed foundations
 

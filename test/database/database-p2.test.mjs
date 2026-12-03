@@ -39,6 +39,18 @@ test('MongoDB archives bind the native payload to its engine and checksum', () =
   data[data.length - 1] ^= 1;
   assert.throws(() => inspectArchive(data, 'mongodb', '8.0.38'), /checksum/);
 });
+
+test('Redis RDB archives require a matching engine, checksum and Redis version line', () => {
+  const payload = Buffer.from('REDIS0012fixture');
+  const { data, filename } = archiveBackup({ data: payload, engine: 'redis', version: '8.0.1', project: 'fixture' });
+  assert.match(filename, /-redis\.rdb\.sfdb$/);
+  assert.deepEqual(inspectArchive(data, 'redis', '8.0.2').data, payload);
+  assert.throws(() => inspectArchive(data, 'redis', '8.2.1'), /incompatible/);
+  assert.throws(() => inspectArchive(data, 'mongodb', '8.0.2'), /engine/);
+  assert.equal(isLegacyBackup(payload, 'redis'), false);
+  data[data.length - 1] ^= 1;
+  assert.throws(() => inspectArchive(data, 'redis', '8.0.2'), /checksum/);
+});
 const sqlite = await import('node:sqlite').catch(() => undefined);
 
 async function fixture(t, adapters, options) {

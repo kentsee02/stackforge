@@ -1,0 +1,11 @@
+# Project-owned Redis test cases
+
+Run `npm run test:development-redis` with Git, network access, and Docker Engine 28 or newer in Linux container mode. The suite uses the official `redis:8.0` image and two disposable project-owned instances. Run `npm run test:browser` for the interface regression.
+
+- **REDIS-01** imports the pinned [Redis Chat example](https://github.com/redis-developer/basic-redis-chat-app-demo-nodejs/tree/81157aac8bc67ecb78dd60b61ba2faba5fb4d530) and verifies that its original dependency manifest offers Redis setup. A separate fixture tests a worker that declares both BullMQ and PostgreSQL in the same service directory.
+- **REDIS-02** verifies exact instance-name confirmation, the loopback port, the `/0` endpoint, and start and stop with persistence. It saves missing and placeholder connection variables in ignored files, checks that credentials are absent from API results and registry data, and verifies that the application account cannot run administrative commands.
+- **REDIS-03** downloads an empty and a populated RDB archive. After isolated verification, it restores binary strings, hashes, lists, sets, sorted sets, streams and pending consumer-group entries. It checks that an absolute expiration survives restore and that data persists across a restart.
+- **REDIS-04** rejects altered archives, raw uploads, a checksummed archive containing an invalid RDB, and source instances that contain function libraries. It also rejects mismatched names, replayed approvals, occupied targets, nonempty instances after preview, shared loopback targets with placeholder credentials, changed ownership markers, and incorrect volume confirmations.
+- **REDIS-05** checks English and Simplified Chinese creation and restore dialogs, the instance name, database index, archive requirements and verified key count.
+
+This workflow covers a standalone project-owned Redis 8.0 instance on database index `0`. Each archive can contain up to 64 MiB of RDB data, with up to 2048 keys and 32 MiB of serialized key data for transfer. Supported types include strings (also used by bitmaps and HyperLogLog), hashes, lists, sets, sorted sets and streams. Recovery covers core key data and expiration. Redis function libraries, module data types, multiple indexes, replicas, clusters and external instances are outside this workflow.
