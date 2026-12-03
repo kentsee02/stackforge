@@ -172,6 +172,29 @@ public class ${name} : Migration { }`);
   const ownedQuery = (sql, db = name) => docker(['exec', recorded.container, 'sh', '-c',
     'export SQLCMDPASSWORD="$MSSQL_SA_PASSWORD"; exec /opt/mssql-tools18/bin/sqlcmd -S tcp:127.0.0.1,1433 -U sa -C -b -d "$1" -Q "$2"',
     'stackforge', db, 'SET NOCOUNT ON; ' + sql]);
+  await writeFile(join(root, 'package.json'), '{"devDependencies":{"drizzle-kit":"1.0.0-rc.6"}}');
+  await writeFile(join(root, 'drizzle.config.ts'), 'export default { dialect: "mssql", out: "./drizzle" };');
+  const drizzleFolder = join(root, 'drizzle', '20260801000101_create_reports');
+  await mkdir(drizzleFolder, { recursive: true });
+  const drizzleFile = join(drizzleFolder, 'migration.sql');
+  const drizzleSql = 'CREATE SCHEMA [drizzle_app];\n--> statement-breakpoint\nCREATE TABLE [drizzle_app].[checks] ([id] int NOT NULL PRIMARY KEY);\n';
+  await writeFile(drizzleFile, drizzleSql);
+  const drizzleRequirement = (await api(id + '/database-discovery')).requirements.find(item => item.migrationAdapter === 'drizzle');
+  const drizzle = operation => id + '/database-drizzle-' + operation;
+  const drizzlePreview = () => api(drizzle('preview'), { requirementId: drizzleRequirement.id });
+  const drizzleApply = ({ planId }, expected) => api(drizzle('apply'), { requirementId: drizzleRequirement.id, planId, confirmName: name }, expected);
+  const pendingDrizzle = await drizzlePreview();
+  assert.equal(pendingDrizzle.status, 'pending');
+  assert.match(pendingDrizzle.reviewSql, /CREATE TABLE/);
+  await writeFile(drizzleFile, drizzleSql + '-- changed after preview\n');
+  await drizzleApply(pendingDrizzle, 409);
+  await writeFile(drizzleFile, drizzleSql + 'INSERT INTO [drizzle_app].[missing] VALUES (1);\n');
+  assert.equal((await drizzleApply(await drizzlePreview())).status, 'apply-failed');
+  assert.match(await ownedQuery("SELECT IIF(OBJECT_ID(N'drizzle_app.checks') IS NULL, 'empty', 'written');"), /empty/);
+  await writeFile(drizzleFile, drizzleSql);
+  assert.equal((await drizzleApply(await drizzlePreview())).status, 'applied');
+  assert.equal((await drizzlePreview()).status, 'current');
+  await ownedQuery('INSERT drizzle_app.checks VALUES (1125);');
   const createSql = "IF OBJECT_ID(N'[__EFMigrationsHistory]') IS NULL\nBEGIN\n" +
     'CREATE TABLE [__EFMigrationsHistory] ([MigrationId] nvarchar(150) NOT NULL PRIMARY KEY, [ProductVersion] nvarchar(32) NOT NULL);\nEND;\nGO\n' +
     'BEGIN TRANSACTION;\nGO\nCREATE TABLE [Reports] ([Id] int NOT NULL PRIMARY KEY);\n' +
@@ -208,7 +231,8 @@ public class ${name} : Migration { }`);
   assert.match(backup.toString('utf8', 0, 240), /"engine":"sqlserver"/);
   const occupied = await archive('preview', backup);
   assert.equal(occupied.status, 409, await occupied.text());
-  await ownedQuery('DROP PROCEDURE dbo.ReportTotal; DROP TABLE dbo.Reports; DROP TABLE dbo.__EFMigrationsHistory;');
+  await ownedQuery('DROP PROCEDURE dbo.ReportTotal; DROP TABLE dbo.Reports; DROP TABLE dbo.__EFMigrationsHistory; ' +
+    'DROP TABLE drizzle_app.checks; DROP TABLE drizzle.__drizzle_migrations; DROP SCHEMA drizzle_app; DROP SCHEMA drizzle;');
   const consumer = join(root, 'shared-consumer');
   await mkdir(consumer);
   await writeFile(join(consumer, 'Reports.csproj'), await readFile(join(root, 'Reports.csproj')));
@@ -242,6 +266,8 @@ public class ${name} : Migration { }`);
   assert.equal(result.restored, true);
   assert.match(await ownedQuery('EXEC dbo.ReportTotal;'), /371/);
   assert.equal((await history({ targetId: ownedTarget.id })).status, 'pending');
+  assert.equal((await drizzlePreview()).status, 'current');
+  assert.match(await ownedQuery('SELECT id FROM drizzle_app.checks;'), /1125/);
   const consumed = await restore(name);
   assert.equal(consumed.status, 409, await consumed.text());
   await ownedQuery('DROP PROCEDURE dbo.ReportTotal;');

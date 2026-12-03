@@ -371,7 +371,11 @@ export function createDatabaseWorkflows({ stateDir, operations, databaseAdapters
       const rollback = payload.operation === 'rollback' ? { revision: payload.revision, scriptFile: payload.scriptFile } : undefined;
       const options = { project, requirementId: payload.requirementId, command: localDatabase.command,
         resolveClient: target => development.client(project, target, signal), probe: localDatabase.probe, signal, rollback,
-        databaseFile: payload.databaseFile, historyCheck: payload.historyCheck, hostedFetch: databaseAdapters.hostedFetch };
+        databaseFile: payload.databaseFile, historyCheck: payload.historyCheck, hostedFetch: databaseAdapters.hostedFetch,
+        async resolveManaged(engine, directory) {
+          const target = await development.historyTarget(project, engine);
+          if (target?.directory === directory) return target;
+        } };
       if (action === 'database-drizzle-preview') return previewDrizzle(options);
       if (['starting', 'running', 'stopping'].includes(runtime.status(project).status)) {
         throw new Error('Stop the project before applying database migrations.');

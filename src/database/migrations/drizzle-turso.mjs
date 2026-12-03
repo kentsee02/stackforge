@@ -1,5 +1,6 @@
 import { createHmac, randomBytes } from 'node:crypto';
 import { resolveStartup } from '../../projects/project-startup.mjs';
+import { drizzleHistoryEntries, matchDrizzleHistory } from './drizzle-history.mjs';
 
 const signingKey = randomBytes(32);
 const hostedPreview = 'The Turso connection or migration history could not be verified.';
@@ -92,14 +93,8 @@ export async function previewTursoDrizzle({ project, identity, requirement, conf
     return respond(error.status ?? 'hosted-unreachable', { ...fields, historyPlan: key });
   }
   if (state.upgrade) return respond('history-upgrade-required', fields);
-  if (state.conflict || state.rows.length > files.length) return respond('history-conflict', fields);
-  const local = new Map(files.map(file => [file.tag, file]));
-  const applied = new Set(state.rows.map(([when, hash, tag], index) => {
-    const file = named ? local.get(tag) : files[index];
-    return file && file.hash === hash && (named ? /^\d{1,16}$/.test(when ?? '') : when === String(file.when)) ? file : undefined;
-  }));
-  if (applied.has(undefined) || applied.size !== state.rows.length) return respond('history-conflict', fields);
-  const prefix = requirement.directory === '.' ? '' : requirement.directory + '/';
+  const applied = !state.conflict && matchDrizzleHistory(files, state.rows, named);
+  if (!applied) return respond('history-conflict', fields);
   return respond(applied.size === files.length ? 'current' : 'pending', { ...fields, historyPlan: key,
-    migrations: files.map(file => ({ file: prefix + file.file, state: applied.has(file) ? 'applied' : 'pending' })) });
+    migrations: drizzleHistoryEntries(files, applied, requirement) });
 }

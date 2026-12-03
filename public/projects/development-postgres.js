@@ -98,7 +98,8 @@ export function createDevelopmentPostgres({ $, request, post, state, renderPage,
     setText(placeholder, 'Choose a database service');
     choice.replaceChildren(placeholder, ...(info.options ?? []).map(item => {
       const option = new Option('', item.id);
-      setText(option, [item.variant === 'mariadb' ? 'MariaDB' : engines[item.engine], item.directory === '.' ? 'Project root' : item.directory]);
+      const engine = { mariadb: 'MariaDB', cockroach: 'CockroachDB', singlestore: 'SingleStore' }[item.variant] ?? engines[item.engine];
+      setText(option, [engine, item.directory === '.' ? 'Project root' : item.directory]);
       return option;
     }));
     const preferred = info.options?.find(item => item.requirementIds.includes(view.preferred));

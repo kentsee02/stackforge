@@ -67,6 +67,20 @@ const tursoStatuses = {
   'hosted-unreachable': 'Could not verify Turso migration history over HTTPS.',
   'history-upgrade-required': 'Upgrade the legacy Turso migration history with Drizzle before using these v1 folders.'
 };
+const dialectStatuses = {
+  'files-unavailable': 'The Drizzle v1 migration files could not be verified.',
+  'dialect-remote-target': 'Use a supported loopback target to verify this migration history.',
+  'dialect-target-mismatch': 'The server does not match the selected database dialect or catalog.',
+  'dialect-connection': 'Could not verify the configured Drizzle database.',
+  'history-upgrade-required': 'Upgrade the legacy migration history with Drizzle before checking these v1 folders.',
+  authentication: 'The database rejected the configured username or password.',
+  database: 'The configured database is missing.',
+  server: 'No database server responded on the configured port.',
+  permission: 'The database did not grant permission to read migration history.',
+  tls: 'The database could not establish the requested TLS connection.',
+  client: 'Install the database command-line client and add it to PATH.',
+  connection: 'Could not verify the configured Drizzle database.'
+};
 
 export function drizzlePreview(projectId, requirement, { request, post }) {
   const details = document.createElement('details');
@@ -181,11 +195,10 @@ export function drizzlePreview(projectId, requirement, { request, post }) {
       databaseChoice.hidden = !result.chooseFile;
       const mysql = result.engine === 'mysql';
       const sqlite = result.engine === 'sqlite';
-      const engineStatuses = { mysql: mysqlStatuses, sqlite: sqliteStatuses, turso: tursoStatuses }[result.engine];
       const additional = ['cockroach', 'singlestore', 'mssql'].includes(result.engine);
+      const engineStatuses = additional ? dialectStatuses : { mysql: mysqlStatuses, sqlite: sqliteStatuses, turso: tursoStatuses }[result.engine];
       setText(status, [engineStatuses?.[result.status] || statuses[result.status], result.sources?.join(', '),
         result.applyBlocked && 'This batch contains SQL outside the supported migration commands for this database.']);
-      if (additional && result.status === 'files-unavailable') setText(status, 'The Drizzle v1 migration files could not be verified.');
       hostedPlan = result.historyPlan;
       checkHosted.hidden = !hostedPlan;
       files.replaceChildren();
