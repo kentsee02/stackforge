@@ -5,9 +5,8 @@ import { meetsToolMinimum } from '../../platform/tool-versions.mjs';
 import { portAvailable } from '../../platform/ports.mjs';
 import { resolveStartup } from '../../projects/project-startup.mjs';
 import { databasePortOpen } from '../adapters/local.mjs';
-import { databaseKey, discoverDatabases } from '../discovery.mjs';
-import { mysqlEnvironmentOption, saveDatabaseEnvironment, saveMysqlEnvironment } from '../environment.mjs';
-import { developmentOptions } from '../development-setup.mjs';
+import { databaseKey } from '../discovery.mjs';
+import { developmentConnections as connections, developmentOptions, writeDevelopmentConnection } from '../development-setup.mjs';
 import { databaseReady, databaseTransferCapabilities } from '../backup/docker-transfer.mjs';
 import { sqlServerArchiveTarget, sqlServerRestoreAllowed } from '../backup/sql-server-transfer.mjs';
 import { mongoArchiveTarget, mongoRestoreAllowed } from '../backup/mongo-transfer.mjs';
@@ -154,20 +153,6 @@ async function ready(cli, record, target) {
     if (error.name === 'AbortError') throw error;
     return false;
   }
-}
-
-async function connections(project, directory, engine = 'postgres') {
-  if (engine === 'sqlserver') return [];
-  const { root, requirements, connections: values } = await discoverDatabases(project, { includeConnections: true });
-  const matching = requirements.filter(item => item.engine === engine && (!item.declaredEngine || item.declaredEngine === engine) && (!directory || item.directory === directory));
-  const urls = matching.filter(item => /^[A-Z_][A-Z0-9_]*$/.test(item.environmentVariable ?? '') &&
-    !values.get(item.id)?.environmentConflict &&
-    (item.status === 'missing' || item.status === 'placeholder' && item.environmentEdit &&
-      (!item.guidedSetup || values.get(item.id)?.environmentSources?.length === 1)))
-    .map(({ id, source, directory, environmentVariable, environmentEdit }) => ({ id, source, variable: environmentVariable, revision: environmentEdit?.revision,
-      file: (directory === '.' ? '' : directory + '/') + (environmentEdit?.file ?? '.env') }));
-  if (engine !== 'mysql') return urls;
-  return [...urls, ...(await Promise.all(matching.map(item => mysqlEnvironmentOption(root, item)))).filter(Boolean)];
 }
 
 export function developmentDatabase({ registry, verifyShared, command = run, probePort = portAvailable }) {
@@ -511,12 +496,8 @@ export function developmentDatabase({ registry, verifyShared, command = run, pro
         throw new Error('Choose a detected connection variable and wait for the development database to be ready.');
       }
       const password = await databasePassword(cli, target.container, record);
-      if (requirement.style === 'mysql-fields') return saveMysqlEnvironment(project, { requirementId: requirement.id, revision: requirement.revision,
-        host, port: record.port, name: record.name, user, password }, signal);
-      const result = await saveDatabaseEnvironment(project, { requirementId: requirement.id, revision: requirement.revision,
-        value: scheme + '://' + user + ':' + password + '@' + host + ':' + record.port + '/' + catalogOf(record) +
-          (engine === 'mongodb' ? '?authSource=' + record.name : '') }, signal);
-      return result;
+      return writeDevelopmentConnection(project, requirement, { host, port: record.port, name: catalogOf(record), user, password, scheme,
+        query: engine === 'mongodb' ? '?authSource=' + record.name : '' }, signal);
     }
     return { changed: true };
   }

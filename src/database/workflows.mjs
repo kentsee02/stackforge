@@ -15,7 +15,7 @@ import { defaultPorts, projectPathKey } from '../projects/project-config.mjs';
 import { locationExists } from '../platform/paths.mjs';
 import { commandDiagnostic } from '../projects/project-diagnostics.mjs';
 import { discoverDatabases } from './discovery.mjs';
-import { developmentDatabase } from './docker/development-database.mjs';
+import { developmentProviders } from './development.mjs';
 import { previewDrizzle } from './migrations/drizzle-preview.mjs';
 import { previewAlembic } from './migrations/alembic-preview.mjs';
 import { compareAlembicHistory } from './migrations/alembic-history.mjs';
@@ -39,7 +39,9 @@ export function createDatabaseWorkflows({ stateDir, operations, databaseAdapters
   const databaseRegistry = new DatabaseRegistry(stateDir ? join(dirname(stateDir), 'databases.json') : undefined);
   const stagingRoot = stateDir ? join(dirname(stateDir), 'stackforge-backup-work') : tmpdir();
   const databaseWrites = new Map();
-  const development = developmentDatabase({ registry: databaseRegistry, ...databaseAdapters.developmentPostgres,
+  const vault = databaseAdapters.vault ?? databaseVault(stateDir ? join(dirname(stateDir), 'credentials') : undefined);
+  const development = developmentProviders({ registry: databaseRegistry, vault, dockerOptions: databaseAdapters.developmentPostgres,
+    nativeOptions: databaseAdapters.nativeDevelopment, directory: stateDir ? join(dirname(stateDir), 'native-databases') : undefined,
     async verifyShared(project, endpoint) {
       const activeIds = await refreshDatabaseBindings(project.id, true);
       if (databaseRegistry.usesEndpoint(project.id, endpoint, activeIds)) {
@@ -48,7 +50,7 @@ export function createDatabaseWorkflows({ stateDir, operations, databaseAdapters
     }
   });
   const resources = databaseResources({ registry: databaseRegistry, operations, directory: stagingRoot,
-    vault: databaseVault(stateDir ? join(dirname(stateDir), 'credentials') : undefined), ...databaseAdapters,
+    vault, ...databaseAdapters,
     resolveLocalClient: development.client, resolveDedicated: development.archiveTarget });
   let transfer;
 
@@ -421,7 +423,7 @@ export function createDatabaseWorkflows({ stateDir, operations, databaseAdapters
     if (action === 'database-development' && !developmentWrite) return development.action(project, payload, controller.signal);
     if ((action === 'database-connection-config' || setupWrites || developmentWrite) &&
         ['starting', 'running', 'stopping'].includes(runtime.status(project).status)) {
-      throw new Error(developmentWrite ? 'Stop the project before changing its dedicated PostgreSQL instance.' :
+      throw new Error(developmentWrite ? 'Stop the project before changing its dedicated database.' :
         'Stop the project before saving its database connection.');
     }
     async function recordWrite(name, write, instanceId) {

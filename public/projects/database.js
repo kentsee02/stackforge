@@ -381,11 +381,13 @@ export function createDatabasePanel({ $, request, post, showMessage, renderOutpu
       if (result.installation) {
         const { kind, clientVersion, serverVersion, serviceStatus, portOpen, help } = result.installation;
         const docker = kind === 'project-docker';
+        const native = kind === 'project-native';
         showParts($('database-local-status'), [
           clientVersion ? docker ? `Container client version ${clientVersion}` : `Client version ${clientVersion}` :
             docker ? '' : 'Database client unavailable',
           serverVersion ? `Server version ${serverVersion}` : '',
           docker ? serviceStatus === 'running' ? 'Project PostgreSQL container running' : 'Project PostgreSQL container stopped' :
+            native ? { running: 'Project native database running', stopped: 'Project native database stopped', unknown: 'Project native database identity unverified' }[serviceStatus] :
             { running: 'Local service running', stopped: 'Local service stopped', unknown: 'Local service status unknown' }[serviceStatus],
           portOpen ? 'Port reachable' : 'Port unavailable'
         ]);

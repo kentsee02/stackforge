@@ -4,7 +4,7 @@ The [architecture specification](../ARCHITECTURE.md) defines the product boundar
 
 ## Current priority
 
-Deferred project-check scheduling is the v0.68.0 milestone. Native PostgreSQL and MySQL provisioning is next. Each delivered milestone includes operating documentation, coverage notes, and a versioned Git commit.
+Project-owned native PostgreSQL and MySQL provisioning is the v0.69.0 milestone. Additional Drizzle dialects are next. Each delivered milestone includes operating documentation, coverage notes, and a versioned Git commit.
 
 ### Open migration work
 
@@ -18,9 +18,8 @@ Deferred project-check scheduling is the v0.68.0 milestone. Native PostgreSQL an
 
 ## Product candidates in priority order
 
-1. **Native PostgreSQL and MySQL provisioning.** Evaluate setup on supported operating systems using their service and permissions model.
-2. **Additional Drizzle dialects.** Extend Turso source preview after validating provider authentication, target identity, history verification and recovery. Validate CockroachDB, SingleStore and SQL Server against their own dialects.
-3. **Cloud database lifecycle.** Evaluate provider-specific creation, lifecycle and deletion with separate provider permissions.
+1. **Additional Drizzle dialects.** Extend Turso source preview after validating provider authentication, target identity, history verification and recovery. Validate CockroachDB, SingleStore and SQL Server against their own dialects.
+2. **Cloud database lifecycle.** Evaluate provider-specific creation, lifecycle and deletion with separate provider permissions.
 
 ### Deferred external SQL Server recovery
 

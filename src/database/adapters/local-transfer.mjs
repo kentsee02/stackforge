@@ -27,8 +27,10 @@ export async function localTransferSession(project, binding, command, signal, re
     target.host = address;
   }
   const client = await resolveClient?.(project, target, signal);
-  if (client && !(await client.installation()).portOpen) {
-    throw new Error('Open Project PostgreSQL and verify that the container is running and its port is reachable.');
+  const installation = client && await client.installation();
+  if (installation && !installation.portOpen) {
+    throw new Error(installation.kind === 'project-native' ? 'Start the verified native database before transferring data.' :
+      'Open Project PostgreSQL and verify that the container is running and its port is reachable.');
   }
   const session = remoteSession({ ...target, user, sslmode }, password, { command: client?.command ?? command, signal, loopback: true });
   return { session, credentialRef: databaseKey(identity, value) };
