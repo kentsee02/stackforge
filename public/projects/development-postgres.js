@@ -177,7 +177,7 @@ export function createDevelopmentPostgres({ $, request, post, state, renderPage,
     try {
       const { token } = await request('/api/state');
       const result = await post('/api/projects/' + current.id + '/database-development', token, { mode, ...payload },
-        payload.acceptTerms ? 470000 : payload.provider === 'native' ? 330000 : 210000);
+        payload.acceptTerms ? 470000 : payload.provider === 'native' || current.info?.provider === 'native' ? 330000 : 210000);
       if (view !== current) return;
       if (mode === 'preview') openConfirmation('create', result);
       if (mode === 'save') {

@@ -2,6 +2,10 @@
 
 This archive preserves release work and regression notes. Current priorities are in the [product backlog](PRODUCT-BACKLOG.md). Reproducible adapter cases are in the [migration test matrix](MIGRATION-TEST-CASES.md).
 
+## v0.69.2 Windows native MySQL shutdown
+
+- Wait for the verified Windows MySQL process to exit after it removes its PID file. This gives it time to release the database files before the next start or cleanup.
+
 ## v0.69.1 Native tool detection and dependency downloads
 
 - Give installed database tools time to report their versions on a busy host. Report an unsuccessful probe separately from a missing installation.
