@@ -2,6 +2,11 @@
 
 This archive preserves release work and regression notes. Current priorities are in the [product backlog](PRODUCT-BACKLOG.md). Reproducible adapter cases are in the [migration test matrix](MIGRATION-TEST-CASES.md).
 
+## v0.69.1 Native tool detection and dependency downloads
+
+- Give installed database tools time to report their versions on a busy host. Report an unsuccessful probe separately from a missing installation.
+- Retry temporary HTTP server failures while downloading generator metadata or templates. Keep regular failures and cancellation visible.
+
 ## v0.69.0 Project-owned native PostgreSQL and MySQL
 
 - Import or clone a project, choose a detected database service, then preview a native instance using matching installed tools. Start, stop, save an eligible data source, and delete after confirming the owned data directory. Validate the server identifier and directory identity before using the instance. The instance listens on IPv4 loopback and holds credentials in Windows DPAPI or Linux Secret Service.

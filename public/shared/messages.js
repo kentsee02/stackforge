@@ -941,6 +941,7 @@ export const messages = [
   ['本机安装', 'Native installation'],
   ['在此电脑上使用专属数据目录。', 'Uses a dedicated data directory on this computer.'],
   ['请安装版本匹配的本机数据库服务器和命令行工具。', 'Install the matching local database server and command-line tools.'],
+  ['无法验证已安装的数据库工具，请刷新后重试。', 'Could not verify the installed database tools. Refresh and try again.'],
   ['请选择数据库提供方式。', 'Choose a database provider.'],
   ['本机数据库预览已失效，请重新预览。', 'The native database plan changed. Preview it again.'],
   ['请安装版本匹配的 PostgreSQL 16–18 或 MySQL 8.0/8.4 服务器和客户端，然后重试。', 'Install matching PostgreSQL 16–18 or MySQL 8.0/8.4 server and client tools, then retry.'],

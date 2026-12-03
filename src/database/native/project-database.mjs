@@ -17,6 +17,7 @@ import { findNativeDatabaseTools, nativeDatabaseEnvironment, nativeVersionFamily
 const engines = { postgres: nativePostgres, mysql: nativeMysql };
 const stale = 'The native database plan changed. Preview it again.';
 const toolsMissing = 'Install matching PostgreSQL 16–18 or MySQL 8.0/8.4 server and client tools, then retry.';
+const toolsUnverified = 'Could not verify the installed database tools. Refresh and try again.';
 const portBusy = 'Choose a free port for the development database.';
 const failed = 'Could not initialize the native database. Verify the local installation and directory permissions.';
 const deleteConfirmation = 'Stop the database and type the exact directory name to delete its data.';
@@ -99,7 +100,7 @@ export function nativeProjectDatabase({ registry, directory, vault, verifyShared
     if (!selected) throw new Error('Choose a compatible database service and refresh detection if it changed.');
     const { directory: serviceDirectory, engine } = selected;
     const toolchain = await tools(engine, signal);
-    if (toolchain.status !== 'ready') throw new Error(toolsMissing);
+    if (toolchain.status !== 'ready') throw new Error(toolchain.status === 'unverified' ? toolsUnverified : toolsMissing);
     const connections = await developmentConnections(project, serviceDirectory, engine);
     const details = typeof payload.plan === 'string' && /^(\d{13})\.([a-f\d]{32})\.[a-f\d]{64}$/.exec(payload.plan);
     const expiry = mode === 'preview' ? Date.now() + 300000 : Number(details?.[1]);

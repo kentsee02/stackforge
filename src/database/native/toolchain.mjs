@@ -47,6 +47,7 @@ export async function findNativeDatabaseTools(engine, { binDirectory, command = 
   const fromPath = selected ? undefined : await findPathExecutable(names.server + extension, { env });
   const directories = selected ? [selected] : [...new Set([fromPath && dirname(fromPath), ...knownDirectories(engine, platform, env)].filter(Boolean))];
   let found = false;
+  let unverified = false;
   for (const candidate of directories) {
     throwIfCancelled(signal);
     let directory;
@@ -61,15 +62,18 @@ export async function findNativeDatabaseTools(engine, { binDirectory, command = 
         const path = join(folder, name + extension);
         const metadata = await lstat(path, { bigint: true }).catch(() => null);
         if (!metadata?.isFile() || metadata.ino === 0n || projectPathKey(await realpath(path).catch(() => '')) !== projectPathKey(path)) continue;
+        if (role === 'server') found = true;
         try {
           const output = await command(path, engine === 'mysql' ? ['--no-defaults', '--version'] : ['--version'],
-            { env: nativeDatabaseEnvironment(env), signal, timeout: 4500, stdoutOnly: true });
+            { env: nativeDatabaseEnvironment(env), signal, timeout: 15000, stdoutOnly: true });
           return { role, path, version: versionOf(engine, output), signature: [metadata.dev, metadata.ino, metadata.mtimeNs, metadata.size].map(String) };
-        } catch (error) { if (error.name === 'AbortError') throw error; }
+        } catch (error) {
+          if (error.name === 'AbortError') throw error;
+          if (!archives.includes(role)) unverified = true;
+        }
       }
     }));
     const server = files.find(file => file?.role === 'server');
-    found ||= Boolean(server);
     const required = files.slice(0, Object.keys(names).length);
     if (!supported(engine, server?.version) || required.some(file => !file || file.version !== server.version)) continue;
     const usable = files.filter(file => file?.version === server.version);
@@ -77,5 +81,5 @@ export async function findNativeDatabaseTools(engine, { binDirectory, command = 
     return { status: 'ready', directory, version: server.version, identity,
       programs: Object.fromEntries(usable.map(({ role, path }) => [role, path])) };
   }
-  return { status: found ? 'incompatible' : 'missing' };
+  return { status: !found ? 'missing' : unverified ? 'unverified' : 'incompatible' };
 }
