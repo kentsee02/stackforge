@@ -959,6 +959,7 @@ export const messages = [
   ['请核对 Turso 主机和令牌变量，再连接并读取迁移历史。', 'Review the Turso host and token variable before connecting to read migration history.'],
   ['已审阅的 Turso 连接设置不可用，请重新检查项目配置。', 'The reviewed Turso connection settings are unavailable. Check the project configuration again.'],
   ['Turso 拒绝了数据库令牌，请检查令牌及其数据库访问权限。', 'Turso rejected the database token. Check the token and its access to this database.'],
+  ['在已核对的主机名下无法找到 Turso 数据库。', 'The reviewed Turso database is unavailable at this hostname.'],
   ['无法通过 HTTPS 验证 Turso 迁移历史。', 'Could not verify Turso migration history over HTTPS.'],
   ['请先用 Drizzle 升级旧版 Turso 迁移历史，再使用 v1 迁移目录。', 'Upgrade the legacy Turso migration history with Drizzle before using these v1 folders.'],
   ['检查托管迁移历史', 'Check hosted migration history'],

@@ -62,6 +62,7 @@ const tursoStatuses = {
   'hosted-review': 'Review the Turso host and token variable before connecting to read migration history.',
   'hosted-configuration-needed': 'The reviewed Turso connection settings are unavailable. Check the project configuration again.',
   'hosted-authentication': 'Turso rejected the database token. Check the token and its access to this database.',
+  'hosted-target-missing': 'The reviewed Turso database is unavailable at this hostname.',
   'hosted-unreachable': 'Could not verify Turso migration history over HTTPS.',
   'history-upgrade-required': 'Upgrade the legacy Turso migration history with Drizzle before using these v1 folders.'
 };

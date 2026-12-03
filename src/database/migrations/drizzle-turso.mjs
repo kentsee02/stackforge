@@ -9,10 +9,11 @@ const tokenPattern = /^[A-Za-z\d_-]+\.[A-Za-z\d_-]+\.[A-Za-z\d_-]+$/;
 
 function endpointFor(config) {
   const url = URL.parse(config.value ?? '');
-  if (!url || !['libsql:', 'https:'].includes(url.protocol) || !hostPattern.test(url.hostname) || url.port || url.hash || url.search ||
+  if (!url || !['libsql:', 'https:'].includes(url.protocol) || !hostPattern.test(url.hostname.toLowerCase()) || (url.port && url.port !== '443') || url.hash || url.search ||
       url.username || url.password || !['', '/'].includes(url.pathname) || typeof config.token !== 'string' ||
       !config.tokenVariable || config.tokenVariable === config.variable || config.token.length > 8192 || !tokenPattern.test(config.token)) return;
-  return { host: url.hostname, port: 443, name: url.hostname.split('.')[0] };
+  const host = url.hostname.toLowerCase();
+  return { host, port: 443, name: host.split('.')[0] };
 }
 
 async function readBody(response) {
@@ -35,7 +36,8 @@ async function query(host, token, sql, { send, signal }) {
   });
   if (!response.ok) {
     await response.body?.cancel();
-    throw Object.assign(new Error(hostedPreview), { status: [401, 403].includes(response.status) ? 'hosted-authentication' : 'hosted-unreachable' });
+    const status = [401, 403].includes(response.status) ? 'hosted-authentication' : response.status === 404 ? 'hosted-target-missing' : 'hosted-unreachable';
+    throw Object.assign(new Error(hostedPreview), { status });
   }
   const { results } = await readBody(response);
   const result = results?.[0];

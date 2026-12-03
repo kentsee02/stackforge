@@ -92,7 +92,7 @@ try {
   assert.equal((await check(first)).migrations.every(item => item.state === 'pending'), true);
   await setConnection(otherNamespace);
   await preview({ historyCheck: first.historyPlan }, 409);
-  assert.equal((await check(await preview())).status, 'hosted-authentication');
+  assert.ok(['hosted-authentication', 'hosted-target-missing'].includes((await check(await preview())).status));
   await setConnection(reader, 'turso.io.example.com');
   assert.equal((await preview()).status, 'hosted-preview');
   await setConnection(reader);
