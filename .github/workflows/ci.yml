@@ -144,7 +144,7 @@ jobs:
       - name: Verify Spring Boot with Maven Wrapper
         if: matrix.stack == 'java'
         env:
-          # Keep Wrapper bootstrap off Maven Central's rate-limited runner egress.
+          # Route the Wrapper download and dependency resolution through the CI mirror.
           MVNW_REPOURL: https://maven-central.storage-download.googleapis.com/maven2
           MVNW_VERBOSE: 'true'
         run: |
@@ -156,4 +156,17 @@ jobs:
           timeout = 25
           waitretry = 5
           EOF
+          maven_settings="$RUNNER_TEMP/stackforge-maven-settings.xml"
+          cat > "$maven_settings" <<EOF
+          <settings>
+            <mirrors>
+              <mirror>
+                <id>stackforge-ci-central</id>
+                <mirrorOf>central</mirrorOf>
+                <url>$MVNW_REPOURL</url>
+              </mirror>
+            </mirrors>
+          </settings>
+          EOF
+          export MAVEN_ARGS="--settings $maven_settings"
           npm run test:integration -- --only=java
