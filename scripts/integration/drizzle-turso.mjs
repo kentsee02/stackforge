@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -17,7 +17,6 @@ const project = join(root, 'peerly');
 const publicKeyPath = join(root, 'fixture-key.pem');
 const revision = 'a08eacfcdcb76c4c1e3f90a1e9c0417162a66255';
 const host = 'stackforge-test.turso.io';
-const stop = new AbortController();
 const { publicKey, privateKey } = generateKeyPairSync('ed25519');
 const base64 = value => Buffer.from(JSON.stringify(value)).toString('base64url');
 function token(access, namespace = 'default') {
@@ -28,7 +27,7 @@ function token(access, namespace = 'default') {
 const reader = token('ro');
 const writer = token('rw');
 const otherNamespace = token('ro', 'different');
-let backend, app, requests = 0;
+let backend, stop, app, requests = 0;
 
 try {
   await mkdir(project);
@@ -43,15 +42,22 @@ try {
   const { port } = listener.address();
   await new Promise(resolve => listener.close(resolve));
   const origin = 'http://127.0.0.1:' + port;
-  let processError;
-  backend = run(binary, ['--http-listen-addr', '127.0.0.1:' + port, '--db-path', join(root, 'database'), '--auth-jwt-key-file', publicKeyPath],
-    { cwd: root, timeout: 0, signal: stop.signal }).catch(error => { processError = error; });
-  for (let attempt = 0; ; attempt++) {
-    if (processError) throw processError;
-    if (await fetch(origin, { signal: AbortSignal.timeout(500) }).then(response => { void response.body?.cancel(); return true; }, () => false)) break;
-    if (attempt >= 50) throw new Error('The authenticated libSQL engine did not start.');
-    await delay(200);
+  async function launch(path) {
+    stop?.abort();
+    await backend;
+    stop = new AbortController();
+    let processError;
+    backend = run(binary, ['--http-listen-addr', '127.0.0.1:' + port, '--db-path', path, '--auth-jwt-key-file', publicKeyPath],
+      { cwd: root, timeout: 0, signal: stop.signal }).catch(error => { processError = error; });
+    for (let attempt = 0; ; attempt++) {
+      if (processError) throw processError;
+      if (await fetch(origin, { signal: AbortSignal.timeout(500) }).then(response => { void response.body?.cancel(); return true; }, () => false)) break;
+      if (attempt >= 50) throw new Error('The authenticated libSQL engine did not start.');
+      await delay(200);
+    }
   }
+  const database = join(root, 'database');
+  await launch(database);
   async function query(sql, auth = writer, status = 200) {
     const response = await fetch(origin + '/v2/pipeline', { method: 'POST', headers: { Authorization: 'Bearer ' + auth, 'Content-Type': 'application/json' },
       body: JSON.stringify({ requests: [{ type: 'execute', stmt: { sql, want_rows: true } }, { type: 'close' }] }) });
@@ -114,15 +120,23 @@ try {
   assert.equal(verified.status, 'pending');
   assert.deepEqual(verified.migrations.map(item => item.state), ['applied', ...Array(10).fill('pending')]);
   assert.equal(verified.planId, undefined);
+  // Preserve the complete stopped libSQL store, including its recovery journal.
+  stop.abort();
+  await backend;
+  const recovered = join(root, 'recovered');
+  await cp(database, recovered, { recursive: true, force: false, errorOnExist: true });
+  await launch(database);
   assert.equal((await query("UPDATE __drizzle_migrations SET hash='invalid';")).type, 'ok');
   assert.equal((await check(await preview())).status, 'history-conflict');
-  console.log('Verified Peerly migrations against a real libSQL server with signed, database-scoped credentials.');
+  await launch(recovered);
+  assert.deepEqual((await check(await preview())).migrations, verified.migrations);
+  console.log('Verified Peerly migrations, database-scoped libSQL credentials, drift detection and history after restoring a stopped store.');
 } finally {
   if (app) {
     await app.shutdownTasks();
     await new Promise(resolve => app.close(resolve));
   }
-  stop.abort();
+  stop?.abort();
   await backend;
   await rm(root, { recursive: true, force: true });
 }

@@ -84,9 +84,17 @@ try {
   const url = (catalog, user, secret) => `${pg ? 'postgresql' : 'mysql'}://${user}:${secret}@127.0.0.1:${port}/${catalog}${pg ? '?sslmode=verify-full' : ''}`;
   const kit = (command, args, connection = url(database, 'root', password)) => run(process.execPath,
     [join(project, 'node_modules/drizzle-kit/cli.js'), command, ...args], { cwd: project,
-      env: { ...process.env, CI: 'true', DATABASE_URL: connection, ...(pg && { NODE_EXTRA_CA_CERTS: ca }) }, timeout: 90000, stdoutOnly: true });
+      env: { ...process.env, CI: 'true', DATABASE_URL: connection, ...(pg && { NODE_EXTRA_CA_CERTS: ca }) }, timeout: 90000,
+      log: line => process.stdout.write(line.replaceAll(password, '[redacted]').replaceAll(readerPassword, '[redacted]')) });
   await kit('generate', ['--name=create_fixture_items']);
-  await kit('migrate', []);
+  const driver = pg ? 'cockroach' : 'singlestore';
+  await writeFile(join(project, 'migrate.mjs'), `import { drizzle } from 'drizzle-orm/${driver}';
+    import { migrate } from 'drizzle-orm/${driver}/migrator';
+    const db = drizzle(process.env.DATABASE_URL);
+    try { await migrate(db, { migrationsFolder: './drizzle' }); }
+    finally { await db.$client.end(); }`);
+  await run(process.execPath, ['migrate.mjs'], { cwd: project, timeout: 120000,
+    env: { ...process.env, DATABASE_URL: url(database, 'root', password), ...(pg && { NODE_EXTRA_CA_CERTS: ca }) } });
   await query('INSERT INTO fixture_items VALUES (721);', database);
   if (pg) await query(`GRANT CONNECT ON DATABASE ${database} TO sf_reader;
     GRANT USAGE ON SCHEMA drizzle TO sf_reader; GRANT SELECT ON TABLE drizzle.__drizzle_migrations TO sf_reader;`, database);
@@ -139,6 +147,12 @@ try {
   assert.equal(restored.status, 'current', JSON.stringify(restored));
   assert.match(await query('SELECT id FROM fixture_items;', recovered), /721/);
   console.log('Verified official ' + dialect + ' Drizzle generation and migration, scoped history reading, and native restore to a separate catalog.');
+} catch (error) {
+  if (/^[a-f\d]{64}$/.test(container ?? '')) {
+    const log = await docker(['logs', '--tail', '25', container], { stdoutOnly: false }).catch(() => '');
+    console.error(log.replaceAll(password, '[redacted]').replaceAll(readerPassword, '[redacted]'));
+  }
+  throw error;
 } finally {
   if (app) {
     await app.shutdownTasks();
