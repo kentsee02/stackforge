@@ -98,6 +98,17 @@ async function transfer(project, action, data = {}, expected = 200, approval, co
 }
 
 try {
+  const upstream = join(root, 'nextjs-template-mongodb');
+  const revision = '82abc2e117bf07fbd77b1f82ae46c6d24afe2e75';
+  await mkdir(upstream);
+  await run('git', ['init'], { cwd: upstream });
+  await run('git', ['fetch', '--depth', '1', 'https://github.com/mongodb-developer/nextjs-template-mongodb.git', revision],
+    { cwd: upstream, timeout: 30000 });
+  await run('git', ['checkout', '--detach', 'FETCH_HEAD'], { cwd: upstream });
+  const original = await api('import', { path: upstream }, 201);
+  const choices = (await api(original.id + '/database-development')).options;
+  assert.ok(choices.some(item => item.engine === 'mongodb' && item.directory === '.' && item.canCreate && item.evidence.includes('package.json')));
+
   const source = await provision(await fixture('source'), 'mongo_source');
   const { id: requirementId } = source.ready.connections[0];
   await source.send({ mode: 'save', requirementId }, 200);

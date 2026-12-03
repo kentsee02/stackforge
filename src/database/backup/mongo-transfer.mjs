@@ -87,10 +87,10 @@ async function isolatedRestore(cli, image, data, signal) {
   const database = 'stackforge_check';
   try {
     const container = (await cli(['run', '-d', '--pull=never', '--network', 'none', '--name', name,
-      '--label', label + '=' + nonce, '--memory', '1g', '--pids-limit', '256',
-      '--tmpfs', '/data/db:rw,size=512m,mode=1777', '--tmpfs', '/data/configdb:rw,size=16m,mode=1777',
+      '--label', label + '=' + nonce, '--memory', '2g', '--pids-limit', '256',
+      '--tmpfs', '/data/db:rw,size=768m,mode=1777', '--tmpfs', '/data/configdb:rw,size=16m,mode=1777',
       '--env', 'MONGO_INITDB_ROOT_USERNAME=' + mongoRoot, '--env', 'MONGO_INITDB_ROOT_PASSWORD', '--env', mongoPassword,
-      image, '--wiredTigerCacheSizeGB', '0.25'], { timeout: 30000, extraEnv: {
+      image, '--wiredTigerCacheSizeGB', '0.25', '--setParameter', 'indexBuildMinAvailableDiskSpaceMB=64'], { timeout: 30000, extraEnv: {
       MONGO_INITDB_ROOT_PASSWORD: randomBytes(24).toString('hex'), [mongoPassword]: randomBytes(24).toString('hex')
     } })).trim();
     if (!containerId.test(container)) throw new Error(invalid);
