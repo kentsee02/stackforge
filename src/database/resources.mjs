@@ -95,7 +95,7 @@ export function databaseResources({ registry, vault, directory, operations, comm
     if (provider !== 'development' && (provider !== 'docker' || binding && (!project.unmanaged || !binding.selection))) throw new Error(missing);
     const target = provider === 'development' ? await resolveDedicated(project, binding.id, signal) :
       await operations.databaseTarget(project, ports, signal, binding?.selection);
-    if (provider === 'development' && ['sqlserver', 'mongodb'].includes(target.engine)) return target;
+    if (provider === 'development' && ['sqlserver', 'mongodb', 'redis'].includes(target.engine)) return target;
     if (target.container?.status !== 'running') throw new Error('Start the project database before backing it up or restoring it.');
     const options = { engine: target.engine, container: target.container.id, config: target.config, command: target.command ?? operations.command, signal, project: project.name };
     const inventory = () => databaseInventory(options);
@@ -122,7 +122,9 @@ export function databaseResources({ registry, vault, directory, operations, comm
       await verifyRestore({ engine: target.engine, version: target.version, data: dump.data, signal, prepared });
     if (target.engine !== 'sqlite') {
       const source = await target.inventory();
-      if (databaseKey([...source.objects].sort()) !== databaseKey([...restored.objects].sort())) {
+      const matches = target.compareInventory?.(source.objects, restored.objects) ??
+        (databaseKey([...source.objects].sort()) === databaseKey([...restored.objects].sort()));
+      if (!matches) {
         throw new Error('The backup objects did not match the source database. Check privileges or retry after schema changes finish.');
       }
     }
@@ -134,7 +136,8 @@ export function databaseResources({ registry, vault, directory, operations, comm
     const target = await adapter(project, binding, ports, signal);
     if (!target.canRestore || !target.identity || (!verify && binding?.shared)) {
       const hint = { sqlserver: 'SQL Server restore requires a verified empty project database.',
-        mongodb: 'MongoDB restore requires a verified empty project database.' }[target.engine];
+        mongodb: 'MongoDB restore requires a verified empty project database.',
+        redis: 'Redis restore requires a verified empty project instance.' }[target.engine];
       throw new Error(hint ?? 'Choose a verified empty database or a missing SQLite file.');
     }
     await verify?.(target);
@@ -174,9 +177,11 @@ export function databaseResources({ registry, vault, directory, operations, comm
       (large ? await inspectArchiveFile(file, target.engine, target.version, signal) : inspectArchive(file, target.engine, target.version));
     await verify?.(target);
     previews.delete(id);
-    await target.restore(archive.data);
+    await target.restore(archive.data, () => verify?.(target));
     const result = await target.inventory();
-    if (databaseKey([...result.objects].sort(), Boolean(result.limited)) !== databaseKey([...approved.expected].sort(), Boolean(approved.limited))) {
+    const matches = target.compareInventory?.(approved.expected, result.objects) ??
+      (databaseKey([...result.objects].sort(), Boolean(result.limited)) === databaseKey([...approved.expected].sort(), Boolean(approved.limited)));
+    if (!matches) {
       throw new Error('Restore finished, but the target database objects did not match the isolated verification.');
     }
     return { restored: true, objects: result.count ?? result.objects.length, limited: Boolean(result.limited) };

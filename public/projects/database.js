@@ -514,7 +514,8 @@ export function createDatabasePanel({ $, request, post, showMessage, renderOutpu
     $('database-restore-form').reset();
     const requirements = binding?.development && {
       sqlserver: 'Choose a SQL Server StackForge backup up to 64 MiB. Restore requires an empty project-owned database.',
-      mongodb: 'Choose a MongoDB StackForge backup up to 64 MiB. Restore requires an empty project-owned database.'
+      mongodb: 'Choose a MongoDB StackForge backup up to 64 MiB. Restore requires an empty project-owned database.',
+      redis: 'Choose a Redis StackForge backup up to 64 MiB. Restore requires an empty project-owned instance.'
     }[binding.engine];
     $('database-restore-file').accept = requirements ? '.sfdb' : '.sfdb,.dump,.sql';
     $('database-dedicated-restore-requirements').hidden = !requirements;
@@ -532,7 +533,7 @@ export function createDatabasePanel({ $, request, post, showMessage, renderOutpu
   });
   function validRestore() {
     const file = $('database-restore-file').files[0];
-    const limit = restoring?.binding?.development && ['sqlserver', 'mongodb'].includes(restoring.binding.engine) ? 64 : 512;
+    const limit = restoring?.binding?.development && ['sqlserver', 'mongodb', 'redis'].includes(restoring.binding.engine) ? 64 : 512;
     return file?.size > 0 && file.size <= limit * 1024 * 1024 + 4096 && !state.pending &&
       (!restoring?.approval || $('database-restore-name').value === restoring.approval.name);
   }
@@ -570,7 +571,7 @@ export function createDatabasePanel({ $, request, post, showMessage, renderOutpu
         restoring.approval = result;
         showParts($('database-restore-preview'), [
           result.name, `${discoveredEngines[result.metadata.engine]} ${result.metadata.version}`,
-          `${result.objects}${result.limited ? '+' : ''} objects verified in isolation`,
+          result.metadata.engine === 'redis' ? `${result.objects} keys verified in isolation` : `${result.objects}${result.limited ? '+' : ''} objects verified in isolation`,
           result.metadata.legacy ? 'Checksum calculated for this older backup' : '',
           `SHA-256 ${result.metadata.checksum}`
         ]);

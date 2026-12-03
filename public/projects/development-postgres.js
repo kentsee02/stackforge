@@ -11,9 +11,9 @@ export function createDevelopmentPostgres({ $, request, post, state, renderPage,
   const el = name => $('development-postgres-' + name);
   const panel = $('project-development-postgres');
   let view, confirmation, timer, shownStatus;
-  const engines = { postgres: 'PostgreSQL', mysql: 'MySQL', sqlserver: 'SQL Server', mongodb: 'MongoDB' };
+  const engines = { postgres: 'PostgreSQL', mysql: 'MySQL', sqlserver: 'SQL Server', mongodb: 'MongoDB', redis: 'Redis' };
   const createLabels = { postgres: 'Create project PostgreSQL', mysql: 'Create project MySQL', sqlserver: 'Create project SQL Server',
-    mongodb: 'Create project MongoDB' };
+    mongodb: 'Create project MongoDB', redis: 'Create project Redis' };
   const selectedOption = () => view?.info?.options?.find(item => item.id === el('choice').value);
 
   function renderConfirmation() {
@@ -54,9 +54,11 @@ export function createDevelopmentPostgres({ $, request, post, state, renderPage,
     }
     for (const button of el('existing').children) button.disabled = disabled || offline;
     el('create').hidden = !selected?.canCreate || offline;
+    setText(el('name-label'), selected?.engine === 'redis' ? 'Instance name' : 'Database name');
     el('controls').hidden = !info || info.status === 'absent';
     el('target').hidden = el('controls').hidden;
-    if (!el('target').hidden) el('target').textContent = `${engines[info.engine ?? 'postgres']} · ${info.host}:${info.port}/${info.name}`;
+    if (!el('target').hidden) el('target').textContent = [engines[info.engine ?? 'postgres'], info.engine === 'redis' && info.name,
+      `${info.host}:${info.port}/${info.catalog ?? info.name}`].filter(Boolean).join(' · ');
     el('start').hidden = !info?.canStart || offline || ['ready', 'starting'].includes(info.status);
     el('stop').hidden = !info?.canStop;
     el('delete').hidden = !info?.canDelete;
@@ -64,7 +66,7 @@ export function createDevelopmentPostgres({ $, request, post, state, renderPage,
     el('backup').disabled = disabled || !info?.archive?.backup;
     el('restore').disabled = disabled || !info?.archive?.restore;
     const restoreHint = { sqlserver: 'SQL Server restore requires a verified empty project database.',
-      mongodb: 'MongoDB restore requires a verified empty project database.' }[info?.engine];
+      mongodb: 'MongoDB restore requires a verified empty project database.', redis: 'Redis restore requires a verified empty project instance.' }[info?.engine];
     el('restore-hint').hidden = !restoreHint || !info.archive || info.archive.restore;
     if (!el('restore-hint').hidden) setText(el('restore-hint'), restoreHint);
     el('connect').hidden = !info?.connections?.length || offline;
@@ -99,7 +101,7 @@ export function createDevelopmentPostgres({ $, request, post, state, renderPage,
     const engine = selectedOption()?.engine;
     if (!engine || view.portEngine === engine) return;
     view.portEngine = engine;
-    const port = { mysql: 'mysqlPort', sqlserver: 'sqlServerPort', mongodb: 'mongoPort' }[engine] ?? 'port';
+    const port = { mysql: 'mysqlPort', sqlserver: 'sqlServerPort', mongodb: 'mongoPort', redis: 'redisPort' }[engine] ?? 'port';
     el('port').value = view.info[port];
   }
 
@@ -128,10 +130,11 @@ export function createDevelopmentPostgres({ $, request, post, state, renderPage,
     confirmation = { mode, target };
     const deleting = mode === 'delete';
     const value = deleting ? target.volume : target.name;
-    const endpoint = target.host + ':' + target.port + '/' + target.name;
+    const endpoint = target.host + ':' + target.port + '/' + (target.catalog ?? target.name);
     const title = deleting ? 'Delete database volume' : createLabels[target.engine ?? 'postgres'];
     setText(el('dialog-title'), title);
-    setText(el('confirm-hint'), deleting ? 'Stop the database and type the exact volume name to delete its data.' : 'Type the target database name to confirm.');
+    setText(el('confirm-hint'), deleting ? 'Stop the database and type the exact volume name to delete its data.' :
+      target.engine === 'redis' ? 'Type the instance name to confirm.' : 'Type the target database name to confirm.');
     el('confirm-target').textContent = value;
     setText(el('dialog-target'), deleting ? endpoint : [endpoint, target.image, target.directory === '.' ? 'Project root' : target.directory, target.volume]);
     el('dialog-connection').hidden = !target.connections?.length;

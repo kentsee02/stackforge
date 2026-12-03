@@ -2,6 +2,11 @@
 
 This archive preserves release work and regression notes. Current priorities are in the [product backlog](PRODUCT-BACKLOG.md). Reproducible adapter cases are in the [migration test matrix](MIGRATION-TEST-CASES.md).
 
+## v0.67.0 Project-owned Redis and verified RDB recovery
+
+- Provision a standalone Redis 8.0 instance for a detected service and save a scoped connection to an eligible Git-ignored environment file. Recognize Redis alongside a primary database in the same service directory.
+- Download a checksummed RDB archive, load it in an isolated container and restore verified keys to an empty project instance. Retain absolute key expirations and verify the supported data types, persistence and shared-use protections. See the [Redis test cases](REDIS-TEST-CASES.md).
+
 ## v0.66.0 Project-owned MongoDB backup and restore
 
 - Provision one standalone MongoDB 8.0 instance for a detected service in an imported or cloned project. Save a scoped connection to an eligible Git-ignored environment file and verify the container, local volume, and database collection identity.

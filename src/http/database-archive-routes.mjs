@@ -55,6 +55,7 @@ export function createDatabaseArchiveRoutes({ database, managedProjects, runtime
     async function receiveBackup(engine) {
       if (engine === 'sqlserver' && size > archiveLimit) throw new Error('Choose a SQL Server StackForge backup up to 64 MiB.');
       if (engine === 'mongodb' && size > archiveLimit) throw new Error('Choose a MongoDB StackForge backup up to 64 MiB.');
+      if (engine === 'redis' && size > archiveLimit) throw new Error('Choose a Redis StackForge backup up to 64 MiB.');
       let bytes = 0;
       async function* checked(source) {
         for await (const chunk of source) {

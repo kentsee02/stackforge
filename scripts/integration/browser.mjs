@@ -908,6 +908,47 @@ try {
   await contains('#database-dedicated-restore-requirements', '请选择不超过 64 MiB 的 MongoDB StackForge 备份');
   await page.keyboard.press('Escape');
   await page.unroute(developmentRoute);
+  const redisOption = { ...mongoOption, id: 'c'.repeat(64), engine: 'redis', directory: 'workers/queues', evidence: ['workers/queues/package.json'] };
+  let redisReady = false;
+  await page.route(developmentRoute, route => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: redisReady ? {
+      status: 'ready', engine: 'redis', name: 'redis_queues', catalog: '0', host: '127.0.0.1', port: 56379,
+      archive: { id: 'c'.repeat(64), backup: true, restore: true }
+    } : { status: 'absent', redisPort: 56379, options: [redisOption] } });
+    const { mode, name, port, targetId } = route.request().postDataJSON();
+    assert.equal(mode, 'preview');
+    assert.equal(port, 56379);
+    assert.equal(targetId, redisOption.id);
+    return route.fulfill({ json: { plan: 'redis-preview', name, port, host: '127.0.0.1', directory: redisOption.directory,
+      catalog: '0', image: 'docker.io/library/redis:8.0', engine: 'redis' } });
+  });
+  await page.locator('#development-postgres-refresh').click();
+  await contains('#development-postgres-name-label', '实例名称');
+  await page.locator('#development-postgres-preview').click();
+  await contains('#development-postgres-dialog-title', '创建项目专属 Redis');
+  await contains('#development-postgres-dialog-target', '127.0.0.1:56379/0');
+  await page.locator('#language').selectOption('en');
+  await contains('#development-postgres-dialog-title', 'Create project Redis');
+  await contains('#development-postgres-confirm-hint', 'Type the instance name to confirm.');
+  await page.locator('#development-postgres-cancel').click();
+  redisReady = true;
+  await page.locator('#development-postgres-refresh').click();
+  await contains('#development-postgres-target', 'Redis · redis_queues · 127.0.0.1:56379/0');
+  await page.route('**/database-archive/preview', route => route.fulfill({ json: {
+    id: 'redis-restore', name: 'redis_queues', objects: 7, metadata: { engine: 'redis', version: '8.0.1', checksum: '5'.repeat(64) }
+  } }));
+  await page.locator('#development-postgres-restore').click();
+  await contains('#database-dedicated-restore-requirements', 'Choose a Redis StackForge backup up to 64 MiB');
+  await page.locator('#database-restore-file').setInputFiles({ name: 'redis.sfdb', mimeType: 'application/octet-stream', buffer: Buffer.from('fixture') });
+  await page.locator('#database-restore-submit').click();
+  await contains('#database-restore-preview', '7 keys verified in isolation');
+  assert.equal(await page.locator('#database-restore-submit').isDisabled(), true);
+  await page.locator('#language').selectOption('zh-CN');
+  await contains('#database-restore-preview', '隔离环境中已核验 7 个键');
+  await contains('#database-dedicated-restore-requirements', '请选择不超过 64 MiB 的 Redis StackForge 备份');
+  await page.keyboard.press('Escape');
+  await page.unroute('**/database-archive/preview');
+  await page.unroute(developmentRoute);
   assert.deepEqual(errors, []);
   console.log('Verified bilingual workspace settings, environment, integrations, dashboard, task center, startup, database setup, and migration previews in imported and cloned projects.');
 } finally {

@@ -140,7 +140,7 @@ export async function saveDatabaseEnvironment(project, { requirementId, value, r
   const edit = revision !== undefined;
   if (edit && (!requirement?.environmentEdit || revision !== requirement.environmentEdit.revision)) throw new Error(editChanged);
   if ((!edit && requirement?.status !== 'missing') || !/^[A-Z_][A-Z0-9_]*$/.test(variable ?? '') ||
-      !['postgres', 'mysql', 'mongodb'].includes(requirement.engine)) throw new Error(missing);
+      !['postgres', 'mysql', 'mongodb', 'redis'].includes(requirement.engine)) throw new Error(missing);
   const url = databaseConnectionValue(value, requirement.engine);
   if (!url) throw new Error('Enter a complete connection URL for the detected database engine. URL-encode special characters in credentials.');
   const folder = resolve(root, requirement.directory);
