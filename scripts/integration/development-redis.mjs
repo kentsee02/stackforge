@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promi
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { parseEnv } from 'node:util';
 import { createApp } from '../../src/http/server.mjs';
 import { archiveBackup } from '../../src/database/backup/archive.mjs';
@@ -122,6 +123,8 @@ try {
   const appCli = args => docker(['exec', source.record.container, 'sh', '-ec',
     'REDISCLI_AUTH="$STACKFORGE_REDIS_PASSWORD" exec redis-cli -e --raw -D "" --user stackforge "$@"', 'stackforge', ...args]);
   assert.equal(await appCli(['PING']), 'PONG');
+  assert.match(await appCli(['INFO']), /redis_version:8\.0\.[0-9]+/);
+  assert.match(await appCli(['INFO', 'memory']), /maxmemory_policy:noeviction/);
   await assert.rejects(appCli(['CONFIG', 'GET', '*']), /NOPERM/);
   await assert.rejects(docker(['exec', source.record.container, 'redis-cli', '-e', 'PING']), /NOAUTH/);
   const target = await provision(await fixture('target', 'redis://:changeme@localhost:6379/0'), 'target_redis');
@@ -130,6 +133,17 @@ try {
   await target.send({ mode: 'save', requirementId: choice.id, revision: choice.revision });
   const emptyBackup = await archive(source);
   assert.equal((await archive(target, { mode: 'preview', data: emptyBackup })).objects, 0);
+
+  const expiringKey = 'short_lived_key';
+  const soon = Date.now() + 6000;
+  await source.query(['SET', expiringKey, 'gone', 'PXAT', String(soon)]);
+  const expiringBackup = await archive(source);
+  assert.ok(expiringBackup.includes(Buffer.from(expiringKey)));
+  await delay(Math.max(0, soon - Date.now() + 100));
+  const expired = await archive(target, { mode: 'preview', data: expiringBackup });
+  assert.equal(expired.objects, 0);
+  await archive(target, { mode: 'restore', data: expiringBackup, approval: expired.id, confirmed: target.name });
+  assert.equal(await target.query(['EXISTS', expiringKey]), '0');
 
   const deadline = Date.now() + 300000;
   const binary = Buffer.from([0, 13, 10, 128, 255]);
