@@ -38,9 +38,16 @@ async function request(url, token, { label, method = 'GET', body, allow = [] }) 
     headers: { Authorization: 'Bearer ' + token, Accept: 'application/json', ...(body && { 'Content-Type': 'application/json' }) },
     ...(body && { body: JSON.stringify(body) }) });
   if (!response.ok) {
-    await response.body?.cancel().catch(() => {});
-    if (allow.includes(response.status)) return null;
-    throw new TursoAcceptanceError(`${label} returned HTTP ${response.status}.`, response.status);
+    if (allow.includes(response.status)) {
+      await response.body?.cancel().catch(() => {});
+      return null;
+    }
+    const error = await response.json().catch(() => ({}));
+    const description = typeof error?.error === 'string' ? error.error.toLowerCase() : '';
+    const topics = ['db:mint-token', 'permission', 'scope', 'group', 'authorization', 'unauthorized', 'read-only', 'full-access',
+      'token', 'region', 'timestamp', 'backup', 'quota', 'plan', 'billing'].filter(topic => description.includes(topic));
+    const diagnostic = topics.length ? ' Provider topics: ' + topics.join(', ') + '.' : '';
+    throw new TursoAcceptanceError(`${label} ${method} returned HTTP ${response.status}.` + diagnostic, response.status);
   }
   return response.status === 204 ? {} : response.json();
 }
@@ -182,7 +189,7 @@ async function liveAcceptance(config, anchor) {
     const intent = { name };
     created.push(intent);
     console.log('Requested disposable Turso database ' + name + '.');
-    const data = await bySlug(config, '/databases', { method: 'POST', body: { name, group: config.group,
+    const data = await bySlug(config, '/databases', { label: seed ? 'Turso point-in-time restore' : 'Turso database creation', method: 'POST', body: { name, group: config.group,
       use_tursodb: false, ...(seed && { seed }) } });
     if (data?.database?.Name !== name || !uuid.test(data.database.DbId ?? '')) throw new TursoAcceptanceError('Turso did not confirm the new database ID.');
     intent.id = data.database.DbId;
@@ -200,7 +207,9 @@ async function liveAcceptance(config, anchor) {
   async function mint(target, authorization) {
     const params = new URLSearchParams({ authorization, expiration: '1h' });
     if (!await verifyExact(target.Name, target.DbId)) throw new TursoAcceptanceError('The disposable Turso database disappeared before token creation.');
-    const { jwt } = await exactRequest(target.Name, target.DbId, `/auth/tokens?${params}`, { method: 'POST', body: {} });
+    const { jwt } = await exactRequest(target.Name, target.DbId, `/auth/tokens?${params}`, {
+      method: 'POST', label: 'Turso ' + authorization + ' database token creation'
+    });
     if (!sqlToken.test(jwt ?? '') || jwt.length > 8192) throw new TursoAcceptanceError('Turso did not return a usable database SQL token.');
     credentials.push(jwt);
     return jwt;
@@ -266,6 +275,7 @@ async function liveAcceptance(config, anchor) {
     const project = await peerlyFixture(root);
     stage = 'disposable libSQL creation';
     const source = await create(names.source);
+    stage = 'database-scoped SQL token creation';
     const writer = await mint(source, 'full-access');
     const reader = await mint(source, 'read-only');
     stage = 'scoped SQL access and real migration history';
