@@ -1,0 +1,48 @@
+name: Windows release ZIP acceptance
+on:
+  push:
+    branches: [codex/release-v0-73-0-smoke]
+
+permissions:
+  contents: read
+
+jobs:
+  onboarding:
+    runs-on: windows-2025
+    timeout-minutes: 12
+    env:
+      RELEASE_COMMIT: a3f80a6500b0684b0f7130fb82ac984925d6d6a1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.12.0'
+      - name: Download and test a clean release archive
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $testRoot = Join-Path $env:RUNNER_TEMP 'StackForge release acceptance'
+          New-Item -Path $testRoot -ItemType Directory | Out-Null
+          $zip = Join-Path $testRoot 'source.zip'
+          curl.exe --fail --location --retry 3 --silent --show-error --output $zip "https://github.com/kentsee02/stackforge/archive/$env:RELEASE_COMMIT.zip"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Expand-Archive -LiteralPath $zip -DestinationPath $testRoot
+          $archive = Join-Path $testRoot "stackforge-$env:RELEASE_COMMIT"
+          $testTools = Join-Path $testRoot 'browser-tools'
+          npm install --prefix $testTools --no-audit --no-fund --ignore-scripts playwright@1.65.0
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:STACKFORGE_NO_BROWSER = '1'
+          $env:PORT = '4310'
+          $launcher = Start-Process -FilePath $env:ComSpec -ArgumentList '/d /c "Start StackForge.cmd"' -WorkingDirectory $archive -WindowStyle Hidden -PassThru `
+            -RedirectStandardOutput (Join-Path $testRoot 'launcher.log') -RedirectStandardError (Join-Path $testRoot 'launcher-error.log')
+          try {
+            node scripts/integration/release-windows-smoke.mjs $archive $testTools $testRoot
+            $result = $LASTEXITCODE
+            Get-Content -LiteralPath (Join-Path $testRoot 'launcher.log')
+            Get-Content -LiteralPath (Join-Path $testRoot 'launcher-error.log')
+            exit $result
+          } finally {
+            if (!$launcher.HasExited) { taskkill.exe /PID $launcher.Id /T /F | Out-Null }
+          }
