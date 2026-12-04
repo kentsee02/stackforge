@@ -100,7 +100,7 @@ export async function remoteSqlServerArchive(profile, secrets, { command, signal
   const logs = recoveryDirectory(logProperty);
   const canCreate = create === '1' && safe === '1' && Boolean(files && logs);
   const canRestore = Boolean(catalog && absent === '1' && canCreate);
-  const identity = databaseKey(host, port, name, sourceState.key, objectStore, catalog, files?.path, logs?.path);
+  const identity = databaseKey(host, port, name, sourceState.key, objectStore, objectCA?.toString('base64'), catalog, files?.path, logs?.path);
   const option = quote(JSON.stringify({ s3: { region: objectStore.region } }));
   const restoreOptions = ', RESTORE_OPTIONS=' + option;
   const prepareCheck = async () => {

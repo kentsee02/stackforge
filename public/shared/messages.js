@@ -831,6 +831,7 @@ export const messages = [
   ['无法访问备份存储，请检查证书、凭据和权限。', 'Could not access the recovery object store. Check its certificate, credentials, and permissions.'],
   ['存储中的恢复对象版本已更改。', 'The recovery object version changed in the object store.'],
   ['请在 SQL Server 专用恢复存储桶上启用版本控制。', 'Enable bucket versioning on the dedicated SQL Server recovery bucket.'],
+  ['无法确认恢复存储桶为私有访问。', 'Could not verify that the recovery bucket has private access.'],
   ['请输入有效的私有存储凭据。', 'Enter valid credentials for the private object store.'],
   ['远程备份超过 64 MiB 上限。', 'The remote backup exceeds the 64 MiB limit.'],
   ['无法移除临时恢复对象版本，请检查存储权限和生命周期规则。', 'Could not remove the temporary recovery object version. Check the storage permissions and lifecycle policy.'],

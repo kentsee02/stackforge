@@ -6,6 +6,7 @@ const invalid = 'Configure an HTTPS S3 endpoint, dedicated bucket, and private r
 const unavailable = 'Could not access the recovery object store. Check its certificate, credentials, and permissions.';
 const changed = 'The recovery object version changed in the object store.';
 const versioning = 'Enable bucket versioning on the dedicated SQL Server recovery bucket.';
+const privateBucket = 'Could not verify that the recovery bucket has private access.';
 const digest = value => createHash('sha256').update(value).digest('hex');
 const hmac = (key, value) => createHmac('sha256', key).update(value).digest();
 const encode = value => encodeURIComponent(value).replace(/[!'()*]/g, char => '%' + char.charCodeAt(0).toString(16).toUpperCase());
@@ -68,9 +69,14 @@ export function s3RecoveryStorage(profile, credentials, { signal, ca } = {}) {
 
   return {
     async verify() {
-      const result = await invoke('GET', bucketPath, { query: 'versioning=' });
+      const [result, policy, acl] = await Promise.all(['versioning', 'policyStatus', 'acl'].map(query => invoke('GET', bucketPath, { query: query + '=' })));
       if (result.code !== 200) throw new Error(unavailable);
       if (!/<Status>Enabled<\/Status>/.test(result.data.toString())) throw new Error(versioning);
+      const status = policy.data.toString();
+      const policyPrivate = policy.code === 200 && /<IsPublic>false<\/IsPublic>/.test(status) ||
+        policy.code === 404 && /<Code>NoSuchBucketPolicy<\/Code>/.test(status);
+      const access = acl.data.toString();
+      if (!policyPrivate || acl.code !== 200 || !/<AccessControlList[\s>]/.test(access) || /<URI(?:\s[^>]*)?>/.test(access)) throw new Error(privateBucket);
     },
     file(action) {
       const path = `${bucketPath}/${prefix}/${action}/${randomUUID()}.bak`;

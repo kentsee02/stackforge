@@ -26,6 +26,8 @@ cleanup() {
 }
 trap cleanup EXIT
 mkdir -p "$lab/sql" "$lab/s3" "$lab/mc/certs/CAs"
+GOBIN="$lab/bin" CGO_ENABLED=0 go install github.com/minio/minio@RELEASE.2025-10-15T17-29-55Z
+GOBIN="$lab/bin" CGO_ENABLED=0 go install github.com/minio/mc@RELEASE.2025-08-13T08-35-41Z
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=StackForge recovery acceptance CA' \
   -keyout "$lab/ca.key" -out "$lab/ca.crt" 2>/dev/null
 issue() {
@@ -51,15 +53,14 @@ sudo chmod 600 "$lab/sql/tls.key"
 docker network create "$network" >/dev/null
 docker run -d --name "$storage" --network "$network" --network-alias "$storage_host" \
   -p 127.0.0.1:19443:19443 -e MINIO_ROOT_USER -e MINIO_ROOT_PASSWORD \
-  -v "$lab/s3:/certs:ro" quay.io/minio/minio:RELEASE.2025-04-22T22-12-26Z \
+  -v "$lab/s3:/certs:ro" -v "$lab/bin/minio:/minio:ro" --entrypoint /minio ubuntu:24.04 \
   server --certs-dir /certs --address :19443 /data >/dev/null
 printf '127.0.0.1 %s\n' "$storage_host" | sudo tee -a /etc/hosts >/dev/null
 curl --noproxy '*' --cacert "$lab/ca.crt" --fail --retry 25 --retry-delay 1 --retry-connrefused \
   "https://$storage_host:19443/minio/health/ready"
 export MC_HOST_fixture="https://$MINIO_ROOT_USER:$MINIO_ROOT_PASSWORD@$storage_host:19443"
 mc() {
-  docker run --rm --network "$network" -e MC_HOST_fixture -v "$lab/mc:/config" \
-    quay.io/minio/mc:RELEASE.2025-04-16T18-13-26Z --config-dir /config "$@"
+  "$lab/bin/mc" --config-dir "$lab/mc" "$@"
 }
 mc mb "fixture/$bucket"
 mc version enable "fixture/$bucket"
@@ -71,14 +72,14 @@ cat > "$lab/mc/engine.json" <<EOF
 EOF
 cat > "$lab/mc/app.json" <<EOF
 {"Version":"2012-10-17","Statement":[
-  {"Effect":"Allow","Action":["s3:GetBucketVersioning"],"Resource":["arn:aws:s3:::$bucket"]},
+  {"Effect":"Allow","Action":["s3:GetBucketVersioning","s3:GetBucketAcl","s3:GetBucketPolicyStatus"],"Resource":["arn:aws:s3:::$bucket"]},
   {"Effect":"Allow","Action":["s3:GetObject","s3:GetObjectVersion","s3:DeleteObjectVersion"],"Resource":["arn:aws:s3:::$bucket/fixture/*"]},
   {"Effect":"Allow","Action":["s3:PutObject"],"Resource":["arn:aws:s3:::$bucket/fixture/restore/*"]}]}
 EOF
 mc admin user add fixture enginefixture "$SF_SQL_STORAGE_SECRET"
 mc admin user add fixture appfixture "$SF_APP_STORAGE_SECRET"
-mc admin policy create fixture engine-fixture /config/engine.json
-mc admin policy create fixture app-fixture /config/app.json
+mc admin policy create fixture engine-fixture "$lab/mc/engine.json"
+mc admin policy create fixture app-fixture "$lab/mc/app.json"
 mc admin policy attach fixture engine-fixture --user enginefixture
 mc admin policy attach fixture app-fixture --user appfixture
 
