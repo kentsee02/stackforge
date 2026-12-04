@@ -65,6 +65,7 @@ try {
   assert.match((await login(409)).error, /TLS certificate/);
   await writeFile(join(project, 'appsettings.json'), settings(host));
   assert.match((await login(409, { storage: { ...storage, accessKey: 'enginefixture', secretKey: engineKey } })).error, /object store/);
+  assert.match((await login(409, { storage: { ...storage, bucket: 'stackforge-public-fixture' } })).error, /private access/);
   const saved = await login(200);
   assert.deepEqual(saved.capabilities, { connect: true, backup: true, restore: true });
   const bindingId = await binding();

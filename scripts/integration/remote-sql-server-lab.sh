@@ -66,6 +66,9 @@ mc() {
 }
 mc mb "fixture/$bucket"
 mc version enable "fixture/$bucket"
+mc mb fixture/stackforge-public-fixture
+mc version enable fixture/stackforge-public-fixture
+mc anonymous set download fixture/stackforge-public-fixture
 cat > "$lab/mc/engine.json" <<EOF
 {"Version":"2012-10-17","Statement":[
   {"Effect":"Allow","Action":["s3:GetBucketLocation","s3:ListBucket","s3:ListBucketMultipartUploads"],"Resource":["arn:aws:s3:::$bucket"]},
@@ -74,7 +77,7 @@ cat > "$lab/mc/engine.json" <<EOF
 EOF
 cat > "$lab/mc/app.json" <<EOF
 {"Version":"2012-10-17","Statement":[
-  {"Effect":"Allow","Action":["s3:GetBucketVersioning","s3:GetBucketAcl","s3:GetBucketPolicyStatus"],"Resource":["arn:aws:s3:::$bucket"]},
+  {"Effect":"Allow","Action":["s3:GetBucketVersioning","s3:GetBucketPolicy"],"Resource":["arn:aws:s3:::$bucket","arn:aws:s3:::stackforge-public-fixture"]},
   {"Effect":"Allow","Action":["s3:GetObject","s3:GetObjectVersion","s3:DeleteObjectVersion"],"Resource":["arn:aws:s3:::$bucket/fixture/*"]},
   {"Effect":"Allow","Action":["s3:PutObject"],"Resource":["arn:aws:s3:::$bucket/fixture/restore/*"]}]}
 EOF

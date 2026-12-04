@@ -12,6 +12,21 @@ const hmac = (key, value) => createHmac('sha256', key).update(value).digest();
 const encode = value => encodeURIComponent(value).replace(/[!'()*]/g, char => '%' + char.charCodeAt(0).toString(16).toUpperCase());
 const empty = Buffer.alloc(0);
 
+function privatePolicy({ code, data }) {
+  const text = data.toString();
+  if (code === 404) return /<Code>NoSuchBucketPolicy<\/Code>/.test(text);
+  if (code !== 200) return false;
+  let policy;
+  try { policy = JSON.parse(text); } catch { return false; }
+  const rules = Array.isArray(policy?.Statement) ? policy.Statement : [policy?.Statement];
+  return rules.every(rule => {
+    if (rule?.Effect === 'Deny') return true;
+    if (rule?.Effect !== 'Allow' || !rule.Principal || rule.NotPrincipal) return false;
+    const principals = typeof rule.Principal === 'string' ? [rule.Principal] : Object.values(rule.Principal).flat();
+    return principals.length > 0 && principals.every(value => typeof value === 'string' && value.length > 0 && !/[?*]/.test(value));
+  });
+}
+
 export function s3RecoveryProfile({ endpoint, bucket, prefix, region = 'us-east-1' }) {
   let url;
   try { url = new URL(endpoint); } catch { throw new Error(invalid); }
@@ -69,14 +84,11 @@ export function s3RecoveryStorage(profile, credentials, { signal, ca } = {}) {
 
   return {
     async verify() {
-      const [result, policy, acl] = await Promise.all(['versioning', 'policyStatus', 'acl'].map(query => invoke('GET', bucketPath, { query: query + '=' })));
+      const [result, policy, acl] = await Promise.all(['versioning', 'policy', 'acl'].map(query => invoke('GET', bucketPath, { query: query + '=' })));
       if (result.code !== 200) throw new Error(unavailable);
       if (!/<Status>Enabled<\/Status>/.test(result.data.toString())) throw new Error(versioning);
-      const status = policy.data.toString();
-      const policyPrivate = policy.code === 200 && /<IsPublic>false<\/IsPublic>/.test(status) ||
-        policy.code === 404 && /<Code>NoSuchBucketPolicy<\/Code>/.test(status);
       const access = acl.data.toString();
-      if (!policyPrivate || acl.code !== 200 || !/<AccessControlList[\s>]/.test(access) || /<URI(?:\s[^>]*)?>/.test(access)) throw new Error(privateBucket);
+      if (!privatePolicy(policy) || acl.code !== 200 || !/<AccessControlList[\s>]/.test(access) || /<URI(?:\s[^>]*)?>/.test(access)) throw new Error(privateBucket);
     },
     file(action) {
       const path = `${bucketPath}/${prefix}/${action}/${randomUUID()}.bak`;
