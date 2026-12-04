@@ -92,22 +92,30 @@ async function verifyOrganization(config, { group, database }) {
   if (details && (details.slug !== config.organization || details.overages === true || (details.plan_id && details.plan_id !== 'free'))) {
     throw new TursoAcceptanceError('Select the approved Turso Free organization with overages disabled.');
   }
-  let id = [details?.id, group.organization_id, database.organization_id].find(value => uuid.test(value ?? ''));
-  if (!id) {
-    const list = await request(platformOrigin + '/v1/organizations', config.token, { label: 'Turso organization lookup', allow: [401, 403] });
-    const choice = list?.organizations?.find(item => item.slug === config.organization);
-    if (uuid.test(choice?.id ?? '')) id = choice.id;
+  const candidates = new Set([details?.id, details?.uuid, group.organization_id, group.organization_uuid,
+    database.organization_id, database.organization_uuid].filter(value => uuid.test(value ?? '')));
+  const lists = await Promise.all(['v1', 'v3'].map(version => request(`${platformOrigin}/${version}/organizations`, config.token,
+    { label: 'Turso organization lookup', allow: [400, 401, 403, 404] })));
+  for (const list of lists) {
+    const organizations = Array.isArray(list) ? list : list?.organizations;
+    const choice = organizations?.find(item => item.slug === config.organization);
+    for (const id of [choice?.id, choice?.uuid]) if (uuid.test(id ?? '')) candidates.add(id);
   }
-  if (!id) throw new TursoAcceptanceError('The group-scoped token did not return the organization UUID needed for exact-target cleanup.');
-  const { database: exact } = await byId(config, id, `/databases/${database.DbId}`);
-  verifyDatabase(exact, config.database, config, database.DbId);
-  verifyScope(exact, id, group.uuid);
-  if (exact.Hostname !== database.Hostname) throw new TursoAcceptanceError('The Turso test endpoint changed during identity verification.');
-  return id;
+  candidates.add(config.organization);
+  for (const ref of candidates) {
+    const exact = (await byId(config, ref, `/databases/${database.DbId}`, { allow: [400, 401, 403, 404, 422] }))?.database;
+    if (!exact) continue;
+    verifyDatabase(exact, config.database, config, database.DbId);
+    verifyScope(exact, ref, group.uuid);
+    if (exact.Hostname !== database.Hostname) throw new TursoAcceptanceError('The Turso test endpoint changed during identity verification.');
+    console.log('Turso v3 confirmed the designated database UUID through the scoped credential.');
+    return ref;
+  }
+  throw new TursoAcceptanceError(`The group-scoped token could not resolve an immutable Turso database through v3 (${candidates.size - 1} organization IDs available).`);
 }
 
 function verifyScope(database, orgId, groupId) {
-  if (database.organization_id && database.organization_id !== orgId || database.group_id && database.group_id !== groupId) {
+  if (uuid.test(orgId) && database.organization_id && database.organization_id !== orgId || database.group_id && database.group_id !== groupId) {
     throw new TursoAcceptanceError('Turso returned a different organization or group ID.');
   }
 }
