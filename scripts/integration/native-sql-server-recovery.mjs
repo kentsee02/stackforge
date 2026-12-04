@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdir, readFile, readdir, rm, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rename, rm, rmdir, symlink, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { inspectArchive } from '../../src/database/backup/archive.mjs';
@@ -41,11 +41,16 @@ const publicFolder = join(root, 'inherited');
 const verifierFolder = join(root, 'isolated');
 let app, expectedInventory;
 try {
-  for (const path of [folder, denied, publicFolder, verifierFolder]) await mkdir(path, { recursive: true });
+  await mkdir(root);
   const account = (await run('whoami', [], { stdoutOnly: true })).trim();
-  for (const [path, service] of [[folder, 'SFNATIVE'], [denied], [verifierFolder, 'SFVERIFY']]) {
+  async function protect(path, ...grants) {
     await run('icacls', [path, '/inheritance:r', '/grant:r', `${account}:(OI)(CI)F`, '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F',
-      ...(service ? [`NT SERVICE\\MSSQL$${service}:(OI)(CI)M`] : [])]);
+      ...grants]);
+  }
+  await protect(root, 'NT SERVICE\\MSSQL$SFNATIVE:RX', 'NT SERVICE\\MSSQL$SFVERIFY:RX');
+  for (const [path, service] of [[folder, 'SFNATIVE'], [denied], [verifierFolder, 'SFVERIFY'], [publicFolder]]) {
+    await mkdir(path);
+    if (path !== publicFolder) await protect(path, ...(service ? [`NT SERVICE\\MSSQL$${service}:(OI)(CI)M`] : []));
   }
   for (const serverPort of [port, 15424]) {
     for (let attempt = 0; ; attempt++) {
@@ -120,6 +125,9 @@ try {
     assert.deepEqual(status.capabilities, { connect: true, backup: true, restore: canRestore });
   }
   assert.match((await api(`${integrated.id}/database-local-status`, { bindingId: integrated.bindingId, directory: publicFolder }, 409)).error, /Restrict the backup folder/);
+  const junction = join(root, 'junction');
+  await symlink(folder, junction, 'junction');
+  assert.match((await api(`${integrated.id}/database-local-status`, { bindingId: integrated.bindingId, directory: junction }, 409)).error, /existing private folder/);
 
   async function archive(target, { action, data, directory = folder, name = destination, approval, confirmed = name, terms = true, expected = 200 } = {}) {
     const response = await fetch(`${base}/api/projects/${target.id}/database-archive${action ? '/' + action : ''}`, {
@@ -148,6 +156,13 @@ try {
   assert.equal(preview.name, destination);
   assert.equal(preview.recovery.port, port);
   await archive(integrated, { action: 'restore', data: backup, approval: preview.id, confirmed: source, expected: 409 });
+  const originalFolder = folder + '-original';
+  await rename(folder, originalFolder);
+  await mkdir(folder);
+  await protect(folder, 'NT SERVICE\\MSSQL$SFNATIVE:(OI)(CI)M');
+  await archive(integrated, { action: 'restore', data: backup, approval: preview.id, expected: 409 });
+  await rmdir(folder);
+  await rename(originalFolder, folder);
   await query(`CREATE DATABASE [${destination}];`);
   await query('CREATE TABLE dbo.KeepMe (id int);', { catalog: destination });
   await archive(integrated, { action: 'restore', data: backup, approval: preview.id, expected: 409 });
