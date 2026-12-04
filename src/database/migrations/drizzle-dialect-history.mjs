@@ -41,12 +41,14 @@ async function cockroachState(session, target, config) {
   if (!/^[\da-f-]{36}$/i.test(identity[0] ?? '') || !/^\d+$/.test(identity[1] ?? '')) throw typeMismatch();
   const { historySchema: schema, historyTable: table } = config;
   if (/^pg_|^(?:information_schema|crdb_internal)$/i.test(schema)) return { conflict: true };
-  const [tables, columns, populated] = await read(`SELECT json_build_array(
+  const [tables, populated] = await read(`SELECT json_build_array(
     coalesce((SELECT json_agg(table_type) FROM information_schema.tables WHERE table_schema='${schema}' AND table_name='${table}'),'[]'::json),
-    coalesce((SELECT json_agg(column_name ORDER BY column_name) FROM information_schema.columns WHERE table_schema='${schema}' AND table_name='${table}'),'[]'::json),
     EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema NOT IN ('pg_catalog','pg_extension','information_schema','crdb_internal')
       AND NOT (table_schema='${schema}' AND table_name='${table}')))`);
   if (!tables.length) return { rows: [], conflict: populated };
+  if (tables.length !== 1 || tables[0] !== 'BASE TABLE') return { conflict: true };
+  const columns = await read(`SELECT coalesce(json_agg(column_name ORDER BY column_name),'[]'::json)
+    FROM [SHOW COLUMNS FROM "${schema}"."${table}"] WHERE NOT is_hidden;`);
   const layout = fieldsStatus(tables, columns);
   if (layout.upgrade || layout.conflict) return layout;
   const snapshot = await read(`SELECT json_build_array(crdb_internal.cluster_id()::text, current_database(),

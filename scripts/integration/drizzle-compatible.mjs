@@ -124,6 +124,11 @@ try {
   const requirementId = discovery.requirements.find(item => item.migrationAdapter === 'drizzle' && item.variant === dialect).id;
   const preview = () => api(id + '/database-drizzle-preview', { requirementId });
   const current = await preview();
+  if (pg && current.status !== 'current') {
+    const details = await query('SHOW COLUMNS FROM drizzle.__drizzle_migrations; SELECT id, created_at, hash, name FROM drizzle.__drizzle_migrations;',
+      database, 'sf_reader', readerPassword);
+    console.error(details);
+  }
   assert.equal(current.status, 'current', JSON.stringify(current));
   assert.equal(current.planId, undefined);
   await connect(database, 'incorrect');
