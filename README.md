@@ -100,7 +100,7 @@ SQLite apply requires Node.js 24.10 or later. It writes schema, data and history
 
 StackForge can review a generated SQLite table rebuild when it is the sole pending migration. It compares copied row counts and checks foreign keys before committing.
 
-For Turso, set the URL and database token variables declared in the static Drizzle config. Open **Preview Drizzle migrations**, review the hostname and token variable, then select **Check hosted migration history**. The HTTPS request reads history from the reviewed Turso endpoint. Use Turso's tooling to apply or recover a hosted database, then check the history of the recovered target.
+For Turso, set the URL and database token variables declared in the static Drizzle config. Open **Preview Drizzle migrations**, review the hostname and token variable, then select **Check hosted migration history**. The HTTPS request reads history from the reviewed Turso endpoint, including AWS-region-qualified hosts. Use Turso's tooling to apply or recover a hosted database, then check the history of the recovered target. The Free plan acceptance verifies this workflow with Peerly on Turso Cloud. [Turso Cloud test case](docs/MIGRATION-TEST-CASES.md#managed-turso-cloud-acceptance)
 
 For Drizzle v1 CockroachDB, SingleStore and SQL Server, StackForge checks history on supported loopback connections using each engine's native catalog layout. On a verified project-owned SQL Server 2022 instance, it can apply a reviewed batch with schema and history in one transaction. Recover through the existing SQL Server archive workflow. Use CockroachDB or SingleStore's native tools for applying migrations and restoring a backup to a separate catalog. After restore, point the project at that catalog and check its migration history.
 

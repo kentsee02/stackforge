@@ -5,6 +5,7 @@ This archive preserves release work and regression notes. Current priorities are
 ## v0.71.2 AWS-region Turso connection review
 
 - Accept Turso Cloud database addresses that include a provider AWS region label. Keep HTTPS certificate validation, exact-host review, and redirect rejection in place. The Turso acceptance preflight verifies the designated group and test database through read-only requests.
+- Verify Peerly migration history on Turso Cloud Free in AWS Singapore. Confirm that a read-only database token rejects writes and access to the restored database. Restore a fresh database to a selected timestamp and verify the earlier data and migration history. Recheck group and database identities and confirm both disposable databases were removed. [Live acceptance run](https://github.com/kentsee02/stackforge/actions/runs/47301004319)
 
 ## v0.71.1 Live Neon acceptance
 

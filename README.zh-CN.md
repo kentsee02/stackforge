@@ -61,7 +61,7 @@ Windows PowerShell：`$env:PORT=4311; npm start`。
 
 在「数据库发现与初始化」中展开「预览 Drizzle 迁移」，可比对 PostgreSQL、MySQL 和 SQLite 支持的旧版日志及 v1 迁移目录。页面按文件校验值和时间或迁移名称显示已应用、待应用或有冲突。通过审阅后，可对受支持的目标确认执行。SQLite 写入需要 Node.js 24.10 或更高版本。
 
-Turso 项目需在静态 Drizzle 配置指定的变量中保存 URL 和数据库令牌。先核对页面显示的主机与令牌变量，再点击「检查托管迁移历史」。StackForge 会通过 HTTPS 读取已核对目标的历史。托管数据库的迁移和恢复使用 Turso 工具。恢复到新目标后，可重新比对迁移历史。
+Turso 项目需在静态 Drizzle 配置指定的变量中保存 URL 和数据库令牌。先核对页面显示的主机与令牌变量，再点击「检查托管迁移历史」。StackForge 会通过 HTTPS 读取已核对目标的历史，支持带 AWS 区域的 Turso 域名。托管数据库的迁移和恢复使用 Turso 工具。恢复到新目标后，可重新比对迁移历史。该流程已用 Peerly 在 Turso Cloud 免费版完成实机验收。 [Turso Cloud 测试用例](docs/MIGRATION-TEST-CASES.md#managed-turso-cloud-acceptance)
 
 CockroachDB、SingleStore 和 SQL Server 的 Drizzle v1 项目可检查受支持的回环目标。已验证的项目专属 SQL Server 2022 实例还可以审阅并执行迁移，把结构和历史记录写入同一个事务。可使用现有 SQL Server 归档流程恢复。CockroachDB 和 SingleStore 使用各自的引擎工具执行迁移或恢复到新库，再在 StackForge 检查恢复后的历史。
 
