@@ -2,6 +2,12 @@
 
 This archive preserves release work and regression notes. Current priorities are in the [product backlog](PRODUCT-BACKLOG.md). Reproducible adapter cases are in the [migration test matrix](MIGRATION-TEST-CASES.md).
 
+## v0.72.0 Native Windows SQL Server recovery
+
+- Back up an existing Windows SQL Server 2022 database from **Database discovery** using its configured SQL or Windows login. Verify the native service behind the loopback connection and stage the archive in a protected NTFS directory.
+- Preview the archive in an isolated SQL Server instance. Confirm the exact new database name and restore to the verified instance's default data and log directories. Validate catalog integrity and object inventory before enabling normal access.
+- Verify login and file permission boundaries, folder identity, approval binding, and recovery of a row and stored procedure on disposable Windows SQL Server Developer instances. Verify the Windows archive again with the production Docker verifier on Ubuntu. [Acceptance run](https://github.com/kentsee02/stackforge/actions/runs/47347635650) · [Recovery test cases](SQL-SERVER-RECOVERY-TEST-CASES.md)
+
 ## v0.71.2 AWS-region Turso connection review
 
 - Accept Turso Cloud database addresses that include a provider AWS region label. Keep HTTPS certificate validation, exact-host review, and redirect rejection in place. The Turso acceptance preflight verifies the designated group and test database through read-only requests.

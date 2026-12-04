@@ -4,12 +4,11 @@ The [architecture specification](../ARCHITECTURE.md) defines the product boundar
 
 ## Current priority
 
-The four prioritized product candidates have completed acceptance. The Neon PostgreSQL lifecycle passed on a live Free organization in AWS Singapore and shipped the compatibility fix in v0.71.1. Turso Cloud Free verification passed in v0.71.2, including group-scoped access, database identity, Peerly migration history, point-in-time recovery, and cleanup. [Delivery history](PRODUCT-DELIVERY-HISTORY.md)
+The four prioritized product candidates have completed acceptance. The Neon PostgreSQL lifecycle passed on a live Free organization in AWS Singapore and shipped the compatibility fix in v0.71.1. Turso Cloud Free verification passed in v0.71.2, including group-scoped access, database identity, Peerly migration history, point-in-time recovery, and cleanup. The native Windows SQL Server 2022 recovery workflow is available in v0.72.0. [Delivery history](PRODUCT-DELIVERY-HISTORY.md)
 
 ## Remaining work without paid services
 
-1. **Native external SQL Server recovery.** Use a disposable SQL Server Developer instance and a designated private backup directory. Verify service and client file permissions separately, test integrated and SQL authentication, and verify an isolated restore to a fresh catalog on each supported OS. [SQL Server Developer](https://www.microsoft.com/en-us/sql-server/sql-server-downloads)
-2. **Self-managed remote SQL Server recovery.** Use existing isolated infrastructure when available. Verify DNS and trusted TLS, login scope, backup artifact access from the server and client, and exact artifact and catalog identity. [External SQL Server recovery](../ARCHITECTURE.md#external-sql-server-recovery)
+1. **Self-managed remote SQL Server recovery.** Use existing isolated infrastructure when available. Verify DNS and trusted TLS, login scope, backup artifact access from the server and client, and exact artifact and catalog identity. [External SQL Server recovery](../ARCHITECTURE.md#external-sql-server-recovery)
 
 ## Deferred work with paid prerequisites
 

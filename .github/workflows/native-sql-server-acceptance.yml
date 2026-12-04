@@ -1,7 +1,5 @@
 name: Native SQL Server recovery acceptance
 on:
-  push:
-    branches: [codex/sql-server-native-recovery]
   workflow_dispatch:
     inputs:
       accept-developer-terms:
@@ -19,7 +17,7 @@ concurrency:
 
 jobs:
   windows-native:
-    if: github.event_name == 'push' || inputs.accept-developer-terms
+    if: inputs['accept-developer-terms']
     runs-on: windows-2025
     timeout-minutes: 40
     steps:
