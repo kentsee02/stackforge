@@ -148,7 +148,7 @@ try {
     assert.equal(response.status, expected, body);
     return JSON.parse(body);
   }
-  assert.match((await archive(operator, { terms: false, expected: 409 })).error, /license terms/);
+  assert.match((await archive(operator, { terms: false, expected: 409 })).error, /SQL Server Developer terms/);
   assert.match((await archive(operator, { directory: denied, expected: 409 })).error, /Windows service SID/);
   const backup = await archive(operator);
   await query('UPDATE dbo.Orders SET quantity=84;', { catalog: source });
