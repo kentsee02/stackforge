@@ -18,17 +18,27 @@ export function windowsSqlServerPath(path) {
 const inspect = String.raw`
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-# The parent can be PowerShell 7 while this process uses Windows PowerShell modules.
-$env:PSModulePath = [IO.Path]::Combine($PSHOME, 'Modules')
 try {
   $processId = [int]$env:STACKFORGE_SQL_PID
   $port = [int]$env:STACKFORGE_SQL_PORT
-  $wildcard = if ($env:STACKFORGE_SQL_HOST -eq '::1') { '::' } else { '0.0.0.0' }
-  $service = @(Get-CimInstance Win32_Service -Filter "ProcessId = $processId AND State = 'Running'" |
-    Where-Object { $_.Name -match '^MSSQL(SERVER|\$[A-Za-z0-9_]+)$' })
-  if ($service.Count -ne 1 -or -not @(Get-NetTCPConnection -LocalPort $port -State Listen -OwningProcess $processId -ErrorAction Stop |
-    Where-Object { $_.LocalAddress -eq $env:STACKFORGE_SQL_HOST -or $_.LocalAddress -eq $wildcard }).Count) { 'INSTANCE'; exit }
-  $sid = ([Security.Principal.NTAccount]::new('NT SERVICE', $service[0].Name)).Translate([Security.Principal.SecurityIdentifier]).Value
+  $service = $env:STACKFORGE_SQL_SERVICE
+  if ($processId -lt 1 -or $service -notmatch '^MSSQL(SERVER|\$[A-Za-z0-9_]+)$') { 'INSTANCE'; exit }
+  $system = [Environment]::GetFolderPath([Environment+SpecialFolder]::System)
+  $details = & ([IO.Path]::Combine($system, 'sc.exe')) queryex $service
+  if ($LASTEXITCODE -ne 0 -or -not ($details -match ('^\s*PID\s*:\s*' + $processId + '\s*$'))) { 'INSTANCE'; exit }
+  if ($env:STACKFORGE_SQL_HOST -eq '::1') { $local = @('[::1]', '[::]'); $remote = '[::]:0' }
+  else { $local = @('127.0.0.1', '0.0.0.0'); $remote = '0.0.0.0:0' }
+  $listeners = & ([IO.Path]::Combine($system, 'netstat.exe')) -a -n -o
+  if ($LASTEXITCODE -ne 0) { 'INSTANCE'; exit }
+  $expectedLocal = @($local | ForEach-Object { "${_}:$port" })
+  $match = $false
+  foreach ($line in $listeners) {
+    $fields = $line.Trim() -split '\s+'
+    if ($fields.Length -eq 5 -and $fields[0] -eq 'TCP' -and $fields[1] -in $expectedLocal -and
+      $fields[2] -eq $remote -and $fields[4] -eq [string]$processId) { $match = $true; break }
+  }
+  if (!$match) { 'INSTANCE'; exit }
+  $sid = ([Security.Principal.NTAccount]::new('NT SERVICE', $service)).Translate([Security.Principal.SecurityIdentifier]).Value
 } catch { 'INSTANCE'; exit }
 try {
   $directory = [IO.DirectoryInfo]::new($env:STACKFORGE_SQL_DIRECTORY)
@@ -62,7 +72,7 @@ try {
 } catch { 'ACL|' + $_.Exception.Message }
 `;
 
-export async function windowsSqlServerStorage({ directory, host, port, pid, command, signal }) {
+export async function windowsSqlServerStorage({ directory, host, port, pid, serviceName, command, signal }) {
   const path = windowsSqlServerPath(directory);
   if (!path) throw new Error(invalidPath);
   const claimed = await lstat(path, { bigint: true }).catch(() => undefined);
@@ -70,8 +80,12 @@ export async function windowsSqlServerStorage({ directory, host, port, pid, comm
       (await realpath(path)).toLowerCase() !== path.toLowerCase()) throw new Error(invalidPath);
   async function verify() {
     const status = (await command('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(inspect, 'utf16le').toString('base64')], {
-      env: { ...process.env, STACKFORGE_SQL_DIRECTORY: path, STACKFORGE_SQL_HOST: host, STACKFORGE_SQL_PORT: String(port), STACKFORGE_SQL_PID: String(pid) },
+      env: { ...process.env, STACKFORGE_SQL_DIRECTORY: path, STACKFORGE_SQL_HOST: host, STACKFORGE_SQL_PORT: String(port),
+        STACKFORGE_SQL_PID: String(pid), STACKFORGE_SQL_SERVICE: serviceName },
       signal, stdoutOnly: true, timeout: 15000
+    }).catch(error => {
+      if (error.name === 'AbortError') throw error;
+      throw new Error(unverified);
     })).trim();
     if (status === 'DIRECTORY') throw new Error(invalidPath);
     if (status.startsWith('ACL|')) throw new Error(aclError);

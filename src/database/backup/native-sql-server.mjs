@@ -52,24 +52,26 @@ export async function nativeSqlServerArchive({ project, binding, options, comman
     const result = await source(`SET NOCOUNT ON; SELECT CONVERT(varchar(40),SERVERPROPERTY('ProductVersion')), DB_NAME(),
       CONVERT(int,SERVERPROPERTY('ProcessID')), CONVERT(int,CONNECTIONPROPERTY('local_tcp_port')),
       CONVERT(varchar(45),CONNECTIONPROPERTY('local_net_address')), ${sqlServerDatabaseGuid},
+      COALESCE('MSSQL$'+CONVERT(varchar(128),SERVERPROPERTY('InstanceName')),'MSSQLSERVER'),
       CONVERT(varchar(170),SUSER_SID(),2),
       CASE WHEN HAS_PERMS_BY_NAME(DB_NAME(),'DATABASE','BACKUP DATABASE')=1
         AND HAS_PERMS_BY_NAME(DB_NAME(),'DATABASE','VIEW DEFINITION')=1 THEN 1 ELSE 0 END;`);
-    const [product, catalog, pid, serverPort, serverAddress, key, principal, canBackup] = result.split('\t');
+    const [product, catalog, pid, serverPort, serverAddress, key, serviceName, principal, canBackup] = result.split('\t');
     const version = versionPattern.exec(product)?.[1];
     if (!version || catalog !== name || !/^\d{1,10}$/.test(pid) || Number(serverPort) !== port || serverAddress !== host ||
-        !guid.test(key) || !/^(?:[a-f\d]{2}){1,85}$/i.test(principal)) throw new Error(unsupported);
-    return { version, pid, key, principal, canBackup: canBackup === '1' };
+        !guid.test(key) || !/^MSSQL(?:SERVER|\$[a-z\d_]{1,16})$/i.test(serviceName) || !/^(?:[a-f\d]{2}){1,85}$/i.test(principal)) throw new Error(unsupported);
+    return { version, pid, key, serviceName, principal, canBackup: canBackup === '1' };
   }
   const initial = await state();
-  const storage = await windowsSqlServerStorage({ directory: options.directory, host, port, pid: initial.pid, command, signal });
+  const storage = await windowsSqlServerStorage({ directory: options.directory, host, port, pid: initial.pid, serviceName: initial.serviceName, command, signal });
   const serverMatches = `CONVERT(int,SERVERPROPERTY('ProcessID'))=${Number(initial.pid)} AND CONVERT(int,CONNECTIONPROPERTY('local_tcp_port'))=${port}
     AND CONVERT(varchar(45),CONNECTIONPROPERTY('local_net_address'))=${quote(host)}
     AND SUSER_SID()=0x${initial.principal}`;
   const sourceMatches = `EXISTS(SELECT 1 FROM sys.database_recovery_status WHERE database_id=DB_ID(${quote(name)}) AND database_guid=${quote(initial.key)})`;
   async function verifySource() {
     const current = await state();
-    if (current.version !== initial.version || current.pid !== initial.pid || current.key !== initial.key || current.principal !== initial.principal) throw new Error(changed);
+    if (current.version !== initial.version || current.pid !== initial.pid || current.key !== initial.key ||
+      current.principal !== initial.principal || current.serviceName !== initial.serviceName) throw new Error(changed);
     await storage.verify();
     return current;
   }
