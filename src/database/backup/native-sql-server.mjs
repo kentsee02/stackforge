@@ -58,7 +58,7 @@ export async function nativeSqlServerArchive({ project, binding, options, comman
     const [product, catalog, pid, serverPort, serverAddress, key, principal, canBackup] = result.split('\t');
     const version = versionPattern.exec(product)?.[1];
     if (!version || catalog !== name || !/^\d{1,10}$/.test(pid) || Number(serverPort) !== port || serverAddress !== host ||
-        !guid.test(key) || !/^[a-f\d]{16,170}$/i.test(principal)) throw new Error(unsupported);
+        !guid.test(key) || !/^(?:[a-f\d]{2}){1,85}$/i.test(principal)) throw new Error(unsupported);
     return { version, pid, key, principal, canBackup: canBackup === '1' };
   }
   const initial = await state();
