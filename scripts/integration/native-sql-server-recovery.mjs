@@ -89,7 +89,12 @@ try {
   };
   const command = (program, args, options) => {
     assert.ok(!args.some(arg => arg.includes(password)));
-    return run(program, args, options).catch(error => {
+    return run(program, args, options).then(async output => {
+      if (process.env.SF_SQL_DEBUG === '1' && program === 'powershell.exe' && /^(ACL|PARENT)$/.test(output.trim())) {
+        for (const checked of [root, folder, 'C:\\']) console.error(await run('icacls', [checked]));
+      }
+      return output;
+    }).catch(error => {
       if (process.env.SF_SQL_DEBUG === '1') console.error(program, error.message.replaceAll(password, '[redacted]'));
       throw error;
     });

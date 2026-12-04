@@ -838,6 +838,7 @@ export const messages = [
   ['请选择本机 NTFS 磁盘上已存在的 SQL Server 专用备份目录。', 'Choose an existing private folder on a local NTFS drive for SQL Server backups.'],
   ['无法确认所选回环端口由本机 Windows SQL Server 服务监听。', 'Could not verify a native Windows SQL Server service on the selected loopback port.'],
   ['请将备份目录权限限制为当前 Windows 用户、管理员、SYSTEM 和 SQL Server 服务 SID。', 'Restrict the backup folder to your Windows account, administrators, SYSTEM, and the SQL Server service SID.'],
+  ['请选择上级目录受保护、无法被其他 Windows 用户替换的备份目录。', 'Choose a backup folder whose parent directories are protected against replacement by other Windows accounts.'],
   ['SQL Server 备份目录或文件在操作过程中已更改。', 'The SQL Server backup folder or file changed during the operation.'],
   ['StackForge 无法写入 SQL Server 备份目录。', 'StackForge could not write to the SQL Server backup folder.'],
   ['请创建项目专属 PostgreSQL 或 SQL Server，或保存本机直连配置以检查迁移历史。', 'Set up Project PostgreSQL or Project SQL Server, or save a direct local connection to check history.'],

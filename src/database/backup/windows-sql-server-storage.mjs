@@ -5,6 +5,7 @@ import { win32 as windows } from 'node:path';
 const invalidPath = 'Choose an existing private folder on a local NTFS drive for SQL Server backups.';
 const unverified = 'Could not verify a native Windows SQL Server service on the selected loopback port.';
 const aclError = 'Restrict the backup folder to your Windows account, administrators, SYSTEM, and the SQL Server service SID.';
+const parentError = 'Choose a backup folder whose parent directories are protected against replacement by other Windows accounts.';
 const moved = 'The SQL Server backup folder or file changed during the operation.';
 const sameFile = (first, second) => first.dev === second.dev && first.ino === second.ino;
 
@@ -40,6 +41,8 @@ try {
   if (-not $acl.AreAccessRulesProtected -or $acl.GetOwner([Security.Principal.SecurityIdentifier]).Value -notin $trusted -or
     @($rules | Where-Object { $_.AccessControlType -eq 'Allow' -and $_.IdentityReference.Value -notin $trusted }).Count) { 'ACL'; exit }
   $parentTrusted = $trusted + 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464'
+  $localAdministrator = Get-CimInstance Win32_UserAccount -Filter "LocalAccount = TRUE AND SID LIKE '%-500'"
+  if ($localAdministrator) { $parentTrusted += $localAdministrator.SID }
   $replaceRights = [Security.AccessControl.FileSystemRights]'Delete, DeleteSubdirectoriesAndFiles, ChangePermissions, TakeOwnership'
   for ($item = $directory.Parent; $null -ne $item; $item = $item.Parent) {
     $parentAcl = Get-Acl -LiteralPath $item.FullName
@@ -48,7 +51,7 @@ try {
         $_.AccessControlType -eq 'Allow' -and $_.IdentityReference.Value -notin $parentTrusted -and
         -not ($_.PropagationFlags -band [Security.AccessControl.PropagationFlags]::InheritOnly) -and
         ($_.FileSystemRights -band $replaceRights)
-      }).Count) { 'ACL'; exit }
+      }).Count) { 'PARENT'; exit }
   }
   'OK|' + $sid
 } catch { 'ACL' }
@@ -67,6 +70,7 @@ export async function windowsSqlServerStorage({ directory, host, port, pid, comm
     })).trim();
     if (status === 'DIRECTORY') throw new Error(invalidPath);
     if (status === 'ACL') throw new Error(aclError);
+    if (status === 'PARENT') throw new Error(parentError);
     if (!/^OK\|S-1-5-80(?:-\d+){5}$/.test(status)) throw new Error(unverified);
     const current = await lstat(path, { bigint: true });
     if (!current.isDirectory() || current.isSymbolicLink() || !sameFile(claimed, current)) throw new Error(moved);
