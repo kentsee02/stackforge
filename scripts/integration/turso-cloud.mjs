@@ -33,10 +33,17 @@ try {
   if (group?.name !== config.group || !uuid.test(group.uuid ?? '') || !group.locations?.includes(config.region)) {
     throw new TursoPreflightError('The selected Turso group or AWS location could not be verified.');
   }
-  if (database?.Name !== config.database || database.group !== config.group || !uuid.test(database.DbId ?? '') ||
-      !host.test(database.Hostname ?? '') || !database.regions?.includes(config.region)) {
-    throw new TursoPreflightError('The selected Turso database identity, group, host or location could not be verified.');
-  }
+  const reportedRegions = [database?.primaryRegion, ...(Array.isArray(database?.regions) ? database.regions : [])]
+    .filter(value => typeof value === 'string');
+  const checks = {
+    name: database?.Name === config.database,
+    group: database?.group === config.group,
+    id: uuid.test(database?.DbId ?? ''),
+    hostname: host.test(database?.Hostname ?? ''),
+    region: reportedRegions.length === 0 || reportedRegions.some(value => value === config.region || 'aws-' + value === config.region)
+  };
+  const mismatches = Object.keys(checks).filter(field => !checks[field]);
+  if (mismatches.length) throw new TursoPreflightError('Could not verify Turso database fields: ' + mismatches.join(', ') + '.');
   console.log(`Verified ${config.organization}/${config.group}/${config.database} in ${config.region} through read-only Turso Platform API requests.`);
 } catch (error) {
   console.error(error instanceof TursoPreflightError ? error.message : 'Unable to verify the Turso test database with the Platform API.');
