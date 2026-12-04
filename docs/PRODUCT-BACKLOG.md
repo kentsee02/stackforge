@@ -4,7 +4,7 @@ The [architecture specification](../ARCHITECTURE.md) defines the product boundar
 
 ## Current priority
 
-Project-owned native PostgreSQL and MySQL provisioning is the v0.69.0 milestone. Additional Drizzle dialects are next. Each delivered milestone includes operating documentation, coverage notes, and a versioned Git commit.
+Project-owned native PostgreSQL and MySQL shipped in v0.69.0–v0.69.2. Drizzle dialect verification is the v0.70.0 milestone. Cloud database lifecycle is next.
 
 ### Open migration work
 
@@ -18,8 +18,12 @@ Project-owned native PostgreSQL and MySQL provisioning is the v0.69.0 milestone.
 
 ## Product candidates in priority order
 
-1. **Additional Drizzle dialects.** Extend Turso source preview after validating provider authentication, target identity, history verification and recovery. Validate CockroachDB, SingleStore and SQL Server against their own dialects.
-2. **Cloud database lifecycle.** Evaluate provider-specific creation, lifecycle and deletion with separate provider permissions.
+1. **Cloud database lifecycle.** Evaluate provider-specific creation, lifecycle and deletion with separate provider permissions.
+
+### Provider-specific verification
+
+- **Turso Cloud.** The Drizzle integration verifies authenticated libSQL and recovery of a disposable store. Live cloud role scopes, provider-managed restore, and immutable resource identity require a designated Turso organization and test database.
+- **SingleStore Enterprise.** The Dev Image verifies logical export and recovery. Distributed backup and restore require an Enterprise license and an authorized test cluster.
 
 ### Deferred external SQL Server recovery
 

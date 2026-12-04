@@ -10,11 +10,11 @@ export function sqlServerAuth(credential) {
       !/[\0\r\n]/.test(password)) return { user, password };
 }
 
-export async function queryLocalSqlServer({ host, port, name }, auth, sql, { command = run, signal } = {}) {
+export async function queryLocalSqlServer({ host, port, name }, auth, sql, { command = run, signal, trustServerCertificate = true } = {}) {
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(?:OSQLPASSWORD$|SQLCMD)/i.test(key)));
   if (!auth.integrated) env.SQLCMDPASSWORD = auth.password;
   const address = host.includes(':') ? `[${host}]` : host;
-  const args = ['-S', `tcp:${address},${port}`, '-d', name, '-l', '5', '-t', '8', '-C', '-b', '-h', '-1', '-W', '-s', '\t',
+  const args = ['-S', `tcp:${address},${port}`, '-d', name, '-l', '5', '-t', '8', ...(trustServerCertificate ? ['-C'] : ['-N']), '-b', '-h', '-1', '-W', '-s', '\t',
     ...(auth.integrated ? ['-E'] : ['-U', auth.user]), '-Q', sql];
   try {
     return (await command('sqlcmd', args, { env, signal, stdoutOnly: true, stdoutLimit: 768 * 1024, timeout: 15000 })).trim();

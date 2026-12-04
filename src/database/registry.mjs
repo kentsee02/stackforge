@@ -11,6 +11,7 @@ function localTarget(host) {
 export function databaseResource(project, requirement, port) {
   const { engine, host, name, path, kind } = requirement;
   if (!Object.hasOwn(engineNames, engine)) return;
+  if (['cockroach', 'singlestore'].includes(requirement.variant)) return;
   if (requirement.status === 'placeholder' || requirement.status === 'ambiguous') return;
   const provider = kind === 'compose' ? 'docker' : path ? 'sqlite' : host && name ? localTarget(host) ? 'local' : 'remote' : undefined;
   if (!provider) return;
@@ -130,7 +131,8 @@ export class DatabaseRegistry {
         const key = variant ?? engine;
         const previous = rows.get(key);
         if (!previous || precedence[status] < precedence[previous.status]) {
-          rows.set(key, { projectId: project.id, engine: variant === 'turso' ? 'Turso' : variant === 'mariadb' ? 'MariaDB' : engineNames[engine], status, target });
+          const label = { turso: 'Turso', mariadb: 'MariaDB', cockroach: 'CockroachDB', singlestore: 'SingleStore' }[variant] ?? engineNames[engine];
+          rows.set(key, { projectId: project.id, engine: label, status, target });
         }
       };
       const detected = Array.isArray(requirements[project.id]) ? requirements[project.id] : [];
@@ -141,7 +143,7 @@ export class DatabaseRegistry {
         const issue = verified === 'missing' || (!example && ['missing', 'placeholder', 'ambiguous'].includes(entry.status));
         const status = issue ? 'attention' : verified === 'connected' ? 'connected' : entry.status === 'configured' ? 'configured' : 'declared';
         add(entry.engine, status, entry.kind === 'compose' && entry.directory === '.' && ['postgres', 'mysql'].includes(entry.engine) ? 'controls' : 'discovery',
-          ['mariadb', 'turso'].includes(entry.variant) ? entry.variant : undefined);
+          ['mariadb', 'turso', 'cockroach', 'singlestore'].includes(entry.variant) ? entry.variant : undefined);
       }
       add(project.database, 'declared', 'controls');
       const dedicated = development?.[project.id];

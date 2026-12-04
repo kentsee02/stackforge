@@ -61,6 +61,32 @@ export function efSqlServerStatements(sql) {
 
 const literal = value => "N'" + value.replaceAll("'", "''") + "'";
 
+export function sqlServerMigrationTransaction({ target, identity, applicationName, lock, prepare, statements, verify }) {
+  const statementsSql = statements.map(sql =>
+    "SET @sql=CONVERT(nvarchar(max),0x" + Buffer.from(sql, 'utf16le').toString('hex') + "); EXEC sys.sp_executesql @sql;");
+  return `SET NOCOUNT ON; SET XACT_ABORT ON; SET LOCK_TIMEOUT 5000;
+  SET CONTEXT_INFO 0x${applicationName.slice(-24)};
+  BEGIN TRY
+    BEGIN TRANSACTION;
+    DECLARE @lock int, @rows nvarchar(max), @sql nvarchar(max);
+    EXEC @lock=sys.sp_getapplock @Resource=${literal(lock)},@LockMode='Exclusive',@LockOwner='Transaction',@LockTimeout=5000;
+    IF @lock<0 OR DB_NAME()<>${literal(target.name)} OR ISNULL(${sqlServerDatabaseGuid},'')<>${literal(identity)}
+      OR EXISTS(SELECT 1 FROM sys.databases WHERE database_id=DB_ID() AND (is_trustworthy_on=1 OR is_db_chaining_on=1))
+      OR EXISTS(SELECT 1 FROM sys.configurations WHERE name=N'cross db ownership chaining' AND CONVERT(int,value_in_use)<>0)
+      THROW 51000, 'Database target changed', 1;
+    ${prepare}
+    EXECUTE AS USER=N'dbo';
+    ${statementsSql.join('\n')}
+    REVERT;
+    ${verify}
+    COMMIT TRANSACTION;
+  END TRY
+  BEGIN CATCH
+    IF XACT_STATE()<>0 ROLLBACK TRANSACTION;
+    THROW;
+  END CATCH;`;
+}
+
 export async function efSqlServerIdentity(query, target, history) {
   const relation = '[' + history.schema + '].[' + history.table + ']';
   const output = (await query("SET NOCOUNT ON; SELECT DB_NAME(), " + sqlServerDatabaseGuid +
@@ -88,27 +114,7 @@ export function efSqlServerTransaction({ target, history, before, relationId, cu
       EXEC sys.sp_executesql ${literal(query)},N'@rows nvarchar(max) OUTPUT',@rows OUTPUT;
       IF ISNULL(@rows,N'[]') COLLATE Latin1_General_100_BIN2<>${match} THROW 51000, 'Unexpected history', 1;`;
   }
-  const statementsSql = statements.map(sql =>
-    "SET @sql=CONVERT(nvarchar(max),0x" + Buffer.from(sql, 'utf16le').toString('hex') + "); EXEC sys.sp_executesql @sql;");
-  return `SET NOCOUNT ON; SET XACT_ABORT ON; SET LOCK_TIMEOUT 5000;
-  SET CONTEXT_INFO 0x${applicationName.slice(-24)};
-  BEGIN TRY
-    BEGIN TRANSACTION;
-    DECLARE @lock int, @rows nvarchar(max), @sql nvarchar(max);
-    EXEC @lock=sys.sp_getapplock @Resource=N'StackForge:EF Core',@LockMode='Exclusive',@LockOwner='Transaction',@LockTimeout=5000;
-    IF @lock<0 OR DB_NAME()<>${literal(target.name)} OR ISNULL(${sqlServerDatabaseGuid},'')<>${literal(before.id)}
-      OR EXISTS(SELECT 1 FROM sys.databases WHERE database_id=DB_ID() AND (is_trustworthy_on=1 OR is_db_chaining_on=1))
-      OR EXISTS(SELECT 1 FROM sys.configurations WHERE name=N'cross db ownership chaining' AND CONVERT(int,value_in_use)<>0)
-      THROW 51000, 'Database target changed', 1;
-    ${relationId ? verify(current, relationId) : `IF ${lookup} IS NOT NULL THROW 51000, 'History table changed', 1;`}
-    EXECUTE AS USER=N'dbo';
-    ${statementsSql.join('\n')}
-    REVERT;
-    ${verify(expected, relationId)}
-    COMMIT TRANSACTION;
-  END TRY
-  BEGIN CATCH
-    IF XACT_STATE()<>0 ROLLBACK TRANSACTION;
-    THROW;
-  END CATCH;`;
+  const prepare = relationId ? verify(current, relationId) : `IF ${lookup} IS NOT NULL THROW 51000, 'History table changed', 1;`;
+  return sqlServerMigrationTransaction({ target, identity: before.id, applicationName, lock: 'StackForge:EF Core', prepare, statements,
+    verify: verify(expected, relationId) });
 }

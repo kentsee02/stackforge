@@ -2,6 +2,12 @@
 
 This archive preserves release work and regression notes. Current priorities are in the [product backlog](PRODUCT-BACKLOG.md). Reproducible adapter cases are in the [migration test matrix](MIGRATION-TEST-CASES.md).
 
+## v0.70.0 Additional Drizzle dialects
+
+- Review and check Turso migration history explicitly. The integration uses Peerly's public migration files and the real libSQL engine with signed database-scoped credentials. It verifies the history again after restoring a stopped store. Turso Cloud account permissions and provider-managed restore require an authorized cloud test account.
+- Check v1 CockroachDB and SingleStore history with the engine's own catalog and authentication. The integration generates and applies migrations using Drizzle v1 RC tooling and verifies recovered history and data. SingleStore coverage uses logical export and recovery on the Dev Image.
+- Review and apply eligible v1 SQL Server batches on a project-owned instance. Verify history under the database lock before committing and after verified archive recovery. See the [Drizzle acceptance cases](MIGRATION-TEST-CASES.md#adapter-specific-cases).
+
 ## v0.69.2 Windows native MySQL shutdown
 
 - Wait for the verified Windows MySQL process to exit after it removes its PID file. This gives it time to release the database files before the next start or cleanup.

@@ -188,6 +188,7 @@ export function developmentDatabase({ registry, verifyShared, command = run, pro
     assertProject(project);
     valid(record, project, record.daemon);
     return { id: historyTargetId(project, record), name: record.name, port: record.port, host, engine,
+      ...(engine === 'sqlserver' && { directory: record.directory }),
       [targetFlag[engine]]: true };
   }
   function summary(record, target, accepting) {

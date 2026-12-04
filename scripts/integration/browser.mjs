@@ -792,6 +792,12 @@ try {
   let drizzleMysqlStatus, drizzleSqlite, drizzleHosted;
   await page.route('**/api/projects/' + cloned.id + '/database-drizzle-preview', route => {
     const selection = route.request().postDataJSON();
+    if (drizzleHosted === 'ready') {
+      assert.ok(selection.historyCheck === undefined || selection.historyCheck === 'hosted-review-plan');
+      return route.fulfill({ json: { engine: 'turso', status: selection.historyCheck ? 'current' : 'hosted-review', variable: 'TURSO_DATABASE_URL',
+        tokenVariable: 'TURSO_AUTH_TOKEN', historyPlan: 'hosted-review-plan', target: { host: 'selected.turso.io', port: 443, name: 'selected' },
+        migrations: [{ state: selection.historyCheck ? 'applied' : 'unverified', file: 'drizzle/0000_create.sql' }] } });
+    }
     if (drizzleHosted) return route.fulfill({ json: { engine: 'turso', status: 'hosted-preview', variable: 'TURSO_DATABASE_URL',
       migrations: [{ state: 'unverified', file: 'drizzle/0000_create.sql' }] } });
     if (drizzleSqlite) {
@@ -854,11 +860,20 @@ try {
   assert.equal(await drizzlePanel.locator('form').isVisible(), false);
   drizzleHosted = true;
   await drizzlePanel.getByRole('button', { name: '重新检测' }).click();
-  await contains('.drizzle-preview [role="status"]', '可以预览 Turso 的迁移文件');
+  await contains('.drizzle-preview [role="status"]', '请在 Drizzle 配置指定的变量中保存 Turso 数据库 URL');
   assert.equal(await drizzlePanel.getByLabel('项目内的 SQLite 文件路径').isVisible(), false);
   assert.equal(await drizzlePanel.locator('form').isVisible(), false);
   await page.locator('#language').selectOption('en');
-  await contains('.drizzle-preview [role="status"]', 'Turso migration files are available for preview');
+  await contains('.drizzle-preview [role="status"]', 'Save a Turso database URL and database token');
+  drizzleHosted = 'ready';
+  await drizzlePanel.getByRole('button', { name: 'Check again' }).click();
+  await contains('.drizzle-preview [role="status"]', 'Review the Turso host and token variable');
+  await contains('.drizzle-preview .hint', 'selected.turso.io');
+  await page.locator('#language').selectOption('zh-CN');
+  await drizzlePanel.getByRole('button', { name: '检查托管迁移历史' }).click();
+  await contains('.drizzle-preview li', '已应用');
+  assert.equal(await drizzlePanel.locator('form').isVisible(), false);
+  await page.locator('#language').selectOption('en');
   const startup = page.locator('#project-startup');
   if (await startup.getAttribute('open') === null) await startup.locator('summary').click();
   await page.locator('#project-startup-add').click();
