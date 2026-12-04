@@ -124,6 +124,7 @@ export function s3RecoveryStorage(profile, credentials, { signal, ca } = {}) {
         async remove() {
           if (recorded) {
             const result = await invoke('DELETE', path, { query: versionQuery(), operationSignal: null });
+            if (result.code === 403) throw new Error('The object store denied deletion of the recorded recovery object version.');
             if (result.code !== 204) throw new Error('Could not remove the temporary recovery object version. Check the storage permissions and lifecycle policy.');
           }
         }

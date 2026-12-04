@@ -835,6 +835,7 @@ export const messages = [
   ['请输入有效的私有存储凭据。', 'Enter valid credentials for the private object store.'],
   ['远程备份超过 64 MiB 上限。', 'The remote backup exceeds the 64 MiB limit.'],
   ['无法移除临时恢复对象版本，请检查存储权限和生命周期规则。', 'Could not remove the temporary recovery object version. Check the storage permissions and lifecycle policy.'],
+  ['对象存储拒绝删除已记录的恢复对象版本。', 'The object store denied deletion of the recorded recovery object version.'],
   ['远程恢复需要自托管 SQL Server 2022 用户数据库和 TLS 主机名。', 'Remote recovery requires a self-managed SQL Server 2022 user database and a TLS hostname.'],
   ['远程 SQL Server 实例、数据库或恢复位置已更改。', 'The remote SQL Server instance, catalog, or recovery destination changed.'],
   ['SQL Server 无法访问恢复对象，请检查服务器凭据和存储权限。', 'SQL Server could not access the recovery object. Check the server credential and storage permissions.'],

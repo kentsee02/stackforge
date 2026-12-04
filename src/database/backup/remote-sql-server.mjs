@@ -51,6 +51,14 @@ function recoveryDirectory(value) {
   }
 }
 
+async function withCleanup(file, task) {
+  let result;
+  try { result = await task(); }
+  catch (error) { await file.remove().catch(() => {}); throw error; }
+  await file.remove();
+  return result;
+}
+
 export async function remoteSqlServerArchive(profile, secrets, { command, signal, catalog, acceptTerms, verifier = nativeSqlServerVerifier } = {}) {
   const { host, port, name, user, storage: objectStore } = profile;
   const auth = sqlServerAuth({ user, password: secrets?.password });
@@ -133,11 +141,11 @@ export async function remoteSqlServerArchive(profile, secrets, { command, signal
         if (error.issue === 'layout') throw new Error('SQL Server recovery supports one data file and one log file, up to 1 GiB combined, without database encryption.');
         throw new Error(noAccess);
       }
-      try {
+      return withCleanup(file, async () => {
         const data = await file.read(backupLimit - sqlServerBackupSignature.length);
         await verifySource();
         return { data: Buffer.concat([sqlServerBackupSignature, data]) };
-      } finally { await file.remove(); }
+      });
     },
     async restore(data, verifyShared) {
       if (!acceptTerms) throw new Error(terms);
@@ -146,7 +154,7 @@ export async function remoteSqlServerArchive(profile, secrets, { command, signal
       const native = data.subarray(sqlServerBackupSignature.length);
       const file = storage.file('restore');
       await file.upload(native);
-      try {
+      return withCleanup(file, async () => {
         const layout = await sqlServerBackupFiles(master, file.url, { url: true, options: restoreOptions });
         await master(`RESTORE VERIFYONLY FROM URL=${quote(file.url)} WITH FILE=1, CHECKSUM${restoreOptions};`, { timeout: 120000 });
         await verifyShared();
@@ -166,7 +174,7 @@ export async function remoteSqlServerArchive(profile, secrets, { command, signal
         recoveredGuid = result.split(/\r?\n/).at(-1);
         if (!guid.test(recoveredGuid) || recoveredGuid === databaseGuid || !(await file.read(backupLimit)).equals(native)) throw new Error(identityChanged);
         await recovered(`DBCC CHECKDB (${ident(catalog)}) WITH NO_INFOMSGS, ALL_ERRORMSGS;`, { timeout: 120000 });
-      } finally { await file.remove(); }
+      });
     },
     async finishRestore() {
       await master(`SET NOCOUNT ON; IF NOT (${serverMatches} AND ${chainingOff}) OR NOT EXISTS(SELECT 1 FROM sys.database_recovery_status AS r

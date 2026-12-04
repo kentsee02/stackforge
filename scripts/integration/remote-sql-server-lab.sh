@@ -79,6 +79,7 @@ cat > "$lab/mc/app.json" <<EOF
 {"Version":"2012-10-17","Statement":[
   {"Effect":"Allow","Action":["s3:GetBucketVersioning","s3:GetBucketPolicy"],"Resource":["arn:aws:s3:::$bucket","arn:aws:s3:::stackforge-public-fixture"]},
   {"Effect":"Allow","Action":["s3:GetObject","s3:GetObjectVersion","s3:DeleteObjectVersion"],"Resource":["arn:aws:s3:::$bucket/fixture/*"]},
+  {"Effect":"Allow","Action":["s3:DeleteObject"],"Resource":["arn:aws:s3:::$bucket/fixture/*"],"Condition":{"StringLike":{"s3:VersionId":"*-*-*-*-*"}}},
   {"Effect":"Allow","Action":["s3:PutObject"],"Resource":["arn:aws:s3:::$bucket/fixture/restore/*"]}]}
 EOF
 mc admin user add fixture enginefixture "$SF_SQL_STORAGE_SECRET"
