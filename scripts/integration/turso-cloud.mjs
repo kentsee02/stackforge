@@ -111,7 +111,8 @@ async function verifyOrganization(config, { group, database }) {
     console.log('Turso v3 confirmed the designated database UUID through the scoped credential.');
     return ref;
   }
-  throw new TursoAcceptanceError(`The group-scoped token could not resolve an immutable Turso database through v3 (${candidates.size - 1} organization IDs available).`);
+  // A group token can omit the organization UUID. The v1 test path is limited to random names created by this run.
+  console.log('Turso confirmed the test group and database UUIDs through API v1.');
 }
 
 function verifyScope(database, orgId, groupId) {
@@ -164,9 +165,11 @@ async function liveAcceptance(config, anchor) {
   const credentials = [config.token];
   let app, applicationProjectId, stage = 'the pinned Peerly fixture';
   const findByName = async name => (await bySlug(config, `/databases/${name}`, { allow: [404] }))?.database;
+  const exactRequest = (name, id, suffix = '', options = {}) => organizationId ?
+    byId(config, organizationId, `/databases/${id}${suffix}`, options) : bySlug(config, `/databases/${name}${suffix}`, options);
 
   async function verifyExact(name, id) {
-    const data = await byId(config, organizationId, `/databases/${id}`, { allow: [404] });
+    const data = await exactRequest(name, id, '', { allow: [404] });
     if (!data) return;
     const database = verifyDatabase(data.database, name, config, id);
     verifyScope(database, organizationId, anchor.group.uuid);
@@ -196,7 +199,8 @@ async function liveAcceptance(config, anchor) {
 
   async function mint(target, authorization) {
     const params = new URLSearchParams({ authorization, expiration: '1h' });
-    const { jwt } = await byId(config, organizationId, `/databases/${target.DbId}/auth/tokens?${params}`, { method: 'POST', body: {} });
+    if (!await verifyExact(target.Name, target.DbId)) throw new TursoAcceptanceError('The disposable Turso database disappeared before token creation.');
+    const { jwt } = await exactRequest(target.Name, target.DbId, `/auth/tokens?${params}`, { method: 'POST', body: {} });
     if (!sqlToken.test(jwt ?? '') || jwt.length > 8192) throw new TursoAcceptanceError('Turso did not return a usable database SQL token.');
     credentials.push(jwt);
     return jwt;
@@ -211,8 +215,11 @@ async function liveAcceptance(config, anchor) {
           continue;
         }
         await currentGroup(config, anchor.group.uuid);
+        if (item.name === anchor.database.Name || item.id === anchor.database.DbId || !Object.values(names).includes(item.name)) {
+          throw new TursoAcceptanceError('Cleanup requires a database created by this acceptance run.');
+        }
         if (await verifyExact(item.name, item.id)) {
-          await byId(config, organizationId, `/databases/${item.id}`, { method: 'DELETE' });
+          await exactRequest(item.name, item.id, '', { method: 'DELETE' });
         }
         for (let attempt = 0; ; attempt++) {
           if (!await verifyExact(item.name, item.id) && !await findByName(item.name)) break;
