@@ -1,0 +1,31 @@
+name: Turso Cloud acceptance
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: turso-cloud-acceptance
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: turso-acceptance
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify the designated Turso test database
+        env:
+          STACKFORGE_TEST_TURSO_ORG: ${{ vars.STACKFORGE_TEST_TURSO_ORG }}
+          STACKFORGE_TEST_TURSO_GROUP: ${{ vars.STACKFORGE_TEST_TURSO_GROUP }}
+          STACKFORGE_TEST_TURSO_DATABASE: ${{ vars.STACKFORGE_TEST_TURSO_DATABASE }}
+          STACKFORGE_TEST_TURSO_REGION: ${{ vars.STACKFORGE_TEST_TURSO_REGION }}
+          STACKFORGE_TEST_TURSO_TOKEN: ${{ secrets.STACKFORGE_TEST_TURSO_TOKEN }}
+        run: node scripts/integration/turso-cloud.mjs
