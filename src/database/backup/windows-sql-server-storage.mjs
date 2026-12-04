@@ -37,12 +37,16 @@ try {
   $acl = Get-Acl -LiteralPath $directory.FullName
   $user = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
   $trusted = @($user, 'S-1-5-18', 'S-1-5-32-544', $sid)
+  $localAdministrator = Get-CimInstance Win32_UserAccount -Filter "LocalAccount = TRUE AND SID LIKE '%-500'" -ErrorAction SilentlyContinue
+  if ($localAdministrator) { $trusted += $localAdministrator.SID }
   $rules = $acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])
-  if (-not $acl.AreAccessRulesProtected -or $acl.GetOwner([Security.Principal.SecurityIdentifier]).Value -notin $trusted -or
-    @($rules | Where-Object { $_.AccessControlType -eq 'Allow' -and $_.IdentityReference.Value -notin $trusted }).Count) { 'ACL'; exit }
+  $owner = $acl.GetOwner([Security.Principal.SecurityIdentifier]).Value
+  $untrusted = @($rules | Where-Object { $_.AccessControlType -eq 'Allow' -and $_.IdentityReference.Value -notin $trusted })
+  if (-not $acl.AreAccessRulesProtected -or $owner -notin $trusted -or $untrusted.Count) {
+    'ACL|protected=' + $acl.AreAccessRulesProtected + '; owner=' + $owner + '; user=' + $user + '; unexpected=' + ($untrusted.IdentityReference.Value -join ',')
+    exit
+  }
   $parentTrusted = $trusted + 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464'
-  $localAdministrator = Get-CimInstance Win32_UserAccount -Filter "LocalAccount = TRUE AND SID LIKE '%-500'"
-  if ($localAdministrator) { $parentTrusted += $localAdministrator.SID }
   $replaceRights = [Security.AccessControl.FileSystemRights]'Delete, DeleteSubdirectoriesAndFiles, ChangePermissions, TakeOwnership'
   for ($item = $directory.Parent; $null -ne $item; $item = $item.Parent) {
     $parentAcl = Get-Acl -LiteralPath $item.FullName
@@ -54,7 +58,7 @@ try {
       }).Count) { 'PARENT'; exit }
   }
   'OK|' + $sid
-} catch { 'ACL' }
+} catch { 'ACL|' + $_.Exception.Message }
 `;
 
 export async function windowsSqlServerStorage({ directory, host, port, pid, command, signal }) {
@@ -69,7 +73,7 @@ export async function windowsSqlServerStorage({ directory, host, port, pid, comm
       signal, stdoutOnly: true, timeout: 15000
     })).trim();
     if (status === 'DIRECTORY') throw new Error(invalidPath);
-    if (status === 'ACL') throw new Error(aclError);
+    if (status.startsWith('ACL|')) throw new Error(aclError);
     if (status === 'PARENT') throw new Error(parentError);
     if (!/^OK\|S-1-5-80(?:-\d+){5}$/.test(status)) throw new Error(unverified);
     const current = await lstat(path, { bigint: true });
