@@ -51,7 +51,7 @@ try {
       await docker(['run', '--rm', ...mount, image, 'cert', ...command, caKey, certs], { timeout: 180000 });
     }
     container = (await docker([...launch, ...mount, image, 'start-single-node', certs, '--store=/cockroach/cockroach-data',
-      '--listen-addr=0.0.0.0:26257', '--advertise-addr=localhost:26257', '--http-addr=127.0.0.1:8080',
+      '--listen-addr=:26257', '--advertise-addr=localhost:26257', '--http-addr=127.0.0.1:8080',
       '--external-io-dir=/cockroach/cockroach-data/extern'], { timeout: 180000 })).trim();
     await docker(['cp', container + ':' + certDir + '/ca.crt', ca]);
   } else {
@@ -83,7 +83,7 @@ try {
   await npm(['install', '--ignore-scripts', '--no-audit', '--no-fund'], { cwd: project, timeout: 120000 });
   const url = (catalog, user, secret) => `${pg ? 'postgresql' : 'mysql'}://${user}:${secret}@127.0.0.1:${port}/${catalog}${pg ? '?sslmode=verify-full' : ''}`;
   const kit = (command, args, connection = url(database, 'root', password)) => run(process.execPath,
-    [join(project, 'node_modules/drizzle-kit/cli.js'), command, ...args], { cwd: project,
+    [join(project, 'node_modules/drizzle-kit/bin.js'), command, ...args], { cwd: project,
       env: { ...process.env, CI: 'true', DATABASE_URL: connection, ...(pg && { NODE_EXTRA_CA_CERTS: ca }) }, timeout: 90000,
       log: line => process.stdout.write(line.replaceAll(password, '[redacted]').replaceAll(readerPassword, '[redacted]')) });
   await kit('generate', ['--name=create_fixture_items']);

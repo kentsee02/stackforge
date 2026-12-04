@@ -420,6 +420,15 @@ export async function discoverDatabases(project, { includeConnections = false, i
   }
   const requirements = [...findings.values()].sort((a, b) => a.source.localeCompare(b.source) || a.id.localeCompare(b.id));
   for (const item of requirements) {
+    const comparison = ['cockroach', 'singlestore'].includes(item.variant) && item.migrationAdapter === 'drizzle' && item.status === 'configured' && item.environmentVariable;
+    if (comparison) for (const binding of requirements) {
+      if (binding.kind || binding.orm || binding.key !== comparison || binding.engine !== item.engine || binding.host !== item.host || binding.name !== item.name ||
+          binding.port !== item.port ||
+          !['.', item.directory].includes(binding.directory)) continue;
+      binding.variant = item.variant;
+    }
+  }
+  for (const item of requirements) {
     const key = item.environmentVariable;
     if (!key || !/^[A-Z_][A-Z0-9_]*$/.test(key) || !['postgres', 'mysql', 'mongodb', 'redis'].includes(item.engine) ||
         !['configured', 'placeholder', 'ambiguous'].includes(item.status) || Object.hasOwn(process.env, key)) continue;

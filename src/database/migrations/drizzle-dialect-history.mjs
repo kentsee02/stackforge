@@ -26,11 +26,11 @@ function authFrom(config, engine) {
   catch { /* Invalid escaping is an incomplete connection. */ }
 }
 
-function fieldsStatus(tables, columns, rows) {
+function fieldsStatus(tables, columns) {
   if (!Array.isArray(tables) || tables.length !== 1 || !['BASE TABLE', 'r'].includes(tables[0])) return { conflict: true };
   if (columns.join(',') === 'created_at,hash,id') return { upgrade: true };
   if (columns.join(',') !== 'applied_at,created_at,hash,id,name') return { conflict: true };
-  return { rows };
+  return {};
 }
 
 async function cockroachState(session, target, config) {
