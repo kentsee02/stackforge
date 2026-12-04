@@ -1,0 +1,31 @@
+name: Remote SQL Server recovery acceptance
+on:
+  push:
+    branches: [codex/remote-sql-server-recovery]
+  workflow_dispatch:
+    inputs:
+      accept-developer-terms:
+        description: Accept the Microsoft SQL Server Developer license for the disposable acceptance instances
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: remote-sql-server-recovery-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  private-object-storage:
+    if: github.event_name == 'push' || inputs['accept-developer-terms']
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify remote recovery with trusted TLS and separately scoped storage
+        run: bash scripts/integration/remote-sql-server-lab.sh

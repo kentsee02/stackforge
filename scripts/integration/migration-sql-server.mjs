@@ -93,10 +93,10 @@ public class ${name} : Migration { }`);
       'Content-Type': 'application/json', 'X-StackForge-Token': token, 'X-StackForge-Binding': binding.id
     }, body: '{}' });
     assert.equal(response.status, 409);
-    assert.match((await response.json()).error, /project-owned SQL Server/);
+    assert.match((await response.json()).error, binding === loopback ? /project-owned SQL Server/ : /Save a remote SQL Server/);
   }
   assert.match((await api(id + '/database-remote-profile', { mode: 'save', bindingId: remote.id,
-    user: 'operator', password: 'fixture-only', ca: join(root, 'unavailable.pem') }, 409)).error, /PostgreSQL and MySQL profiles/);
+    user: 'operator', password: 'fixture-only', ca: join(root, 'unavailable.pem') }, 409)).error, /Configure an HTTPS S3 endpoint/);
   const { id: sourceId } = discovery.migrationSources.find(item => item.adapter === 'ef-core');
   const { id: targetId } = discovery.efCoreTargets.find(item => item.engine === 'sqlserver');
   const endpoint = id + '/database-ef-core-preview';

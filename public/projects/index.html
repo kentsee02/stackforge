@@ -276,7 +276,17 @@
               <form id="database-remote-form" hidden>
                 <label class="inline-field" for="database-remote-user"><span data-i18n="数据库用户">Database user</span><input id="database-remote-user" type="text" autocomplete="off" maxlength="63" required></label>
                 <label class="inline-field" for="database-remote-password"><span data-i18n="数据库密码">Database password</span><input id="database-remote-password" type="password" autocomplete="off" maxlength="1024" required></label>
-                <label class="inline-field" for="database-remote-ca"><span data-i18n="可信 CA 证书的绝对路径">Absolute path to the trusted CA certificate</span><input id="database-remote-ca" type="text" spellcheck="false" required></label>
+                <label class="inline-field" for="database-remote-ca"><span id="database-remote-ca-label">Absolute path to the trusted CA certificate</span><input id="database-remote-ca" type="text" spellcheck="false" required></label>
+                <fieldset id="database-remote-sql-storage" hidden disabled>
+                  <legend data-i18n="SQL Server 私有备份存储">Private SQL Server backup storage</legend>
+                  <p class="hint" data-i18n="SQL Server 证书须受系统信任。使用已开启版本控制的私有 S3 存储桶，并为 SQL Server 单独配置存储凭据。">Trust the SQL Server certificate in your system. Use a private versioned S3 bucket with a separate server storage credential.</p>
+                  <label class="inline-field"><span data-i18n="S3 HTTPS 地址">S3 HTTPS endpoint</span><input id="database-remote-sql-endpoint" type="url" maxlength="300" autocomplete="off" required></label>
+                  <label class="inline-field"><span data-i18n="存储桶">Bucket</span><input id="database-remote-sql-bucket" type="text" maxlength="63" autocomplete="off" required></label>
+                  <label class="inline-field"><span data-i18n="专用对象前缀">Dedicated object prefix</span><input id="database-remote-sql-prefix" type="text" maxlength="146" autocomplete="off" required></label>
+                  <label class="inline-field"><span data-i18n="存储区域">Storage region</span><input id="database-remote-sql-region" type="text" value="us-east-1" maxlength="32" autocomplete="off" required></label>
+                  <label class="inline-field"><span data-i18n="存储访问密钥 ID">Storage access key ID</span><input id="database-remote-sql-access-key" type="password" maxlength="128" autocomplete="off" required></label>
+                  <label class="inline-field"><span data-i18n="存储访问密钥">Storage secret key</span><input id="database-remote-sql-secret-key" type="password" maxlength="256" autocomplete="off" required></label>
+                </fieldset>
                 <div class="project-operation-actions">
                   <button type="submit" class="secondary" data-i18n="测试并保存连接">Test and save connection</button>
                   <button id="database-remote-test" type="button" class="secondary" data-i18n="测试已保存的连接">Test saved connection</button>
@@ -284,8 +294,10 @@
                 </div>
               </form>
               <div id="database-native-sql-server" hidden>
+                <div id="database-native-sql-location">
                 <label class="inline-field" for="database-native-sql-directory"><span data-i18n="Windows SQL Server 专用备份目录">Private Windows SQL Server backup folder</span><input id="database-native-sql-directory" type="text" maxlength="214" spellcheck="false" autocomplete="off"></label>
                 <p class="hint" data-i18n="使用已存在且仅当前用户和 SQL Server 服务可访问的 NTFS 目录，再检查本机连接。隔离验证需要本机 Docker 的官方 SQL Server 2022 镜像。">Use an existing private NTFS folder shared with the SQL Server service, then check the local connection. Verification uses the official SQL Server 2022 image in local Docker.</p>
+                </div>
                 <label><input id="database-native-sql-terms" type="checkbox"> <span data-i18n="我接受用于隔离验证的 SQL Server Developer 许可条款。">I accept the SQL Server Developer license terms for isolated verification.</span></label>
                 <a href="https://www.microsoft.com/content/dam/microsoft/usetm/documents/sql-server/sql-server-2022-developer-express-evaluation/retail-packaged/SQLServer2022_SQLServer2022DeveloperExpressEvaluation_English.pdf" target="_blank" rel="noopener noreferrer" data-i18n="查看许可条款">Read license terms</a>
               </div>

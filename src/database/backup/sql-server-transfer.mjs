@@ -64,14 +64,14 @@ async function withBackupFile(cli, container, data, task) {
   }
 }
 
-export async function sqlServerBackupFiles(query, path) {
+export async function sqlServerBackupFiles(query, path, { url = false, options = '' } = {}) {
   const output = await query(`SET NOCOUNT ON;
     DECLARE @files TABLE (LogicalName nvarchar(128), PhysicalName nvarchar(260), Type char(1), FileGroupName nvarchar(128),
       Size numeric(20,0), MaxSize numeric(20,0), FileId bigint, CreateLSN numeric(25,0), DropLSN numeric(25,0),
       UniqueId uniqueidentifier, ReadOnlyLSN numeric(25,0), ReadWriteLSN numeric(25,0), BackupSizeInBytes bigint,
       SourceBlockSize int, FileGroupId int, LogGroupGUID uniqueidentifier, DifferentialBaseLSN numeric(25,0),
       DifferentialBaseGUID uniqueidentifier, IsReadOnly bit, IsPresent bit, TDEThumbprint varbinary(32), SnapshotURL nvarchar(360));
-    DECLARE @statement nvarchar(max)=${quote('RESTORE FILELISTONLY FROM DISK=' + quote(path) + ' WITH FILE=1')};
+    DECLARE @statement nvarchar(max)=${quote('RESTORE FILELISTONLY FROM ' + (url ? 'URL=' : 'DISK=') + quote(path) + ' WITH FILE=1' + options)};
     INSERT @files EXEC(@statement);
     IF (SELECT COUNT(*) FROM @files)<>2 OR (SELECT SUM(Size) FROM @files)>${sqlServerAllocationLimit}
       OR EXISTS(SELECT 1 FROM @files WHERE IsPresent<>1 OR TDEThumbprint IS NOT NULL OR SnapshotURL IS NOT NULL)
@@ -84,8 +84,8 @@ export async function sqlServerBackupFiles(query, path) {
   return { data, log };
 }
 
-export function sqlServerRestoreSql(name, path, files, data, log, options = '') {
-  return `RESTORE DATABASE ${ident(name)} FROM DISK=${quote(path)} WITH FILE=1, CHECKSUM, RECOVERY,
+export function sqlServerRestoreSql(name, path, files, data, log, options = '', url = false) {
+  return `RESTORE DATABASE ${ident(name)} FROM ${url ? 'URL' : 'DISK'}=${quote(path)} WITH FILE=1, CHECKSUM, RECOVERY,
     MOVE ${quote(files.data)} TO ${quote(data)}, MOVE ${quote(files.log)} TO ${quote(log)}${options};`;
 }
 

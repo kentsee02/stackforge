@@ -9,6 +9,7 @@ import { localTransferSession } from './adapters/local-transfer.mjs';
 import { inspectLocalConnection } from './adapters/local-status.mjs';
 import { sqlServerRecoveryHint } from './adapters/sql-server-session.mjs';
 import { nativeSqlServerArchive } from './backup/native-sql-server.mjs';
+import { remoteSqlServerArchive, remoteSqlServerProfile } from './backup/remote-sql-server.mjs';
 import { sqliteAdapter, sqliteTarget } from './adapters/sqlite.mjs';
 import { verifyBackupImage, verifySqlRestore } from './backup/restore-check.mjs';
 
@@ -43,6 +44,20 @@ export function databaseResources({ registry, vault, directory, operations, comm
       }
       return { saved: false };
     }
+    if (binding.instance.engine === 'sqlserver') {
+      const status = ({ version, capabilities, restoreHint }) => ({ version, capabilities, restoreHint });
+      if (payload.mode === 'test') return status(await savedRemoteSqlServer(project, binding, signal));
+      if (payload.mode !== 'save') throw new Error('Choose a supported connection profile action.');
+      const target = await remoteSqlServerProfile(binding, payload);
+      const secrets = { password: payload.password, accessKey: payload.storage?.accessKey, secretKey: payload.storage?.secretKey };
+      const result = status(await remoteSqlServerArchive(target, secrets, { command, signal }));
+      const credentialRef = await vault.save(JSON.stringify(secrets));
+      try {
+        await registry.saveProfile(project.id, binding.instanceId, { user: target.user, ca: target.ca, storage: target.storage, credentialRef });
+      } catch (error) { await vault.remove(credentialRef).catch(() => {}); throw error; }
+      if (stored) await vault.remove(stored.credentialRef).catch(() => {});
+      return { ...result, saved: true };
+    }
     if (payload.mode === 'test') return (await remote(project, binding, signal)).session.test();
     if (payload.mode !== 'save') throw new Error('Choose a supported connection profile action.');
     const target = await remoteProfile(binding.server, binding.instance, payload);
@@ -71,6 +86,17 @@ export function databaseResources({ registry, vault, directory, operations, comm
     project, binding, options, command, signal, verifier: nativeSqlServerVerify
   });
 
+  async function savedRemoteSqlServer(project, binding, signal, recovery) {
+    const stored = profileFor(project, binding);
+    if (!stored) throw new Error('Save a remote SQL Server recovery connection first.');
+    const profile = await remoteSqlServerProfile(binding, stored);
+    let secrets;
+    try { secrets = JSON.parse(await vault.read(stored.credentialRef)); }
+    catch { throw new Error('The operating system credential store is unavailable.'); }
+    const target = await remoteSqlServerArchive(profile, secrets, { command, signal, ...recovery });
+    return { ...target, identity: databaseKey(target.identity, stored.credentialRef) };
+  }
+
   async function adapter(project, binding, ports, signal, recovery) {
     const provider = binding?.instance.provider ?? 'docker';
     if (provider === 'sqlite') {
@@ -93,7 +119,10 @@ export function databaseResources({ registry, vault, directory, operations, comm
       if (provider === 'local' && binding.instance.engine === 'sqlserver' && recovery?.directory) {
         return nativeSqlServer(project, binding, recovery, signal);
       }
-      if (binding.instance.engine === 'sqlserver') throw new Error(sqlServerRecoveryHint);
+      if (binding.instance.engine === 'sqlserver') {
+        if (provider === 'remote') return savedRemoteSqlServer(project, binding, signal, recovery);
+        throw new Error(sqlServerRecoveryHint);
+      }
       const { session, credentialRef } = provider === 'local' ? await localTransferSession(project, binding, command, signal, resolveLocalClient) :
         await remote(project, binding, signal);
       const state = await session.test();
