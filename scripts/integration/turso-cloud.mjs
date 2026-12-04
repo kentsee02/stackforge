@@ -24,6 +24,13 @@ class TursoAcceptanceError extends Error {
   }
 }
 
+function diagnostic(error) {
+  if (error instanceof TursoAcceptanceError) return error.message + (/^(?:SQLITE_|SQL_|HRANA_)[A-Z\d_]{1,48}$/.test(error.code ?? '') ? ' Code ' + error.code + '.' : '');
+  if (error instanceof assert.AssertionError) return 'A test assertion did not pass.';
+  const code = error.cause?.code;
+  return /^(?:ERR_|UND_ERR_|E)[A-Z\d_]{1,48}$/.test(code ?? '') ? 'Transport code ' + code + '.' : 'An unexpected test error occurred.';
+}
+
 function settings(env) {
   const { STACKFORGE_TEST_TURSO_ORG: organization, STACKFORGE_TEST_TURSO_GROUP: group, STACKFORGE_TEST_TURSO_DATABASE: database,
     STACKFORGE_TEST_TURSO_REGION: region, STACKFORGE_TEST_TURSO_TOKEN: token } = env;
@@ -263,10 +270,14 @@ async function liveAcceptance(config, anchor) {
     assert.ok(requirementId);
     const route = id + '/database-drizzle-preview';
     const review = await api(route, { requirementId });
-    assert.equal(review.status, 'hosted-review');
+    if (review.status !== 'hosted-review') throw new TursoAcceptanceError('StackForge did not offer a hosted migration review.');
     assert.equal(review.target.host, target.Hostname.toLowerCase());
     const result = await api(route, { requirementId, historyCheck: review.historyPlan });
-    assert.equal(result.status, 'pending');
+    if (result.status !== 'pending') {
+      const states = ['hosted-authentication', 'hosted-target-missing', 'hosted-unreachable', 'history-conflict', 'hosted-configuration-needed'];
+      const reported = states.includes(result.status) ? ' ' + result.status + '.' : '';
+      throw new TursoAcceptanceError('StackForge did not verify pending Peerly history.' + reported);
+    }
     assert.deepEqual(result.migrations.map(item => item.state), ['applied', ...Array(10).fill('pending')]);
     return result.migrations;
   }
@@ -278,15 +289,18 @@ async function liveAcceptance(config, anchor) {
     stage = 'database-scoped SQL token creation';
     const writer = await mint(source, 'full-access');
     const reader = await mint(source, 'read-only');
-    stage = 'scoped SQL access and real migration history';
+    stage = 'seeding the pinned Peerly baseline and test row';
     for (const statement of project.baseline.split('--> statement-breakpoint').filter(part => part.trim())) await query(source, writer, statement);
     await query(source, writer, 'CREATE TABLE __drizzle_migrations (id INTEGER PRIMARY KEY, hash TEXT NOT NULL, created_at NUMERIC);');
     await query(source, writer, `INSERT INTO __drizzle_migrations(hash, created_at) VALUES ('${project.hash}', ${project.stamp});`);
     await query(source, writer, 'CREATE TABLE stackforge_acceptance (value INTEGER NOT NULL);');
     await query(source, writer, 'INSERT INTO stackforge_acceptance VALUES (42);');
     const select = 'SELECT value FROM stackforge_acceptance;';
+    stage = 'reading with the scoped database token';
     assert.deepEqual(await query(source, reader, select), [['42']]);
+    stage = 'rejecting a write with a read-only database token';
     await assert.rejects(query(source, reader, 'UPDATE stackforge_acceptance SET value=84;'), isAuthorizationError);
+    stage = 'verifying Peerly history through StackForge';
     app = createApp({ stateDir: false }).listen(0, '127.0.0.1');
     await once(app, 'listening');
     const expectedMigrations = await hostedHistory(project, source, reader);
@@ -309,8 +323,7 @@ async function liveAcceptance(config, anchor) {
     console.log('Verified Turso database-scoped read isolation, Peerly migration history and point-in-time recovery to a fresh database.');
   } catch (error) {
     process.exitCode = 1;
-    const details = error instanceof TursoAcceptanceError ? ' ' + error.message : '';
-    console.error('Turso acceptance failed during ' + stage + '.' + details);
+    console.error('Turso acceptance failed during ' + stage + '. ' + diagnostic(error));
   } finally {
     await cleanup();
     if (app) {
