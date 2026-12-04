@@ -30,7 +30,7 @@ try {
   else { $local = @('127.0.0.1', '0.0.0.0'); $remote = '0.0.0.0:0' }
   $listeners = & ([IO.Path]::Combine($system, 'netstat.exe')) -a -n -o
   if ($LASTEXITCODE -ne 0) { 'INSTANCE'; exit }
-  $expectedLocal = @($local | ForEach-Object { "${_}:$port" })
+  $expectedLocal = @($local | ForEach-Object { $_ + ':' + $port })
   $match = $false
   foreach ($line in $listeners) {
     $fields = $line.Trim() -split '\s+'
