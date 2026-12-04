@@ -24,6 +24,14 @@ class TursoAcceptanceError extends Error {
   }
 }
 
+function sqlFailure(payload) {
+  const error = payload?.error;
+  const message = [payload?.message, error?.message, error].find(value => typeof value === 'string') ?? '';
+  const code = [payload?.code, error?.code].find(value => typeof value === 'string');
+  const denied = /\b(?:read[- ]?only|not authori[sz]ed|permission denied|access denied|write (?:queries|operations) (?:are )?(?:forbidden|not allowed))\b/i.test(message);
+  return { code, denied };
+}
+
 function diagnostic(error) {
   if (error instanceof TursoAcceptanceError) return error.message + (/^(?:SQLITE_|SQL_|HRANA_)[A-Z\d_]{1,48}$/.test(error.code ?? '') ? ' Code ' + error.code + '.' : '');
   if (error instanceof assert.AssertionError) return 'A test assertion did not pass.';
@@ -54,7 +62,10 @@ async function request(url, token, { label, method = 'GET', body, allow = [] }) 
     const topics = ['db:mint-token', 'permission', 'scope', 'group', 'authorization', 'unauthorized', 'read-only', 'full-access',
       'token', 'region', 'timestamp', 'backup', 'quota', 'plan', 'billing'].filter(topic => description.includes(topic));
     const diagnostic = topics.length ? ' Provider topics: ' + topics.join(', ') + '.' : '';
-    throw new TursoAcceptanceError(`${label} ${method} returned HTTP ${response.status}.` + diagnostic, response.status);
+    const failure = label === 'Turso SQL' ? sqlFailure(error) : {};
+    const problem = new TursoAcceptanceError(`${label} ${method} returned HTTP ${response.status}.` + diagnostic, response.status, failure.code);
+    problem.authorizationDenied = failure.denied;
+    throw problem;
   }
   return response.status === 204 ? {} : response.json();
 }
@@ -139,7 +150,12 @@ async function query(target, token, sql) {
   const payload = await request(`https://${target.Hostname}/v2/pipeline`, token, { label: 'Turso SQL', method: 'POST',
     body: { requests: [{ type: 'execute', stmt: { sql, want_rows: true } }, { type: 'close' }] } });
   const result = payload?.results?.[0];
-  if (result?.type === 'error') throw new TursoAcceptanceError('Turso SQL rejected a statement.', undefined, result.error?.code);
+  if (result?.type === 'error') {
+    const failure = sqlFailure(result);
+    const problem = new TursoAcceptanceError('Turso SQL rejected a statement.', undefined, failure.code);
+    problem.authorizationDenied = failure.denied;
+    throw problem;
+  }
   if (result?.type !== 'ok' || result.response?.type !== 'execute' || !Array.isArray(result.response.result?.rows)) {
     throw new TursoAcceptanceError('Turso SQL returned an unexpected response.');
   }
@@ -147,7 +163,17 @@ async function query(target, token, sql) {
 }
 
 function isAuthorizationError(error) {
-  return [401, 403].includes(error.status) || /^(?:SQLITE_(?:AUTH|READONLY)|AUTHORIZATION|FORBIDDEN)(?:_|$)/.test(error.code ?? '');
+  return error instanceof TursoAcceptanceError && (error.authorizationDenied || [401, 403].includes(error.status) ||
+    /^(?:SQLITE_(?:AUTH|READONLY)|AUTHORIZATION|FORBIDDEN)(?:_|$)/.test(error.code ?? ''));
+}
+
+async function expectDenial(target, token, sql) {
+  try { await query(target, token, sql); }
+  catch (error) {
+    if (isAuthorizationError(error)) return;
+    throw new TursoAcceptanceError('Turso returned a failure without confirming an authorization denial. ' + diagnostic(error));
+  }
+  throw new TursoAcceptanceError('Turso accepted a query outside the database token’s approved scope.');
 }
 
 async function peerlyFixture(root) {
@@ -299,7 +325,7 @@ async function liveAcceptance(config, anchor) {
     stage = 'reading with the scoped database token';
     assert.deepEqual(await query(source, reader, select), [['42']]);
     stage = 'rejecting a write with a read-only database token';
-    await assert.rejects(query(source, reader, 'UPDATE stackforge_acceptance SET value=84;'), isAuthorizationError);
+    await expectDenial(source, reader, 'UPDATE stackforge_acceptance SET value=84;');
     stage = 'verifying Peerly history through StackForge';
     app = createApp({ stateDir: false }).listen(0, '127.0.0.1');
     await once(app, 'listening');
@@ -317,8 +343,8 @@ async function liveAcceptance(config, anchor) {
     assert.notEqual(restored.DbId, source.DbId);
     assert.notEqual(restored.Hostname, source.Hostname);
     const restoredReader = await mint(restored, 'read-only');
-    await assert.rejects(query(restored, reader, select), isAuthorizationError);
     assert.deepEqual(await query(restored, restoredReader, select), [['42']]);
+    await expectDenial(restored, reader, select);
     assert.deepEqual(await hostedHistory(project, restored, restoredReader), expectedMigrations);
     console.log('Verified Turso database-scoped read isolation, Peerly migration history and point-in-time recovery to a fresh database.');
   } catch (error) {
