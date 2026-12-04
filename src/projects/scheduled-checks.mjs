@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { lstat, mkdir, readFile, readdir, rename, unlink, writeFile } from 'node:fs/promises';
+import { link, lstat, mkdir, readFile, readdir, rename, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { recentOperationLimit } from '../platform/operation-journal.mjs';
 import { checkChanged, projectCheckId } from './project-tools.mjs';
@@ -7,6 +7,7 @@ import { checkChanged, projectCheckId } from './project-tools.mjs';
 const uuid = /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i;
 const pendingFile = /^([a-f\d-]{36})\.waiting\.json$/;
 const claimedFile = /^([a-f\d-]{36})\.(\d{1,10})\.claimed\.json$/;
+const activeClaim = /^([a-f\d-]{36})\.claimed\.json$/;
 const finishedFile = /^([a-f\d-]{36})\.(\d{1,15})\.finished\.json$/;
 const unavailable = 'Scheduled checks require saved StackForge state.';
 const invalid = 'Choose an available check and a future date and time.';
@@ -17,7 +18,7 @@ const timestamp = value => {
   return Number.isFinite(+date) && date.toISOString() === value;
 };
 const waitingName = id => `${id}.waiting.json`;
-const claimedName = id => `${id}.${process.pid}.claimed.json`;
+const claimedName = id => `${id}.claimed.json`;
 const actionFor = checkId => 'check-' + checkId.split(':').at(-1);
 
 function processExited(pid) {
@@ -59,6 +60,34 @@ export function createScheduledChecks({ directory, projects, prepare, canDispatc
     catch (error) { if (error.code === 'ENOENT') return false; throw error; }
   }
 
+  async function remove(name) {
+    await unlink(join(directory, name)).catch(error => { if (error.code !== 'ENOENT') throw error; });
+  }
+
+  async function claim(task) {
+    const path = claimedName(task.id);
+    const temporary = join(directory, randomUUID() + '.tmp');
+    try {
+      await writeFile(temporary, JSON.stringify({ ...task, claimedBy: process.pid }), { mode: 0o600, flag: 'wx', flush: true });
+      try {
+        // Windows can resolve the same source file in two competing renames. Linking to one fixed name is exclusive.
+        await link(temporary, join(directory, path));
+      } catch (error) { if (error.code === 'EEXIST') return false; throw error; }
+      const waiting = await read(waitingName(task.id), task.id);
+      if (!waiting) {
+        await remove(path);
+        return false;
+      }
+      await remove(waitingName(task.id));
+      return true;
+    } finally { await unlink(temporary).catch(() => {}); }
+  }
+
+  async function requeue(path, task) {
+    await write(waitingName(task.id), task);
+    await remove(path);
+  }
+
   async function schedule({ mode, projectId, checkId, runAt, previewId }) {
     if (!await ready) throw new Error(unavailable);
     const project = projects().find(item => item.id === projectId);
@@ -92,7 +121,7 @@ export function createScheduledChecks({ directory, projects, prepare, canDispatc
   async function saveOutcome(path, record) {
     try {
       await write(`${record.id}.${Date.parse(record.finishedAt)}.finished.json`, record);
-      await unlink(join(directory, path)).catch(error => { if (error.code !== 'ENOENT') throw error; });
+      await remove(path);
       settling.delete(path);
     } catch { storageError = true; }
   }
@@ -108,7 +137,7 @@ export function createScheduledChecks({ directory, projects, prepare, canDispatc
     const from = waitingName(id);
     const path = claimedName(id);
     const task = await read(from, id);
-    if (!task || !await move(from, path)) return false;
+    if (!task || !await claim(task)) return false;
     await finish(path, task, 'cancelled');
     return true;
   }
@@ -119,13 +148,26 @@ export function createScheduledChecks({ directory, projects, prepare, canDispatc
     const done = new Set(files.map(name => finishedFile.exec(name)?.[1]).filter(Boolean));
     for (const path of files) {
       if (closing) return;
+      const active = activeClaim.exec(path);
+      if (active) {
+        const [, id] = active;
+        const task = await read(path, id);
+        if (Number.isSafeInteger(task?.claimedBy) && task.claimedBy > 0 && processExited(task.claimedBy)) {
+          await remove(waitingName(id));
+          if (done.has(id)) await remove(path);
+          else await finish(path, task, 'failed', undefined, 'Interrupted scheduled check. Review it before running again.');
+        }
+      }
       const claimed = claimedFile.exec(path);
       if (claimed && processExited(claimed[2])) {
         const [, id] = claimed;
         if (done.has(id)) await unlink(join(directory, path)).catch(() => {});
-        else if (await move(path, claimedName(id))) {
-          const task = await read(claimedName(id), id);
-          if (task) await finish(claimedName(id), task, 'failed', undefined, 'Interrupted scheduled check. Review it before running again.');
+        else {
+          const recovery = `${id}.${process.pid}.claimed.json`;
+          if (await move(path, recovery)) {
+            const task = await read(recovery, id);
+            if (task) await finish(recovery, task, 'failed', undefined, 'Interrupted scheduled check. Review it before running again.');
+          }
         }
       }
     }
@@ -135,12 +177,11 @@ export function createScheduledChecks({ directory, projects, prepare, canDispatc
     }))).filter(task => task && Date.parse(task.runAt) <= now()).sort((a, b) => a.runAt.localeCompare(b.runAt));
     for (const task of waiting) {
       if (closing) return;
-      const from = waitingName(task.id);
       const path = claimedName(task.id);
       const project = projects().find(item => item.id === task.projectId);
-      if (project && !canDispatch(project) || !await move(from, path)) continue;
+      if (project && !canDispatch(project) || !await claim(task)) continue;
       if (closing || project && !canDispatch(project)) {
-        await move(path, from);
+        await requeue(path, task);
         continue;
       }
       if (!project) {
@@ -151,7 +192,7 @@ export function createScheduledChecks({ directory, projects, prepare, canDispatc
         await dispatch(project, task, (outcome, startedAt, error) => finish(path, task, outcome, startedAt,
           outcome === 'failed' ? error === checkChanged ? checkChanged : 'Check failed. Open the project to review the output.' : undefined));
       } catch {
-        if (closing || !canDispatch(project)) await move(path, from);
+        if (closing || !canDispatch(project)) await requeue(path, task);
         else await finish(path, task, 'failed', undefined, checkChanged);
       }
     }

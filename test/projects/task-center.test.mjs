@@ -207,6 +207,15 @@ test('scheduled checks survive restart, claim once and revalidate the approved p
   await rename(join(queue, interrupted.id + '.waiting.json'), join(queue, `${interrupted.id}.${child.pid}.claimed.json`));
   assert.match((await history(interrupted.id)).reason, /Interrupted scheduled check/);
 
+  const interruptedBeforeDequeue = await schedule();
+  const waitingFile = join(queue, interruptedBeforeDequeue.id + '.waiting.json');
+  const record = JSON.parse(await readFile(waitingFile, 'utf8'));
+  await writeFile(join(queue, interruptedBeforeDequeue.id + '.claimed.json'), JSON.stringify({ ...record, claimedBy: child.pid }));
+  clock += 60001;
+  assert.match((await history(interruptedBeforeDequeue.id)).reason, /Interrupted scheduled check/);
+  await assert.rejects(readFile(waitingFile), { code: 'ENOENT' });
+  assert.equal(await readFile(join(path, 'runs.txt'), 'utf8'), 'ran\nran\n');
+
   const replaced = await schedule();
   await rename(path, join(root, 'original-project'));
   await mkdir(path);
