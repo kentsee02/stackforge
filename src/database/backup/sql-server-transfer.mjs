@@ -33,7 +33,8 @@ const ownership = record => `EXISTS (SELECT 1 FROM master.sys.database_recovery_
   WHERE class=0 AND name=N'StackForgeOwner' AND CONVERT(nvarchar(32),value)=${quote(record.key)})`;
 const writable = name => `EXISTS (SELECT 1 FROM sys.databases WHERE database_id=DB_ID(${quote(name)})
   AND state=0 AND user_access=0 AND is_read_only=0 AND is_auto_update_stats_async_on=0)`;
-const idle = name => `NOT EXISTS (SELECT 1 FROM sys.dm_exec_sessions WHERE database_id=DB_ID(${quote(name)}) AND session_id<>@@SPID)`;
+const idle = name => `NOT EXISTS (SELECT 1 FROM sys.dm_exec_sessions WHERE database_id=DB_ID(${quote(name)})
+  AND is_user_process=1 AND session_id<>@@SPID)`;
 
 async function inventory(query) {
   const output = (await query(`SET NOCOUNT ON;
@@ -183,11 +184,13 @@ export async function sqlServerArchiveTarget({ cli, record, verify, identity, be
         try {
           await master(`SET NOCOUNT ON; DECLARE @locked bit=0;
             BEGIN TRY
-              IF NOT (${ownership(record)}) OR NOT (${writable(record.name)}) OR NOT (${idle(record.name)})
-                OR NOT (${empty(prefix)}) THROW 51000,'Database target changed.',1;
+              IF NOT (${ownership(record)}) OR NOT (${writable(record.name)}) OR NOT (${empty(prefix)})
+                THROW 51000,'Database target changed.',1;
+              IF NOT (${idle(record.name)}) THROW 51000,'Database target has active connections.',1;
               ALTER DATABASE ${database} SET SINGLE_USER WITH NO_WAIT;
               SET @locked=1;
-              IF NOT (${ownership(record)}) OR NOT (${idle(record.name)}) OR NOT (${empty(prefix)}) THROW 51000,'Database target changed.',1;
+              IF NOT (${ownership(record)}) OR NOT (${empty(prefix)}) THROW 51000,'Database target changed.',1;
+              IF NOT (${idle(record.name)}) THROW 51000,'Database target has active connections.',1;
               ${restoreSql(record.name, path, files, dataPath, logPath, ', REPLACE, RESTRICTED_USER')}
               ALTER DATABASE ${database} SET TRUSTWORTHY OFF;
               ALTER DATABASE ${database} SET DB_CHAINING OFF;

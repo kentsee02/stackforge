@@ -98,7 +98,11 @@ Stop the project, review the SQL files, and type the database name to apply an e
 
 SQLite apply requires Node.js 24.10 or later. It writes schema, data and history in one transaction. Enter the SQLite filename to confirm. Use the SQLite backup and restore workflow to recover a previous state.
 
-StackForge can review a generated SQLite table rebuild when it is the sole pending migration. It compares copied row counts and checks foreign keys before committing. For Turso it lists local migration files with unverified history. Verify or change the hosted database using the project's Turso runtime.
+StackForge can review a generated SQLite table rebuild when it is the sole pending migration. It compares copied row counts and checks foreign keys before committing.
+
+For Turso, set the URL and database token variables declared in the static Drizzle config. Open **Preview Drizzle migrations**, review the hostname and token variable, then select **Check hosted migration history**. The HTTPS request reads history from the reviewed Turso endpoint. Use Turso's tooling to apply or recover a hosted database, then check the history of the recovered target.
+
+For Drizzle v1 CockroachDB, SingleStore and SQL Server, StackForge checks history on supported loopback connections using each engine's native catalog layout. On a verified project-owned SQL Server 2022 instance, it can apply a reviewed batch with schema and history in one transaction. Recover through the existing SQL Server archive workflow. Use CockroachDB or SingleStore's native tools for applying migrations and restoring a backup to a separate catalog. After restore, point the project at that catalog and check its migration history.
 
 **Preview Alembic migrations** lists revisions and branch heads from a standard `alembic.ini` layout, including nested Python services. Check history on a project-owned PostgreSQL database or a saved direct loopback URL. For a project-owned database, review and confirm an upgrade or downgrade. Plans for literal cross-branch `depends_on` show the affected revisions and the heads that should be recorded after execution.
 

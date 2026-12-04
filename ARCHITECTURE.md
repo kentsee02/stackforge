@@ -65,7 +65,7 @@ The dashboard derives a read-only overview from Projects, Services, Databases an
 
 ### 3.3 Environments
 
-The Environment page lists local tools visible to the StackForge process, the version and executable location it can resolve, and supported minimums. It runs bounded version probes from the app directory. Project and creation workflows verify their own wrappers, accounts, connections and prerequisites. For native PostgreSQL and MySQL, the product detects installations and offers guidance. Native server provisioning remains a product candidate.
+The Environment page lists local tools visible to the StackForge process, the version and executable location it can resolve, and supported minimums. It runs bounded version probes from the app directory. Project and creation workflows verify their own wrappers, accounts, connections and prerequisites. Verified external projects can use matching installed PostgreSQL and MySQL binaries to provision an independent local instance.
 
 ### 3.4 Databases
 
@@ -106,7 +106,9 @@ Drizzle SQLite supports legacy journal entries in versions 5 and 6 and v1 folder
 
 The SQLite worker supports Drizzle's generated table rebuild when it is the sole pending file. It validates the table and column mapping, compares copied row counts before dropping the old table, and checks foreign keys inside the transaction before committing. Arbitrary connection controls and attached databases require the project's runtime.
 
-For static Turso configurations, Drizzle preview reads the local migration journal or v1 folder and reports unverified history. The preview makes no hosted connection and issues no write approval. Hosted writes need provider-specific authentication, target identity, history verification and recovery. CockroachDB, SingleStore and SQL Server are separate Drizzle dialects with their own runtime behavior.
+For a static Turso configuration, Drizzle first reviews local files. An explicit history check binds the hostname, database token, source revisions and project identity to the review. StackForge issues read-only SQL over HTTPS on the reviewed Turso hostname and refuses redirects. Hosted apply and recovery use the provider's tooling.
+
+CockroachDB and SingleStore use their native engine identity checks and history catalog layouts for Drizzle v1 read-only verification. Recovery uses a native restore into a separate catalog. SQL Server v1 can read a supported loopback history table and apply a reviewed batch on a verified, project-owned SQL Server 2022 instance. Apply binds the catalog GUID, SQL, current history and project identity to the approval, then locks and verifies the exact history in the same transaction. Its existing archive workflow verifies and restores the catalog.
 
 The Alembic adapter discovers service-level migration configurations through the same scan used by imports and clones. For a standard `alembic.ini` and a project-relative `versions` directory, it reads literal revision declarations and shows local ordering and branch heads. Users can select their project-owned Docker PostgreSQL or a saved direct loopback PostgreSQL URL and compare the default or a user-selected version table with the local graph in a read-only transaction. A reviewed plan runs supported revisions in a staged runtime on project-owned PostgreSQL. Users can opt into a project `env.py` that accepts the supplied connection and list the local Python modules it imports.
 

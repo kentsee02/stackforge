@@ -96,7 +96,7 @@ try {
   await run(process.execPath, ['migrate.mjs'], { cwd: project, timeout: 120000,
     env: { ...process.env, DATABASE_URL: url(database, 'root', password), ...(pg && { NODE_EXTRA_CA_CERTS: ca }) } });
   await query('INSERT INTO fixture_items VALUES (721);', database);
-  if (pg) await query(`GRANT CONNECT ON DATABASE ${database} TO sf_reader;
+  if (pg) await query(`REVOKE CREATE ON SCHEMA public FROM PUBLIC; GRANT CONNECT ON DATABASE ${database} TO sf_reader;
     GRANT USAGE ON SCHEMA drizzle TO sf_reader; GRANT SELECT ON TABLE drizzle.__drizzle_migrations TO sf_reader;`, database);
   await assert.rejects(query('CREATE TABLE denied (id int);', database, 'sf_reader', readerPassword), /permission|denied/i);
 
@@ -136,9 +136,14 @@ try {
     await query(`GRANT CONNECT ON DATABASE ${recovered} TO sf_reader;
       GRANT USAGE ON SCHEMA drizzle TO sf_reader; GRANT SELECT ON TABLE drizzle.__drizzle_migrations TO sf_reader;`, recovered);
   } else {
-    await docker(['exec', container, 'mkdir', '-m', '0777', '/tmp/stackforge-drizzle-backup']);
-    await query(`BACKUP DATABASE ${database} TO '/tmp/stackforge-drizzle-backup';`);
-    await query(`RESTORE DATABASE ${database} AS ${recovered} FROM '/tmp/stackforge-drizzle-backup';`);
+    // Distributed backups require SingleStore Enterprise. Exercise logical recovery of schema, history and data on the Dev Image.
+    const dump = await run('mysqldump', ['--no-defaults', '--protocol=TCP', '--host=127.0.0.1', '--port=' + port, '--user=root',
+      '--no-tablespaces', '--column-statistics=0', '--set-gtid-purged=OFF', '--skip-lock-tables', '--skip-triggers', database],
+    { env: { ...process.env, MYSQL_PWD: password }, timeout: 60000, stdoutOnly: true, stdoutLimit: 128 * 1024 });
+    assert.match(dump, /fixture_items/);
+    assert.match(dump, /__drizzle_migrations/);
+    await query(`CREATE DATABASE ${recovered};`);
+    await query(dump, recovered);
     await query(`GRANT SELECT ON ${recovered}.* TO 'sf_reader'@'%';`);
   }
   await connect(recovered);
@@ -146,7 +151,7 @@ try {
   assert.equal(restored.target.name, recovered);
   assert.equal(restored.status, 'current', JSON.stringify(restored));
   assert.match(await query('SELECT id FROM fixture_items;', recovered), /721/);
-  console.log('Verified official ' + dialect + ' Drizzle generation and migration, scoped history reading, and native restore to a separate catalog.');
+  console.log('Verified official ' + dialect + ' Drizzle generation and migration, scoped history reading, and recovery to a separate catalog.');
 } catch (error) {
   if (/^[a-f\d]{64}$/.test(container ?? '')) {
     const log = await docker(['logs', '--tail', '25', container], { stdoutOnly: false }).catch(() => '');

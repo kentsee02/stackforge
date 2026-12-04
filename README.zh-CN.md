@@ -59,7 +59,11 @@ Windows PowerShell：`$env:PORT=4311; npm start`。
 
 在「项目管理 → 构建、测试与代码检查」选中一条检查，点击「预约运行」。选择本地日期与时间，预览项目、目录和命令后确认。在「任务中心 → 预约任务」可以查看和取消预约。预约在重启后仍保留，到期后会等 StackForge 打开且项目空闲再运行。执行前会重新核验已确认的检查定义和项目目录。检查变更或中断后，可重新预览并预约。
 
-在「数据库发现与初始化」中，识别到从环境变量读取 URL 的静态 Drizzle Kit PostgreSQL 配置时，可以展开「预览 Drizzle 迁移」。首版支持 Drizzle v7 格式的迁移日志和本机直连 PostgreSQL。预览只读，会核对数据库迁移历史中的时间和校验值，区分已应用、待应用和需要核对的状态。
+在「数据库发现与初始化」中展开「预览 Drizzle 迁移」，可比对 PostgreSQL、MySQL 和 SQLite 支持的旧版日志及 v1 迁移目录。页面按文件校验值和时间或迁移名称显示已应用、待应用或有冲突。通过审阅后，可对受支持的目标确认执行。SQLite 写入需要 Node.js 24.10 或更高版本。
+
+Turso 项目需在静态 Drizzle 配置指定的变量中保存 URL 和数据库令牌。先核对页面显示的主机与令牌变量，再点击「检查托管迁移历史」。StackForge 会通过 HTTPS 读取已核对目标的历史。托管数据库的迁移和恢复使用 Turso 工具。恢复到新目标后，可重新比对迁移历史。
+
+CockroachDB、SingleStore 和 SQL Server 的 Drizzle v1 项目可检查受支持的回环目标。已验证的项目专属 SQL Server 2022 实例还可以审阅并执行迁移，把结构和历史记录写入同一个事务。可使用现有 SQL Server 归档流程恢复。CockroachDB 和 SingleStore 使用各自的引擎工具执行迁移或恢复到新库，再在 StackForge 检查恢复后的历史。
 
 「预览 Alembic 迁移」支持项目根目录和子服务中的标准 `alembic.ini`，显示本地迁移顺序和分支末端版本。选定项目专属 PostgreSQL 或已保存的本机 PostgreSQL 直连 URL，点击「检查数据库迁移历史」，即可只读比对 `public.alembic_version` 的记录和本地版本。自定义布局、实际表结构检查和执行迁移请使用项目的 Alembic 环境。
 
