@@ -3,6 +3,7 @@ set -euo pipefail
 [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_OS:-}" == Linux ]]
 
 lab=$(mktemp -d)
+bin="$RUNNER_TEMP/stackforge-s3-fixture"
 network=stackforge-remote-recovery
 sql=stackforge-recovery-sql
 storage=stackforge-recovery-s3
@@ -25,9 +26,7 @@ cleanup() {
   rm -rf -- "$lab"
 }
 trap cleanup EXIT
-mkdir -p "$lab/sql" "$lab/s3" "$lab/mc/certs/CAs"
-GOBIN="$lab/bin" CGO_ENABLED=0 go install github.com/minio/minio@RELEASE.2025-10-15T17-29-55Z
-GOBIN="$lab/bin" CGO_ENABLED=0 go install github.com/minio/mc@RELEASE.2025-08-13T08-35-41Z
+mkdir -p "$lab/sql" "$lab/s3/CAs" "$lab/mc/certs/CAs"
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=StackForge recovery acceptance CA' \
   -keyout "$lab/ca.key" -out "$lab/ca.crt" 2>/dev/null
 issue() {
@@ -53,14 +52,17 @@ sudo chmod 600 "$lab/sql/tls.key"
 docker network create "$network" >/dev/null
 docker run -d --name "$storage" --network "$network" --network-alias "$storage_host" \
   -p 127.0.0.1:19443:19443 -e MINIO_ROOT_USER -e MINIO_ROOT_PASSWORD \
-  -v "$lab/s3:/certs:ro" -v "$lab/bin/minio:/minio:ro" --entrypoint /minio ubuntu:24.04 \
+  -v "$lab/s3:/certs:ro" -v "$bin/minio:/minio:ro" --entrypoint /minio ubuntu:24.04 \
   server --certs-dir /certs --address :19443 /data >/dev/null
 printf '127.0.0.1 %s\n' "$storage_host" | sudo tee -a /etc/hosts >/dev/null
-curl --noproxy '*' --cacert "$lab/ca.crt" --fail --retry 25 --retry-delay 1 --retry-connrefused \
-  "https://$storage_host:19443/minio/health/ready"
+if ! curl --noproxy '*' --cacert "$lab/ca.crt" --fail --retry 25 --retry-delay 1 --retry-all-errors --max-time 3 \
+  "https://$storage_host:19443/minio/health/ready"; then
+  docker logs --tail=30 "$storage" >&2
+  exit 1
+fi
 export MC_HOST_fixture="https://$MINIO_ROOT_USER:$MINIO_ROOT_PASSWORD@$storage_host:19443"
 mc() {
-  "$lab/bin/mc" --config-dir "$lab/mc" "$@"
+  "$bin/mc" --config-dir "$lab/mc" "$@"
 }
 mc mb "fixture/$bucket"
 mc version enable "fixture/$bucket"
