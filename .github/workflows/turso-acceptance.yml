@@ -2,6 +2,12 @@ name: Turso Cloud acceptance
 
 on:
   workflow_dispatch:
+    inputs:
+      approve_disposable_databases:
+        description: Create and delete two disposable databases in the designated Turso test group
+        type: boolean
+        required: true
+        default: false
 
 permissions:
   contents: read
@@ -11,21 +17,22 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  preflight:
+  verify:
     if: ${{ github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     environment: turso-acceptance
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Verify the designated Turso test database
+      - name: Verify the designated Turso test group
         env:
           STACKFORGE_TEST_TURSO_ORG: ${{ vars.STACKFORGE_TEST_TURSO_ORG }}
           STACKFORGE_TEST_TURSO_GROUP: ${{ vars.STACKFORGE_TEST_TURSO_GROUP }}
           STACKFORGE_TEST_TURSO_DATABASE: ${{ vars.STACKFORGE_TEST_TURSO_DATABASE }}
           STACKFORGE_TEST_TURSO_REGION: ${{ vars.STACKFORGE_TEST_TURSO_REGION }}
           STACKFORGE_TEST_TURSO_TOKEN: ${{ secrets.STACKFORGE_TEST_TURSO_TOKEN }}
+          STACKFORGE_TEST_TURSO_ALLOW_MUTATIONS: ${{ inputs.approve_disposable_databases }}
         run: node scripts/integration/turso-cloud.mjs
