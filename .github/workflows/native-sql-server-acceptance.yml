@@ -1,0 +1,59 @@
+name: Native SQL Server recovery acceptance
+on:
+  push:
+    branches: [codex/sql-server-native-recovery]
+  workflow_dispatch:
+    inputs:
+      accept-developer-terms:
+        description: Accept the Microsoft SQL Server Developer license for the disposable acceptance instances
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  windows-native:
+    if: github.event_name == 'push' || inputs.accept-developer-terms
+    runs-on: windows-2025
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install SQL Server 2022 Developer on the disposable runner
+        shell: pwsh
+        run: ./scripts/integration/install-windows-sql-server.ps1
+      - name: Verify the native Windows backup and restore API
+        shell: pwsh
+        env:
+          SF_SQL_DEBUG: '1'
+        run: node scripts/integration/native-sql-server-recovery.mjs "$env:RUNNER_TEMP/stackforge-archive-fixture"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-sql-server-test-fixture
+          path: ${{ runner.temp }}/stackforge-archive-fixture/
+          retention-days: 1
+          if-no-files-found: error
+  linux-isolation:
+    needs: windows-native
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-sql-server-test-fixture
+          path: ${{ runner.temp }}/stackforge-archive-fixture/
+      - name: Verify the Windows archive in the production isolated container
+        shell: bash
+        run: |
+          docker pull mcr.microsoft.com/mssql/server:2022-latest
+          node scripts/integration/native-sql-server-recovery.mjs --docker \
+            "$RUNNER_TEMP/stackforge-archive-fixture/windows-fixture.sfdb" \
+            "$RUNNER_TEMP/stackforge-archive-fixture/inventory.json"

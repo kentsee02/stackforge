@@ -76,10 +76,13 @@ export function createDatabaseArchiveRoutes({ database, managedProjects, runtime
       return { path, offset: 0, bytes };
     }
     if (action === 'backup') req.resume();
+    const directory = Buffer.from(req.headers['x-stackforge-recovery-directory'] ?? '', 'base64').toString('utf8');
     const transfer = database.startArchive(project, action, controller, {
       bindingId: req.headers['x-stackforge-binding'], temporaryFile, receiveBackup,
       approval: req.headers['x-stackforge-preview'],
-      confirmedTarget: Buffer.from(req.headers['x-stackforge-target'] ?? '', 'base64').toString()
+      confirmedTarget: Buffer.from(req.headers['x-stackforge-target'] ?? '', 'base64').toString(),
+      recovery: directory ? { directory, catalog: action === 'backup' ? undefined : req.headers['x-stackforge-recovery-catalog'],
+        acceptTerms: req.headers['x-stackforge-sql-server-terms'] === 'accepted' } : undefined
     });
     try {
       const result = await transfer.done;

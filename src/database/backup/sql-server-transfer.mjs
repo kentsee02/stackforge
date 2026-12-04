@@ -8,7 +8,7 @@ import { sqlServerBackupSignature } from './payload.mjs';
 const label = 'io.stackforge.sqlserver-restore-check';
 const invalidBackup = 'SQL Server backup verification requires a checksummed full backup with one data file and one log file.';
 const changed = 'Could not verify the project SQL Server database.';
-const limit = 1024 * 1024 * 1024;
+export const sqlServerAllocationLimit = 1024 * 1024 * 1024;
 const guid = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i;
 const containerId = /^[a-f\d]{64}$/;
 const dataDirectory = '/var/opt/mssql/data/';
@@ -36,7 +36,7 @@ const writable = name => `EXISTS (SELECT 1 FROM sys.databases WHERE database_id=
 const idle = name => `NOT EXISTS (SELECT 1 FROM sys.dm_exec_sessions WHERE database_id=DB_ID(${quote(name)})
   AND is_user_process=1 AND session_id<>@@SPID)`;
 
-async function inventory(query) {
+export async function sqlServerInventory(query) {
   const output = (await query(`SET NOCOUNT ON;
     DECLARE @inventory nvarchar(max)=(
       SELECT type, schema_name, object_name FROM (${objects('')}) AS items
@@ -64,7 +64,7 @@ async function withBackupFile(cli, container, data, task) {
   }
 }
 
-async function filesIn(query, path) {
+export async function sqlServerBackupFiles(query, path) {
   const output = await query(`SET NOCOUNT ON;
     DECLARE @files TABLE (LogicalName nvarchar(128), PhysicalName nvarchar(260), Type char(1), FileGroupName nvarchar(128),
       Size numeric(20,0), MaxSize numeric(20,0), FileId bigint, CreateLSN numeric(25,0), DropLSN numeric(25,0),
@@ -73,7 +73,7 @@ async function filesIn(query, path) {
       DifferentialBaseGUID uniqueidentifier, IsReadOnly bit, IsPresent bit, TDEThumbprint varbinary(32), SnapshotURL nvarchar(360));
     DECLARE @statement nvarchar(max)=${quote('RESTORE FILELISTONLY FROM DISK=' + quote(path) + ' WITH FILE=1')};
     INSERT @files EXEC(@statement);
-    IF (SELECT COUNT(*) FROM @files)<>2 OR (SELECT SUM(Size) FROM @files)>${limit}
+    IF (SELECT COUNT(*) FROM @files)<>2 OR (SELECT SUM(Size) FROM @files)>${sqlServerAllocationLimit}
       OR EXISTS(SELECT 1 FROM @files WHERE IsPresent<>1 OR TDEThumbprint IS NOT NULL OR SnapshotURL IS NOT NULL)
       THROW 51000,'Unsupported backup file layout.',1;
     SELECT CONVERT(nvarchar(140),Type+N'|'+LogicalName) FROM @files ORDER BY Type;`, { timeout: 30000 });
@@ -84,12 +84,12 @@ async function filesIn(query, path) {
   return { data, log };
 }
 
-function restoreSql(name, path, files, data, log, options = '') {
+export function sqlServerRestoreSql(name, path, files, data, log, options = '') {
   return `RESTORE DATABASE ${ident(name)} FROM DISK=${quote(path)} WITH FILE=1, CHECKSUM, RECOVERY,
     MOVE ${quote(files.data)} TO ${quote(data)}, MOVE ${quote(files.log)} TO ${quote(log)}${options};`;
 }
 
-async function isolatedRestore(cli, image, backup, signal) {
+export async function verifySqlServerBackup(cli, image, backup, signal, minimumVersion) {
   const nonce = randomBytes(12).toString('hex');
   const name = 'stackforge-sql-restore-' + nonce;
   const database = 'stackforge_check';
@@ -108,10 +108,15 @@ async function isolatedRestore(cli, image, backup, signal) {
       await delay(600, undefined, { signal });
     }
     return await withBackupFile(cli, container, backup, async path => {
-      const files = await filesIn(master, path);
-      await master(restoreSql(database, path, files, dataDirectory + nonce + '.mdf', dataDirectory + nonce + '.ldf'), { timeout: 120000 });
+      if (minimumVersion) {
+        const eligible = await master(`SET NOCOUNT ON; SELECT CASE WHEN PARSENAME(CONVERT(varchar(40),SERVERPROPERTY('ProductVersion')),4)='16'
+          AND CONVERT(int,PARSENAME(CONVERT(varchar(40),SERVERPROPERTY('ProductVersion')),2))>=${Number(minimumVersion.split('.')[2])} THEN 1 ELSE 0 END;`);
+        if (eligible.trim() !== '1') throw new Error(invalidBackup);
+      }
+      const files = await sqlServerBackupFiles(master, path);
+      await master(sqlServerRestoreSql(database, path, files, dataDirectory + nonce + '.mdf', dataDirectory + nonce + '.ldf'), { timeout: 120000 });
       await query(`DBCC CHECKDB (${ident(database)}) WITH NO_INFOMSGS, ALL_ERRORMSGS;`);
-      return inventory(query);
+      return sqlServerInventory(query);
     });
   } catch (error) {
     if (error.name === 'AbortError') throw error;
@@ -145,8 +150,8 @@ export async function sqlServerArchiveTarget({ cli, record, verify, identity, be
   if (!/^sha256:[a-f\d]{64}$/.test(image) || !version) throw new Error(changed);
   const canRestore = await sqlServerRestoreAllowed(cli, container, record);
   return { engine: 'sqlserver', name: record.name, version, identity, canRestore,
-    check: data => isolatedRestore(cli, image, data, signal),
-    async inventory() { await verify(); return inventory(query); },
+    check: data => verifySqlServerBackup(cli, image, data, signal),
+    async inventory() { await verify(); return sqlServerInventory(query); },
     async export() {
       await verify();
       return withBackupFile(cli, container, undefined, async path => {
@@ -155,7 +160,7 @@ export async function sqlServerArchiveTarget({ cli, record, verify, identity, be
             IF EXISTS (SELECT 1 FROM sys.databases WHERE database_id=DB_ID(${quote(record.name)}) AND (is_encrypted=1 OR is_read_only=1))
               OR EXISTS (SELECT 1 FROM sys.master_files WHERE database_id=DB_ID(${quote(record.name)}) AND type NOT IN (0,1))
               OR (SELECT COUNT(*) FROM sys.master_files WHERE database_id=DB_ID(${quote(record.name)}))<>2
-              OR (SELECT SUM(CONVERT(bigint,size))*8192 FROM sys.master_files WHERE database_id=DB_ID(${quote(record.name)}))>${limit}
+              OR (SELECT SUM(CONVERT(bigint,size))*8192 FROM sys.master_files WHERE database_id=DB_ID(${quote(record.name)}))>${sqlServerAllocationLimit}
               THROW 51000,'Unsupported database file layout or size.',1;
             BACKUP DATABASE ${database} TO DISK=${quote(path)} WITH COPY_ONLY, CHECKSUM, COMPRESSION, INIT;`, { timeout: 120000 });
           const native = await cli(['exec', container, 'cat', '--', path],
@@ -170,7 +175,7 @@ export async function sqlServerArchiveTarget({ cli, record, verify, identity, be
     async restore(data) {
       await verify();
       return withBackupFile(cli, container, data, async path => {
-        const files = await filesIn(master, path);
+        const files = await sqlServerBackupFiles(master, path);
         const output = (await master(`SET NOCOUNT ON; SELECT CONVERT(varchar(240),
           CASE type WHEN 0 THEN 'ROWS|' WHEN 1 THEN 'LOG|' ELSE 'OTHER|' END + CONVERT(varchar(220),physical_name) COLLATE DATABASE_DEFAULT)
           FROM sys.master_files WHERE database_id=DB_ID(${quote(record.name)}) ORDER BY type;`)).trim();
@@ -191,7 +196,7 @@ export async function sqlServerArchiveTarget({ cli, record, verify, identity, be
               SET @locked=1;
               IF NOT (${ownership(record)}) OR NOT (${empty(prefix)}) THROW 51000,'Database target changed.',1;
               IF NOT (${idle(record.name)}) THROW 51000,'Database target has active connections.',1;
-              ${restoreSql(record.name, path, files, dataPath, logPath, ', REPLACE, RESTRICTED_USER')}
+              ${sqlServerRestoreSql(record.name, path, files, dataPath, logPath, ', REPLACE, RESTRICTED_USER')}
               ALTER DATABASE ${database} SET TRUSTWORTHY OFF;
               ALTER DATABASE ${database} SET DB_CHAINING OFF;
               IF EXISTS (SELECT 1 FROM ${prefix}sys.extended_properties WHERE class=0 AND name=N'StackForgeOwner')

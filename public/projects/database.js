@@ -67,7 +67,10 @@ export function createDatabasePanel({ $, request, post, showMessage, renderOutpu
     renderOutput($('database-container-log'), project.id, view.log);
   }
 
-  async function archiveRequest(project, action, binding, file, approval) {
+  const encoded = value => btoa(String.fromCharCode(...new TextEncoder().encode(value)));
+  const nativeSql = binding => binding?.instance?.provider === 'local' && binding.instance.engine === 'sqlserver';
+
+  async function archiveRequest(project, action, binding, file, approval, recovery) {
     const { token } = await request('/api/state');
     const path = action === 'backup' ? '' : '/' + action;
     const response = await fetch(`/api/projects/${project.id}/database-archive${path}`, {
@@ -75,7 +78,10 @@ export function createDatabasePanel({ $, request, post, showMessage, renderOutpu
       headers: { 'X-StackForge-Token': token, 'Content-Type': file ? 'application/octet-stream' : 'application/json',
         ...(binding && { 'X-StackForge-Binding': binding.id }),
         ...(approval && { 'X-StackForge-Preview': approval.id,
-          'X-StackForge-Target': btoa(String.fromCharCode(...new TextEncoder().encode(approval.name))) }) },
+          'X-StackForge-Target': encoded(approval.name) }),
+        ...(recovery && { 'X-StackForge-Recovery-Directory': encoded(recovery.directory),
+          'X-StackForge-SQL-Server-Terms': recovery.terms ? 'accepted' : 'declined',
+          ...(recovery.catalog && { 'X-StackForge-Recovery-Catalog': recovery.catalog }) }) },
       body: file ?? '{}'
     });
     if (!response.ok) throw new Error((await response.json()).error);
@@ -84,6 +90,7 @@ export function createDatabasePanel({ $, request, post, showMessage, renderOutpu
 
   async function backupAction(project, binding) {
     if (!project || state.pending) return;
+    const recovery = nativeSql(binding) ? { directory: $('database-native-sql-directory').value.trim(), terms: $('database-native-sql-terms').checked } : undefined;
     state.pending = { id: project.id, action: 'database-backup' };
     const message = value => {
       if (binding?.development && selectedId() === project.id) showMessage($('development-postgres-transfer-message'), value);
@@ -93,7 +100,7 @@ export function createDatabasePanel({ $, request, post, showMessage, renderOutpu
     message('Preparing backup…');
     renderPage();
     try {
-      const response = await archiveRequest(project, 'backup', binding);
+      const response = await archiveRequest(project, 'backup', binding, undefined, undefined, recovery);
       const url = URL.createObjectURL(await response.blob());
       const link = document.createElement('a');
       link.href = url;
@@ -190,6 +197,11 @@ export function createDatabasePanel({ $, request, post, showMessage, renderOutpu
     const local = binding?.instance.provider === 'local';
     const status = databaseDiscovery.resourceStatus;
     const can = status?.capabilities ?? {};
+    const native = nativeSql(binding);
+    const recoveryReady = !native || (status?.nativeSqlServer && $('database-native-sql-terms').checked);
+    $('database-native-sql-server').hidden = !native;
+    $('database-native-sql-directory').disabled = locked;
+    $('database-native-sql-terms').disabled = locked;
     $('database-remote-form').hidden = !remote;
     $('database-remote-form').querySelector('button[type=submit]').disabled = locked;
     $('database-remote-test').disabled = locked || !binding?.profileSaved;
@@ -200,8 +212,8 @@ export function createDatabasePanel({ $, request, post, showMessage, renderOutpu
     $('database-local-transfer').disabled = locked;
     $('database-sqlite-create').hidden = !sqlite || !can.create;
     $('database-sqlite-create').disabled = locked;
-    $('database-resource-backup').disabled = locked || !can.backup;
-    $('database-resource-restore').disabled = locked || binding?.shared || !can.restore;
+    $('database-resource-backup').disabled = locked || !recoveryReady || !can.backup;
+    $('database-resource-restore').disabled = locked || !recoveryReady || (!native && binding?.shared) || !can.restore;
     $('database-sqlite-confirm-submit').disabled = locked || $('database-sqlite-path').value !== binding?.instance.path;
   }
 
@@ -309,6 +321,8 @@ export function createDatabasePanel({ $, request, post, showMessage, renderOutpu
 
   function resetResource() {
     if (databaseDiscovery) databaseDiscovery.resourceStatus = undefined;
+    $('database-native-sql-directory').value = '';
+    $('database-native-sql-terms').checked = false;
     $('database-remote-form').reset();
     $('database-sqlite-confirm').reset();
     $('database-sqlite-confirm').hidden = true;
@@ -323,6 +337,7 @@ export function createDatabasePanel({ $, request, post, showMessage, renderOutpu
     view.working = true;
     renderPage();
     const payload = { bindingId: binding.id };
+    if (action === 'database-local-status' && nativeSql(binding)) payload.directory = $('database-native-sql-directory').value.trim();
     if (mode) payload.mode = mode;
     if (mode === 'save') Object.assign(payload, { user: $('database-remote-user').value,
       password: $('database-remote-password').value, ca: $('database-remote-ca').value.trim() });
@@ -330,7 +345,7 @@ export function createDatabasePanel({ $, request, post, showMessage, renderOutpu
     const current = () => view === databaseDiscovery && binding.id === resourceBinding()?.id;
     try {
       const { token } = await request('/api/state');
-      let result = await post(`/api/projects/${view.id}/${action}`, token, payload, action === 'database-remote-profile' ? 70000 : 45000);
+      let result = await post(`/api/projects/${view.id}/${action}`, token, payload, action === 'database-remote-profile' || payload.directory ? 70000 : 45000);
       if (action === 'database-sqlite-create') result = await post(`/api/projects/${view.id}/database-sqlite-inspect`, token, { bindingId: binding.id }, 45000);
       if (!current()) return;
       view.resourceStatus = result;
@@ -486,6 +501,12 @@ export function createDatabasePanel({ $, request, post, showMessage, renderOutpu
   $('database-remote-remove').addEventListener('click', () => resourceAction('database-remote-profile', 'remove'));
   $('database-sqlite-inspect').addEventListener('click', () => resourceAction('database-sqlite-inspect'));
   $('database-local-transfer').addEventListener('click', () => resourceAction('database-local-status'));
+  $('database-native-sql-directory').addEventListener('input', () => {
+    if (databaseDiscovery) databaseDiscovery.resourceStatus = undefined;
+    showMessage($('database-resource-message'), '');
+    renderPage();
+  });
+  $('database-native-sql-terms').addEventListener('change', renderPage);
   $('database-sqlite-create').addEventListener('click', () => {
     const binding = resourceBinding();
     if (!binding || state.pending) return;
@@ -513,14 +534,18 @@ export function createDatabasePanel({ $, request, post, showMessage, renderOutpu
   function openRestore(binding) {
     const project = selectedProject();
     if (!project || state.pending) return;
-    restoring = { project, binding };
+    const recovery = nativeSql(binding) ? { directory: $('database-native-sql-directory').value.trim(), terms: $('database-native-sql-terms').checked } : undefined;
+    restoring = { project, binding, recovery };
     $('database-restore-form').reset();
-    const requirements = binding?.development && {
+    const requirements = recovery ? 'Choose a SQL Server StackForge backup up to 64 MiB and a new database name.' : binding?.development && {
       sqlserver: 'Choose a SQL Server StackForge backup up to 64 MiB. Restore requires an empty project-owned database.',
       mongodb: 'Choose a MongoDB StackForge backup up to 64 MiB. Restore requires an empty project-owned database.',
       redis: 'Choose a Redis StackForge backup up to 64 MiB. Restore requires an empty project-owned instance.'
     }[binding.engine];
     $('database-restore-file').accept = requirements ? '.sfdb' : '.sfdb,.dump,.sql';
+    $('database-recovery-catalog-field').hidden = !recovery;
+    $('database-recovery-catalog').required = Boolean(recovery);
+    $('database-recovery-catalog').disabled = false;
     $('database-dedicated-restore-requirements').hidden = !requirements;
     if (requirements) setText($('database-dedicated-restore-requirements'), requirements);
     $('database-restore-name').required = false;
@@ -536,11 +561,13 @@ export function createDatabasePanel({ $, request, post, showMessage, renderOutpu
   });
   function validRestore() {
     const file = $('database-restore-file').files[0];
-    const limit = restoring?.binding?.development && ['sqlserver', 'mongodb', 'redis'].includes(restoring.binding.engine) ? 64 : 512;
+    const catalog = $('database-recovery-catalog').value;
+    const limit = restoring?.recovery || restoring?.binding?.development && ['sqlserver', 'mongodb', 'redis'].includes(restoring.binding.engine) ? 64 : 512;
     return file?.size > 0 && file.size <= limit * 1024 * 1024 + 4096 && !state.pending &&
+      (!restoring?.recovery || /^[a-zA-Z0-9_][a-zA-Z0-9_-]{0,62}$/.test(catalog)) &&
       (!restoring?.approval || $('database-restore-name').value === restoring.approval.name);
   }
-  $('database-restore-file').addEventListener('change', () => {
+  function resetRestorePreview() {
     if (!restoring) return;
     restoring.approval = undefined;
     $('database-restore-name').required = false;
@@ -548,21 +575,25 @@ export function createDatabasePanel({ $, request, post, showMessage, renderOutpu
     showMessage($('database-restore-preview'), '');
     setText($('database-restore-submit'), 'Preview restore');
     $('database-restore-submit').disabled = !validRestore();
-  });
+  }
+  $('database-restore-file').addEventListener('change', resetRestorePreview);
+  $('database-recovery-catalog').addEventListener('input', resetRestorePreview);
   $('database-restore-form').addEventListener('input', () => { $('database-restore-submit').disabled = !validRestore(); });
   $('database-restore-form').addEventListener('submit', async event => {
     event.preventDefault();
     if (!restoring || !validRestore()) return;
-    const { project, binding, approval } = restoring;
+    const { project, binding, approval, recovery } = restoring;
     const file = $('database-restore-file').files[0];
     state.pending = { id: project.id, action: 'database-restore' };
     $('database-restore-submit').disabled = true;
     $('database-restore-file').disabled = true;
+    $('database-recovery-catalog').disabled = true;
     $('database-restore-cancel').disabled = true;
     showMessage($('database-restore-preview'), approval ? 'Restoring database…' : 'Verifying backup in isolation…');
     renderPage();
     try {
-      const response = await archiveRequest(project, approval ? 'restore' : 'preview', binding, file, approval);
+      const response = await archiveRequest(project, approval ? 'restore' : 'preview', binding, file, approval,
+        recovery && { ...recovery, catalog: $('database-recovery-catalog').value });
       const result = await response.json();
       if (approval) {
         $('database-restore-dialog').close();
@@ -573,7 +604,9 @@ export function createDatabasePanel({ $, request, post, showMessage, renderOutpu
       } else {
         restoring.approval = result;
         showParts($('database-restore-preview'), [
-          result.name, `${discoveredEngines[result.metadata.engine]} ${result.metadata.version}`,
+          result.recovery ? `${result.recovery.host}:${result.recovery.port} / ${result.name}` : result.name,
+          result.recovery?.dataDirectory, result.recovery?.logDirectory === result.recovery?.dataDirectory ? '' : result.recovery?.logDirectory,
+          `${discoveredEngines[result.metadata.engine]} ${result.metadata.version}`,
           result.metadata.engine === 'redis' ? `${result.objects} keys verified in isolation` : `${result.objects}${result.limited ? '+' : ''} objects verified in isolation`,
           result.metadata.legacy ? 'Checksum calculated for this older backup' : '',
           `SHA-256 ${result.metadata.checksum}`
@@ -589,6 +622,7 @@ export function createDatabasePanel({ $, request, post, showMessage, renderOutpu
     finally {
       state.pending = undefined;
       $('database-restore-file').disabled = false;
+      $('database-recovery-catalog').disabled = false;
       $('database-restore-cancel').disabled = false;
       $('database-restore-submit').disabled = !validRestore();
       renderPage();

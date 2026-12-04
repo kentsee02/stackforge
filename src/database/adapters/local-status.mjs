@@ -12,7 +12,7 @@ const mongoCheck = `const target = new Mongo(process.env.STACKFORGE_MONGO_URI).g
 if (target.runCommand({ ping: 1 }).ok !== 1) quit(1);
 print("STACKFORGE_CONNECTED");`;
 
-export async function inspectLocalConnection(project, binding, command = run, signal) {
+async function localConnection(project, binding) {
   const engine = binding?.instance.engine;
   const name = binding?.instance.name;
   const host = loopback.get(binding?.server?.host);
@@ -31,6 +31,18 @@ export async function inspectLocalConnection(project, binding, command = run, si
       credentials = { user: decodeURIComponent(url.username), password: decodeURIComponent(url.password) };
     } catch { throw new Error(unsupported); }
   } else credentials = connection.sqlServerAuth;
+  return { engine, host, port, name, url, credentials };
+}
+
+export async function localSqlServerConnection(project, binding) {
+  const { engine, host, port, name, url, credentials } = await localConnection(project, binding);
+  const auth = sqlServerAuth(credentials);
+  if (engine !== 'sqlserver' || !auth || url?.search) throw new Error(unsupported);
+  return { host, port, name, auth };
+}
+
+export async function inspectLocalConnection(project, binding, command = run, signal) {
+  const { engine, host, port, name, url, credentials } = await localConnection(project, binding);
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(?:REDISCLI_|MONGOSH_|OSQLPASSWORD$|SQLCMD|NODE_OPTIONS$)/i.test(key)));
   let args;
   if (engine === 'mongodb') {

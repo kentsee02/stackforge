@@ -10,20 +10,24 @@ export function sqlServerAuth(credential) {
       !/[\0\r\n]/.test(password)) return { user, password };
 }
 
-export async function queryLocalSqlServer({ host, port, name }, auth, sql, { command = run, signal, trustServerCertificate = true } = {}) {
+export async function queryLocalSqlServer({ host, port, name }, auth, sql,
+  { command = run, signal, trustServerCertificate = true, timeout = 15000, disableScripting = false } = {}) {
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(?:OSQLPASSWORD$|SQLCMD)/i.test(key)));
   if (!auth.integrated) env.SQLCMDPASSWORD = auth.password;
   const address = host.includes(':') ? `[${host}]` : host;
-  const args = ['-S', `tcp:${address},${port}`, '-d', name, '-l', '5', '-t', '8', ...(trustServerCertificate ? ['-C'] : ['-N']), '-b', '-h', '-1', '-W', '-s', '\t',
+  const args = ['-S', `tcp:${address},${port}`, '-d', name, '-l', '5', '-t', String(Math.max(1, Math.floor((timeout - 6000) / 1000))),
+    ...(trustServerCertificate ? ['-C'] : ['-N']), '-b', '-h', '-1', '-W', '-s', '\t',
+    ...(disableScripting ? ['-x', '-X1', '-r1'] : []),
     ...(auth.integrated ? ['-E'] : ['-U', auth.user]), '-Q', sql];
   try {
-    return (await command('sqlcmd', args, { env, signal, stdoutOnly: true, stdoutLimit: 768 * 1024, timeout: 15000 })).trim();
+    return (await command('sqlcmd', args, { env, signal, stdoutOnly: true, stdoutLimit: 768 * 1024, timeout })).trim();
   } catch (error) {
     if (error.name === 'AbortError') throw error;
     const message = error.message;
-    const issue = /ENOENT|not recognized/i.test(message) ? 'client' :
+    const issue = /ENOENT|not recognized/i.test(message) ? 'client' : /Msg 51001,/.test(message) ? 'layout' :
+      /operating system error|cannot open backup device/i.test(message) ? 'storage' :
       /cannot open database|database .* does not exist/i.test(message) ? 'database' :
-      /login failed/i.test(message) ? 'authentication' : /permission .*denied/i.test(message) ? 'permission' :
+      /login failed/i.test(message) ? 'authentication' : /permission .*denied|does not have permission/i.test(message) ? 'permission' :
       /SSL|TLS|certificate/i.test(message) ? 'tls' : /timeout|timed out|connection refused/i.test(message) ? 'server' : 'connection';
     throw Object.assign(new Error('Could not verify the SQL Server connection.'), { issue });
   }

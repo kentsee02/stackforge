@@ -283,6 +283,12 @@
                   <button id="database-remote-remove" type="button" class="secondary" data-i18n="移除已保存的连接">Remove saved connection</button>
                 </div>
               </form>
+              <div id="database-native-sql-server" hidden>
+                <label class="inline-field" for="database-native-sql-directory"><span data-i18n="Windows SQL Server 专用备份目录">Private Windows SQL Server backup folder</span><input id="database-native-sql-directory" type="text" maxlength="214" spellcheck="false" autocomplete="off"></label>
+                <p class="hint" data-i18n="使用已存在且仅当前用户和 SQL Server 服务可访问的 NTFS 目录，再检查本机连接。隔离验证需要本机 Docker 的官方 SQL Server 2022 镜像。">Use an existing private NTFS folder shared with the SQL Server service, then check the local connection. Verification uses the official SQL Server 2022 image in local Docker.</p>
+                <label><input id="database-native-sql-terms" type="checkbox"> <span data-i18n="我接受用于隔离验证的 SQL Server Developer 许可条款。">I accept the SQL Server Developer license terms for isolated verification.</span></label>
+                <a href="https://www.microsoft.com/content/dam/microsoft/usetm/documents/sql-server/sql-server-2022-developer-express-evaluation/retail-packaged/SQLServer2022_SQLServer2022DeveloperExpressEvaluation_English.pdf" target="_blank" rel="noopener noreferrer" data-i18n="查看许可条款">Read license terms</a>
+              </div>
               <div class="project-operation-actions">
                 <button id="database-sqlite-inspect" type="button" class="secondary" data-i18n="检查 SQLite 文件">Inspect SQLite file</button>
                 <button id="database-local-transfer" type="button" class="secondary" data-i18n="检查本机连接">Check local connection</button>
@@ -397,6 +403,10 @@
     <h2 id="database-restore-title" data-i18n="恢复数据库备份">Restore database backup</h2>
     <p id="database-restore-description" data-i18n="选择可信的 StackForge 备份。预览会核验备份和目标，确认后才会写入。">Choose a trusted StackForge backup. Preview verifies the backup and target before you confirm the write.</p>
     <form id="database-restore-form" method="dialog">
+      <label id="database-recovery-catalog-field" class="inline-field project-trash-field" for="database-recovery-catalog" hidden>
+        <span data-i18n="新数据库名称">New database name</span>
+        <input id="database-recovery-catalog" type="text" maxlength="63" autocomplete="off" autocapitalize="none" spellcheck="false">
+      </label>
       <label class="inline-field project-trash-field" for="database-restore-file">
         <span data-i18n="备份文件">Backup file</span>
         <input id="database-restore-file" type="file" accept=".sfdb,.dump,.sql" required>

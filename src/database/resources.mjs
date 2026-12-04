@@ -8,6 +8,7 @@ import { remoteProfile, remoteSession } from './adapters/remote.mjs';
 import { localTransferSession } from './adapters/local-transfer.mjs';
 import { inspectLocalConnection } from './adapters/local-status.mjs';
 import { sqlServerRecoveryHint } from './adapters/sql-server-session.mjs';
+import { nativeSqlServerArchive } from './backup/native-sql-server.mjs';
 import { sqliteAdapter, sqliteTarget } from './adapters/sqlite.mjs';
 import { verifyBackupImage, verifySqlRestore } from './backup/restore-check.mjs';
 
@@ -15,7 +16,7 @@ const changed = 'The restore preview or confirmed database target has changed.';
 const missing = 'Choose an available database binding.';
 
 export function databaseResources({ registry, vault, directory, operations, command, resolveLocalClient, resolveDedicated, verifyRestore = verifySqlRestore,
-  preflight = verifyRestore === verifySqlRestore ? verifyBackupImage : undefined }) {
+  preflight = verifyRestore === verifySqlRestore ? verifyBackupImage : undefined, nativeSqlServerVerify }) {
   const sqlite = sqliteAdapter(directory);
   const previews = new Map();
   const profileFor = (project, binding) => registry.profile(project.id, binding.instanceId);
@@ -66,7 +67,11 @@ export function databaseResources({ registry, vault, directory, operations, comm
     }
   }
 
-  async function adapter(project, binding, ports, signal) {
+  const nativeSqlServer = (project, binding, options, signal) => nativeSqlServerArchive({
+    project, binding, options, command, signal, verifier: nativeSqlServerVerify
+  });
+
+  async function adapter(project, binding, ports, signal, recovery) {
     const provider = binding?.instance.provider ?? 'docker';
     if (provider === 'sqlite') {
       const info = await sqlite.inspect(project, binding, signal);
@@ -85,6 +90,9 @@ export function databaseResources({ registry, vault, directory, operations, comm
       };
     }
     if (provider === 'remote' || provider === 'local') {
+      if (provider === 'local' && binding.instance.engine === 'sqlserver' && recovery?.directory) {
+        return nativeSqlServer(project, binding, recovery, signal);
+      }
       if (binding.instance.engine === 'sqlserver') throw new Error(sqlServerRecoveryHint);
       const { session, credentialRef } = provider === 'local' ? await localTransferSession(project, binding, command, signal, resolveLocalClient) :
         await remote(project, binding, signal);
@@ -107,15 +115,19 @@ export function databaseResources({ registry, vault, directory, operations, comm
       restore: data => transferDatabase({ ...options, file: data }) };
   }
 
-  async function testLocalConnection(project, binding, signal) {
+  async function testLocalConnection(project, binding, signal, directory) {
+    if (binding.instance.engine === 'sqlserver' && directory) {
+      const { version, capabilities } = await nativeSqlServer(project, binding, { directory }, signal);
+      return { version, capabilities, nativeSqlServer: true };
+    }
     if (!['postgres', 'mysql'].includes(binding.instance.engine)) return inspectLocalConnection(project, binding, command, signal);
     const { session } = await localTransferSession(project, binding, command, signal, resolveLocalClient);
     const { version, capabilities, restoreHint } = await session.test();
     return { version, capabilities, restoreHint };
   }
 
-  async function backup(project, binding, ports, signal, backupFile) {
-    const target = await adapter(project, binding, ports, signal);
+  async function backup(project, binding, ports, signal, backupFile, recovery) {
+    const target = await adapter(project, binding, ports, signal, recovery);
     const prepared = !target.check && await preflight?.({ engine: target.engine, version: target.version, signal });
     const dump = await target.export(backupFile);
     const payload = { data: dump.data, engine: target.engine, version: target.version, project: project.name, signal };
@@ -134,13 +146,14 @@ export function databaseResources({ registry, vault, directory, operations, comm
     return archive;
   }
 
-  async function preparePreview(project, binding, ports, signal, verify) {
-    const target = await adapter(project, binding, ports, signal);
+  async function preparePreview(project, binding, ports, signal, verify, recovery) {
+    const target = await adapter(project, binding, ports, signal, recovery);
     if (!target.canRestore || !target.identity || (!verify && binding?.shared)) {
       const hint = { sqlserver: 'SQL Server restore requires a verified empty project database.',
         mongodb: 'MongoDB restore requires a verified empty project database.',
         redis: 'Redis restore requires a verified empty project instance.' }[target.engine];
-      throw new Error(hint ?? 'Choose a verified empty database or a missing SQLite file.');
+      throw new Error(target.recovery ? target.restoreHint ?? 'Choose a fresh catalog and a SQL login with CREATE DATABASE permission.' :
+        hint ?? 'Choose a verified empty database or a missing SQLite file.');
     }
     await verify?.(target);
     const prepared = !target.check && await preflight?.({ engine: target.engine, version: target.version, signal });
@@ -163,16 +176,17 @@ export function databaseResources({ registry, vault, directory, operations, comm
       digest: large ? await fileDigest(file, signal) : archiveDigest(file), expected: verified.objects, limited: verified.limited,
       legacyVersion: legacy ? metadata.version : undefined,
       expires: Date.now() + 300000 });
-    return { id, name: target.name, metadata, objects: verified.count ?? verified.objects.length, limited: Boolean(verified.limited) };
+    return { id, name: target.name, metadata, objects: verified.count ?? verified.objects.length, limited: Boolean(verified.limited),
+      ...(target.recovery && { recovery: target.recovery }) };
   }
 
-  async function restore(project, binding, ports, file, id, name, signal, verify) {
+  async function restore(project, binding, ports, file, id, name, signal, verify, recovery) {
     const approved = previews.get(id);
     const large = isBackupFile(file);
     if (!approved || approved.expires <= Date.now() || approved.project !== project.id || approved.instance !== binding?.instanceId ||
         approved.name !== name || approved.digest !== (large ? await fileDigest(file, signal) : archiveDigest(file)) ||
         (!verify && binding?.shared)) throw new Error(changed);
-    const target = await adapter(project, binding, ports, signal);
+    const target = await adapter(project, binding, ports, signal, recovery);
     if (target.identity !== approved.identity || target.name !== approved.name || !target.canRestore) throw new Error(changed);
     const archive = approved.legacyVersion ? (large ? await legacyFileBackup(file, target.engine, approved.legacyVersion, target.version, signal) :
       inspectLegacyBackup(file, target.engine, approved.legacyVersion, target.version)) :
@@ -186,6 +200,7 @@ export function databaseResources({ registry, vault, directory, operations, comm
     if (!matches) {
       throw new Error('Restore finished, but the target database objects did not match the isolated verification.');
     }
+    await target.finishRestore?.();
     return { restored: true, objects: result.count ?? result.objects.length, limited: Boolean(result.limited) };
   }
 

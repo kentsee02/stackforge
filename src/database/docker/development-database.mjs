@@ -62,7 +62,7 @@ async function mutate(cli, args, options) {
   }
 }
 
-async function dockerSession(command, signal) {
+export async function dockerSession(command, signal) {
   const base = { stdoutOnly: true, stdoutLimit: 32 * 1024, signal, timeout: 15000 };
   let env = { ...process.env, LC_ALL: 'C' };
   async function probe(args, message) {

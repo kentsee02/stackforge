@@ -128,7 +128,7 @@ export function createDatabaseWorkflows({ stateDir, operations, databaseAdapters
     if (!binding && !target.endpoints?.length) return;
     const activeIds = await refreshDatabaseBindings(project.id, true);
     const current = binding && await resourceBinding(project, binding.id, undefined, activeIds);
-    if (current?.shared || target.endpoints?.some(endpoint => databaseRegistry.usesEndpoint(project.id, endpoint, activeIds))) {
+    if ((!target.recovery && current?.shared) || target.endpoints?.some(endpoint => databaseRegistry.usesEndpoint(project.id, endpoint, activeIds))) {
       throw new Error('Another project uses this database. Shared databases cannot be restored from StackForge.');
     }
   }
@@ -231,7 +231,7 @@ export function createDatabaseWorkflows({ stateDir, operations, databaseAdapters
     return { done: active.done, release() { if (transfer === active) transfer = undefined; } };
   }
 
-  function startArchive(project, action, controller, { bindingId, temporaryFile, receiveBackup, approval, confirmedTarget }) {
+  function startArchive(project, action, controller, { bindingId, temporaryFile, receiveBackup, approval, confirmedTarget, recovery }) {
     const { signal } = controller;
     const done = (async () => {
       const binding = bindingId ? await resourceBinding(project, bindingId) : undefined;
@@ -240,13 +240,13 @@ export function createDatabaseWorkflows({ stateDir, operations, databaseAdapters
       try {
         let result;
         if (action === 'backup') {
-          result = await resources.backup(project, binding, ports, signal, await temporaryFile());
+          result = await resources.backup(project, binding, ports, signal, await temporaryFile(), recovery);
         } else {
           const verify = target => verifyRestoreTarget(project, target, binding);
-          const prepared = action === 'preview' && await resources.preparePreview(project, binding, ports, signal, verify);
+          const prepared = action === 'preview' && await resources.preparePreview(project, binding, ports, signal, verify, recovery);
           const file = await receiveBackup(binding?.instance.engine);
           if (action === 'preview') result = await resources.preview(project, binding, ports, file, signal, verify, prepared);
-          else result = await resources.restore(project, binding, ports, file, approval, confirmedTarget, signal, verify);
+          else result = await resources.restore(project, binding, ports, file, approval, confirmedTarget, signal, verify, recovery);
         }
         await record?.('succeeded');
         return result;
@@ -493,7 +493,7 @@ export function createDatabaseWorkflows({ stateDir, operations, databaseAdapters
           throw error;
         }
       }
-      if (action === 'database-local-status') return resources.testLocalConnection(project, await resourceBinding(project, payload.bindingId, 'local'), controller.signal);
+      if (action === 'database-local-status') return resources.testLocalConnection(project, await resourceBinding(project, payload.bindingId, 'local'), controller.signal, payload.directory);
       const binding = await resourceBinding(project, payload.bindingId, action === 'database-remote-profile' ? 'remote' : 'sqlite');
       if (action === 'database-remote-profile') {
         const write = () => resources.profile(project, binding, payload, controller.signal);
