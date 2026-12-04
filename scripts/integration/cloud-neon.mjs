@@ -110,7 +110,16 @@ async function verify() {
     app = createApp({ stateDir: join(root, 'state', 'jobs'), databaseAdapters: {
       async neonFetch(url, options) {
         const response = await fetch(url, options);
-        if (!response.ok) console.error(`Neon API ${options.method} returned HTTP ${response.status}.`);
+        if (!response.ok) {
+          // The provider may include credentials in its responses. Report only the status and known diagnostic topics.
+          const data = await response.clone().json().catch(() => ({}));
+          const errorCode = /^[A-Z0-9_]{3,48}$/.test(data.code ?? '') && !key.includes(data.code) ? ` Code ${data.code}.` : '';
+          const keywords = ['autoscaling', 'billing', 'compute', 'organization', 'password', 'plan', 'postgres', 'project limit',
+            'quota', 'region', 'role', 'suspend', 'timeout'];
+          const description = typeof data.message === 'string' ? data.message.toLowerCase() : '';
+          const topics = keywords.filter(word => description.includes(word));
+          console.error(`Neon API ${options.method} returned HTTP ${response.status}.${errorCode}` + (topics.length ? ' Topics: ' + topics.join(', ') : ''));
+        }
         return response;
       },
       vault: {
