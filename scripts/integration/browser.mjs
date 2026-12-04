@@ -645,6 +645,7 @@ try {
   const ownedMysql = { id: 'b'.repeat(64), host: '127.0.0.1', port: 53306, name: 'mysql_fixture', engine: 'mysql', projectMysql: true };
   const ownedSql = { id: 'd'.repeat(64), host: '127.0.0.1', port: 51433, name: 'sqlserver_fixture', engine: 'sqlserver', projectSqlServer: true };
   const nativeSqlId = 'e'.repeat(64);
+  const remoteSqlId = 'a'.repeat(64);
   const sqlFolder = 'C:\\StackForge SQL backups';
   const sqlCatalog = 'restore_candidate';
   await page.route('**/api/projects/' + cloned.id + '/database-discovery', async route => {
@@ -655,12 +656,19 @@ try {
     data.efCoreTargets.unshift(ownedSql);
     data.bindings.push({ id: nativeSqlId, instanceId: nativeSqlId, nativeSqlServerRecovery: true,
       server: { host: '127.0.0.1', port: 51433 }, instance: { name: 'native_sql', engine: 'sqlserver', provider: 'local' } });
+    data.bindings.push({ id: remoteSqlId, instanceId: remoteSqlId,
+      server: { host: 'sql.example.test', port: 1433 }, instance: { name: 'remote_sql', engine: 'sqlserver', provider: 'remote' } });
     return route.fulfill({ response, json: data });
   });
   await page.route('**/api/projects/' + cloned.id + '/database-local-status', route => {
     const payload = route.request().postDataJSON();
     assert.deepEqual(payload, { bindingId: nativeSqlId, directory: sqlFolder });
     return route.fulfill({ json: { version: '16.0.1000', nativeSqlServer: true, capabilities: { connect: true, backup: true, restore: true } } });
+  });
+  await page.route('**/api/projects/' + cloned.id + '/database-remote-profile', route => {
+    assert.deepEqual(route.request().postDataJSON(), { bindingId: remoteSqlId, mode: 'save', user: 'operator', password: 'fixture-only', ca: '',
+      storage: { endpoint: 'https://s3.example.test', bucket: 'fixture-bucket', prefix: 'fixture', region: 'us-east-1', accessKey: 'app', secretKey: 'fixture-storage' } });
+    return route.fulfill({ json: { saved: true, version: '16.0.1000', capabilities: { connect: true, backup: true, restore: true } } });
   });
   await page.route('**/api/projects/' + cloned.id + '/database-archive/preview', route => {
     const headers = route.request().headers();
@@ -749,7 +757,24 @@ try {
   assert.ok(await sqlRestore.locator('#database-restore-confirm-field').isHidden());
   await sqlRestore.locator('#database-restore-cancel').click();
   await contains('#database-native-sql-server', 'Windows SQL Server 专用备份目录');
+  await resources.locator('#database-resource').selectOption(remoteSqlId);
+  await contains('#database-remote-sql-storage legend', 'SQL Server 私有备份存储');
+  assert.ok(await resources.locator('#database-native-sql-directory').isHidden());
   await page.locator('#language').selectOption('en');
+  await contains('#database-remote-sql-storage legend', 'Private SQL Server backup storage');
+  await resources.getByLabel('Database user', { exact: true }).fill('operator');
+  await resources.getByLabel('Database password', { exact: true }).fill('fixture-only');
+  await resources.getByLabel('S3 HTTPS endpoint').fill('https://s3.example.test');
+  await resources.getByLabel('Bucket', { exact: true }).fill('fixture-bucket');
+  await resources.getByLabel('Dedicated object prefix').fill('fixture');
+  await resources.getByLabel('Storage access key ID').fill('app');
+  await resources.getByLabel('Storage secret key').fill('fixture-storage');
+  await resources.getByRole('button', { name: 'Test and save connection' }).click();
+  await contains('#database-resource-message', 'Remote connection verified');
+  assert.equal(await resources.getByLabel('Storage secret key').inputValue(), '');
+  assert.ok(await resources.locator('#database-resource-restore').isDisabled());
+  await resources.locator('#database-native-sql-terms').check();
+  assert.ok(await resources.locator('#database-resource-restore').isEnabled());
   const ef = page.locator('.ef-core-preview');
   await ef.locator(':scope > summary').press('Enter');
   await contains('.ef-core-preview [role="status"]', 'Database status is unverified.');

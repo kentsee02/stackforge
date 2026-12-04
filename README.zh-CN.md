@@ -127,6 +127,8 @@ MySQL 完整备份需要全局 `SELECT` 权限才能导出存储例程，还需�
 
 对于 **Windows 上已有的 SQL Server 2022 服务**，配置直连回环 TCP 的连接并安装 `sqlcmd`。在「数据库发现」选择该连接，填写专用 NTFS 备份目录，再检查本机连接。运行 StackForge 的 Windows 用户和 SQL Server 服务 SID 都需要目录权限。使用 Linux 容器模式的本机 Docker 拉取 `mcr.microsoft.com/mssql/server:2022-latest`，并接受隔离验证所用的 Developer 许可条款。归档大小和文件限制与项目专属实例相同。恢复会使用实例默认的数据和日志目录创建新库，保留原库。具体权限和流程见 [Windows 实机验收用例](docs/SQL-SERVER-RECOVERY-TEST-CASES.md)。
 
+对于**自托管的远程 SQL Server 2022**，在「数据库发现」选择使用 DNS 主机名的连接，保存 SQL 登录以及 StackForge 专用的存储凭据。存储使用私有、已开启版本控制且兼容 S3 的存储桶。SQL Server 的存储凭据由管理员事先配置。恢复经过隔离预览和确认后创建新库。 [远程恢复配置与测试用例](docs/REMOTE-SQL-SERVER-RECOVERY-TEST-CASES.md)
+
 项目专属 MongoDB 8.0 可在同一面板按识别到的服务创建独立实例。检测到缺失或使用占位值的连接变量后，可把项目账号的连接写入 Git 忽略的环境文件。备份与恢复支持普通集合、BSON 文档和索引。备份有关联的多个集合时，请先暂停源数据库的写入。恢复时先停止目标项目，预览隔离恢复结果，再输入空目标数据库的名称确认。每份 `.sfdb` 归档最多 64 MiB，支持最多 64 个集合和 256 MiB 的文档。[MongoDB 测试用例及支持范围](docs/MONGODB-TEST-CASES.md)
 
 项目专属 Redis 8.0 使用数据库编号 `0`。创建后可将符合条件的 Redis URL 写入 Git 忽略的环境文件，并将 RDB 快照下载为 `.sfdb`。恢复时先停止目标项目，让它的 Redis 实例保持运行且为空，再预览隔离验证结果并输入实例名称。恢复保留原过期时间，已经过期的键会跳过。[Redis 测试用例及恢复限制](docs/REDIS-TEST-CASES.md)
