@@ -17,6 +17,9 @@ export function windowsSqlServerPath(path) {
 
 const inspect = String.raw`
 $ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+# The parent can be PowerShell 7 while this process uses Windows PowerShell modules.
+$env:PSModulePath = [IO.Path]::Combine($PSHOME, 'Modules')
 try {
   $processId = [int]$env:STACKFORGE_SQL_PID
   $port = [int]$env:STACKFORGE_SQL_PORT
@@ -34,11 +37,9 @@ try {
   for ($item = $directory; $null -ne $item; $item = $item.Parent) {
     if (-not $item.Exists -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { 'DIRECTORY'; exit }
   }
-  $acl = Get-Acl -LiteralPath $directory.FullName
+  $acl = [IO.Directory]::GetAccessControl($directory.FullName)
   $user = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
   $trusted = @($user, 'S-1-5-18', 'S-1-5-32-544', $sid)
-  $localAdministrator = Get-CimInstance Win32_UserAccount -Filter "LocalAccount = TRUE AND SID LIKE '%-500'" -ErrorAction SilentlyContinue
-  if ($localAdministrator) { $trusted += $localAdministrator.SID }
   $rules = $acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])
   $owner = $acl.GetOwner([Security.Principal.SecurityIdentifier]).Value
   $untrusted = @($rules | Where-Object { $_.AccessControlType -eq 'Allow' -and $_.IdentityReference.Value -notin $trusted })
@@ -49,7 +50,7 @@ try {
   $parentTrusted = $trusted + 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464'
   $replaceRights = [Security.AccessControl.FileSystemRights]'Delete, DeleteSubdirectoriesAndFiles, ChangePermissions, TakeOwnership'
   for ($item = $directory.Parent; $null -ne $item; $item = $item.Parent) {
-    $parentAcl = Get-Acl -LiteralPath $item.FullName
+    $parentAcl = [IO.Directory]::GetAccessControl($item.FullName)
     if ($parentAcl.GetOwner([Security.Principal.SecurityIdentifier]).Value -notin $parentTrusted -or @(
       $parentAcl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]) | Where-Object {
         $_.AccessControlType -eq 'Allow' -and $_.IdentityReference.Value -notin $parentTrusted -and
