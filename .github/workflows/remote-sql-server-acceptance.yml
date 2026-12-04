@@ -1,7 +1,5 @@
 name: Remote SQL Server recovery acceptance
 on:
-  push:
-    branches: [codex/remote-sql-server-recovery]
   workflow_dispatch:
     inputs:
       accept-developer-terms:
@@ -19,7 +17,7 @@ concurrency:
 
 jobs:
   private-object-storage:
-    if: github.event_name == 'push' || inputs['accept-developer-terms']
+    if: inputs['accept-developer-terms']
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:

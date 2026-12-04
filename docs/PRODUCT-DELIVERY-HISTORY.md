@@ -2,6 +2,12 @@
 
 This archive preserves release work and regression notes. Current priorities are in the [product backlog](PRODUCT-BACKLOG.md). Reproducible adapter cases are in the [migration test matrix](MIGRATION-TEST-CASES.md).
 
+## v0.73.0 Self-managed remote SQL Server recovery
+
+- Save a verified TLS SQL Server 2022 profile and separate credentials for a private, versioned S3-compatible bucket. Confirm the bucket's policy and ACL before any recovery transfer.
+- Download a copy-only, checksummed backup and verify it in an isolated SQL Server container. Bind restore approval to the archive bytes, remote instance and source database, and an exact new catalog. Compare the exact staged object before and after the restricted restore, confirm the recovered inventory, and remove only the recorded temporary object versions.
+- Exercise the real SQL Server S3 connector against an isolated storage service built from pinned source. Reject a hostname mismatch, a bucket that permits anonymous reads, a modified archive and an occupied destination. [Acceptance run](https://github.com/kentsee02/stackforge/actions/runs/47357321646) · [Recovery test cases](REMOTE-SQL-SERVER-RECOVERY-TEST-CASES.md)
+
 ## v0.72.0 Native Windows SQL Server recovery
 
 - Back up an existing Windows SQL Server 2022 database from **Database discovery** using its configured SQL or Windows login. Verify the native service behind the loopback connection and stage the archive in a protected NTFS directory.

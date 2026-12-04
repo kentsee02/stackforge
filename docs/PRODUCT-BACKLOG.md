@@ -4,11 +4,11 @@ The [architecture specification](../ARCHITECTURE.md) defines the product boundar
 
 ## Current priority
 
-The four prioritized product candidates have completed acceptance. The Neon PostgreSQL lifecycle passed on a live Free organization in AWS Singapore and shipped the compatibility fix in v0.71.1. Turso Cloud Free verification passed in v0.71.2, including group-scoped access, database identity, Peerly migration history, point-in-time recovery, and cleanup. The native Windows SQL Server 2022 recovery workflow is available in v0.72.0. [Delivery history](PRODUCT-DELIVERY-HISTORY.md)
+The four prioritized product candidates have completed acceptance. The Neon PostgreSQL lifecycle passed on a live Free organization in AWS Singapore and shipped the compatibility fix in v0.71.1. Turso Cloud Free verification passed in v0.71.2, including group-scoped access, database identity, Peerly migration history, point-in-time recovery, and cleanup. Native Windows and self-managed remote SQL Server 2022 recovery passed in v0.72.0 and v0.73.0. [Delivery history](PRODUCT-DELIVERY-HISTORY.md)
 
 ## Remaining work without paid services
 
-1. **Self-managed remote SQL Server recovery.** Use existing isolated infrastructure when available. Verify DNS and trusted TLS, login scope, backup artifact access from the server and client, and exact artifact and catalog identity. [External SQL Server recovery](../ARCHITECTURE.md#external-sql-server-recovery)
+The currently prioritized free-service and self-managed acceptance cases are complete within their documented scopes. [Remote SQL Server recovery cases](REMOTE-SQL-SERVER-RECOVERY-TEST-CASES.md)
 
 ## Deferred work with paid prerequisites
 

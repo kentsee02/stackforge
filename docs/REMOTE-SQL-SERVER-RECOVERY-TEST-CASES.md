@@ -18,3 +18,5 @@ The manual **Remote SQL Server recovery acceptance** workflow uses disposable co
 - Reject archive corruption, a source-name destination, missing confirmation and a target that becomes occupied after approval. Reject reuse of a successful approval.
 - Restore to a fresh remote catalog. Verify the restored row retains quantity `42` after the source is updated to `84`. Verify cleanup of completed object versions from the private prefix.
 - Check English and Simplified Chinese profile controls in the browser suite, including clearing credentials after save and requiring license acceptance before archive operations.
+
+[v0.73.0 acceptance evidence](https://github.com/kentsee02/stackforge/actions/runs/47357321646)
