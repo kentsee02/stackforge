@@ -13,7 +13,7 @@ function connectionIssue(message) {
   if (/ENOENT|not recognized/i.test(message)) return 'client';
   if (/password authentication failed|no password supplied|role .* does not exist|ERROR 1045\b/i.test(message)) return 'authentication';
   if (/database .* does not exist|ERROR 1049\b/i.test(message)) return 'database';
-  if (/permission denied|no pg_hba\.conf entry|ERROR (?:1044|1142|1143)\b/i.test(message)) return 'permission';
+  if (/permission denied|does not have [\w ]+ privilege|no pg_hba\.conf entry|ERROR (?:1044|1142|1143)\b/i.test(message)) return 'permission';
   if (/SSL|TLS|certificate/i.test(message)) return 'tls';
   if (/connection refused|could not translate host|timed out|timeout expired|ERROR 2003\b|执行超时/i.test(message)) return 'server';
   return 'connection';

@@ -98,7 +98,7 @@ try {
   await query('INSERT INTO fixture_items VALUES (721);', database);
   if (pg) await query(`REVOKE CREATE ON SCHEMA public FROM PUBLIC; GRANT CONNECT ON DATABASE ${database} TO sf_reader;
     GRANT USAGE ON SCHEMA drizzle TO sf_reader; GRANT SELECT ON TABLE drizzle.__drizzle_migrations TO sf_reader;`, database);
-  await assert.rejects(query('CREATE TABLE denied (id int);', database, 'sf_reader', readerPassword), /permission|denied/i);
+  await assert.rejects(query('CREATE TABLE denied (id int);', database, 'sf_reader', readerPassword), /permission|denied|does not have.*privilege/i);
 
   app = createApp({ stateDir: false, localDatabase: { command(program, args, options) {
     assert.equal(program, pg ? 'psql' : 'mysql');
@@ -138,7 +138,8 @@ try {
   } else {
     // Distributed backups require SingleStore Enterprise. Exercise logical recovery of schema, history and data on the Dev Image.
     const dump = await run('mysqldump', ['--no-defaults', '--protocol=TCP', '--host=127.0.0.1', '--port=' + port, '--user=root',
-      '--no-tablespaces', '--column-statistics=0', '--set-gtid-purged=OFF', '--skip-lock-tables', '--skip-triggers', database],
+      '--no-tablespaces', '--column-statistics=0', '--set-gtid-purged=OFF', '--skip-lock-tables', '--skip-add-locks',
+      '--skip-disable-keys', '--skip-tz-utc', '--skip-triggers', database],
     { env: { ...process.env, MYSQL_PWD: password }, timeout: 60000, stdoutOnly: true, stdoutLimit: 128 * 1024 });
     assert.match(dump, /fixture_items/);
     assert.match(dump, /__drizzle_migrations/);
