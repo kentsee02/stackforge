@@ -10,7 +10,9 @@ async function inspect() {
     throw new Error('Supply the exact project name from a StackForge acceptance run.');
   }
   const api = neonApi(key);
-  await api.organization(org);
+  const { plan } = await api.organization(org);
+  const tier = /^(free|launch|scale|business|enterprise)(?=$|[_-])/i.exec(plan)?.[1]?.toLowerCase();
+  if (tier) console.log('Neon organization tier: ' + tier);
   const params = new URLSearchParams({ org_id: org, search: name, limit: '20' });
   const response = await fetch('https://console.neon.tech/api/v2/projects?' + params, {
     headers: { Authorization: 'Bearer ' + key }, redirect: 'error', signal: AbortSignal.timeout(15000)

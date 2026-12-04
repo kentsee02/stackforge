@@ -2,6 +2,11 @@
 
 This archive preserves release work and regression notes. Current priorities are in the [product backlog](PRODUCT-BACKLOG.md). Reproducible adapter cases are in the [migration test matrix](MIGRATION-TEST-CASES.md).
 
+## v0.71.1 Live Neon acceptance
+
+- Use the Neon plan's default autosuspend setting. The Free organization rejected an explicit autosuspend interval. Surface the provider's precondition rejection and leave the action ready for a new review.
+- Complete the disposable lifecycle on Neon Free in AWS Singapore with the pinned Next.js SaaS Starter. Verify TLS hostname and certificate trust, save `POSTGRES_URL`, write data, suspend and restart the compute, verify persistence, and confirm deletion. [Live acceptance run](https://github.com/kentsee02/stackforge/actions/runs/47266847633)
+
 ## v0.71.0 Neon database lifecycle preview
 
 - Review one dedicated PostgreSQL project for a detected service in an import or clone. Save the organization key separately from the application connection. Bind the project, branch, endpoint and catalog before start, suspend, connection setup or deletion.

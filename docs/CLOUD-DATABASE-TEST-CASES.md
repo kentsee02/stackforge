@@ -1,6 +1,6 @@
 # Neon PostgreSQL lifecycle acceptance
 
-The v0.71 preview uses the [Neon v2 API](https://github.com/neondatabase/neon-api-python/blob/main/v2.json) and an [organization API key](https://neon.com/docs/manage/orgs-api). The supported target is a dedicated PostgreSQL 17 database in a Neon AWS region. The compute requests 0.25 CU and uses Neon's default autosuspend policy. Neon may resume it when a client reconnects. Confirm the organization's plan and intended usage in Neon before creating a project.
+StackForge uses the [Neon v2 API](https://github.com/neondatabase/neon-api-python/blob/main/v2.json) and an [organization API key](https://neon.com/docs/manage/orgs-api). The supported target is a dedicated PostgreSQL 17 database in a Neon AWS region. The compute requests 0.25 CU and uses Neon's default autosuspend policy. Neon may resume it when a client reconnects. Confirm the organization's plan and intended usage in Neon before creating a project.
 
 Use the normal launcher to reuse the workspace's StackForge server. Keep the registered project folder available until provider cleanup is confirmed.
 
@@ -20,4 +20,6 @@ The real Neon test requires a disposable organization with an organization key t
 
 It checks the pinned project, previews and creates a disposable Neon project through StackForge, saves the application's connection, and uses `psql` with certificate and hostname verification to write and read a test value. It suspends and restarts the compute and verifies the value survived. Cleanup reviews the exact provider resource and confirms deletion. The generated provider name appears in logs so an authorized tester can locate it in Neon if cleanup cannot be confirmed.
 
-**Status** · Awaiting a live run with an authorized Neon test organization. The test verifies the provider lifecycle and PostgreSQL connection. Windows DPAPI and Linux Secret Service have separate coverage in the native database and credential-store tests. Cloud provider backups, point-in-time restore, and lifecycle management of pre-existing projects remain in the provider console.
+**Verified on 2026-12-04** · The Neon Free organization in AWS Singapore passed provisioning, TLS certificate and hostname validation, `POSTGRES_URL` setup, a write followed by a suspend and restart, persistence after restart, and confirmed deletion. The acceptance commit contains the default-autosuspend fix released in v0.71.1. [Verified run](https://github.com/kentsee02/stackforge/actions/runs/47266847633)
+
+For an interrupted run, use the workflow's optional `inspect_project` input with the exact name in the original log. Leave mutation approval off to query the original resource through the designated test organization. Windows DPAPI and Linux Secret Service have separate coverage in the native database and credential-store tests. Cloud provider backups, point-in-time restore, and lifecycle management of pre-existing projects remain in the provider console.

@@ -77,7 +77,7 @@ CockroachDB、SingleStore 和 SQL Server 的 Drizzle v1 项目可检查受支持
 
 停止本机实例会保留数据。删除时先停止项目及数据库，再输入完整数据目录名称。StackForge 会检查项目和数据目录的身份，以及其他已登记项目是否正在使用该实例。本机数据库独立于 StackForge 窗口运行，可在「项目开发数据库」停止。
 
-「云数据库 · Neon」可为导入或克隆项目中识别到的 PostgreSQL 服务预览一个专属 PostgreSQL 17 项目。连接 Neon 组织后，选择受支持的 AWS 区域，核对服务与计费套餐，输入数据库名称并确认用量。管理密钥由 Windows DPAPI 或 Linux Secret Service 保存。符合条件的连接设置可写入 Git 忽略的环境文件。StackForge 支持启动和暂停已登记的计算实例。删除须审阅资源并输入 Neon 项目的完整名称。首版为预览，真实 Neon 组织验收仍待完成。详见[云数据库测试用例](docs/CLOUD-DATABASE-TEST-CASES.md)。
+「云数据库 · Neon」可为导入或克隆项目中识别到的 PostgreSQL 服务预览一个专属 PostgreSQL 17 项目。连接 Neon 组织后，选择受支持的 AWS 区域，核对服务与计费套餐，输入数据库名称并确认用量。管理密钥由 Windows DPAPI 或 Linux Secret Service 保存。符合条件的连接设置可写入 Git 忽略的环境文件。StackForge 支持启动和暂停已登记的计算实例。删除须审阅资源并输入 Neon 项目的完整名称。已使用 Next.js SaaS Starter 在 AWS 新加坡区域的 Neon Free 组织完成实机验收。详见[云数据库测试用例](docs/CLOUD-DATABASE-TEST-CASES.md)。
 
 在「数据库发现与初始化」的备份与恢复区，「检查本机连接」会验证保存的连接及其备份和恢复权限。连接匹配专属数据库的登记时，检查和传输使用已验证的容器工具或版本匹配的本机工具。归档权限与隔离验证要求仍适用。PostgreSQL 恢复要求目标库为空，并使用拥有目标 schema 创建权限和 `pg_control_system()` 读取权限的非超级用户账号。
 

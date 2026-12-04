@@ -4,7 +4,7 @@ The [architecture specification](../ARCHITECTURE.md) defines the product boundar
 
 ## Current priority
 
-Project-owned native PostgreSQL and MySQL shipped in v0.69.0–v0.69.2. Drizzle dialect verification shipped in v0.70.0. The v0.71.0 Neon lifecycle preview needs real-provider acceptance.
+The four prioritized product candidates have completed acceptance. The Neon PostgreSQL lifecycle passed on a live Free organization in AWS Singapore and shipped the compatibility fix in v0.71.1. The remaining work below depends on provider access, licensing, or a supported external SQL Server test environment. [Delivery history](PRODUCT-DELIVERY-HISTORY.md)
 
 ### Open migration work
 
@@ -16,16 +16,12 @@ Project-owned native PostgreSQL and MySQL shipped in v0.69.0–v0.69.2. Drizzle 
 - [ ] Verify the resulting schema and retained history on a disposable project database. Cover failure, cancellation and backup recovery where the engine can commit partial changes.
 - [ ] Document the pinned fixture, supported engines and runtime limits. Verify the preview and confirmation in both interface languages.
 
-## Product candidates in priority order
-
-1. **Cloud database lifecycle.** Neon PostgreSQL preview covers creation, organization authentication, saving eligible TLS connection settings, start, suspend and deletion. Complete the [manual Neon acceptance run](CLOUD-DATABASE-TEST-CASES.md#live-provider-acceptance) with a dedicated test organization. Approve a disposable project creation and permanent deletion, confirm successful cleanup, and record the run before closing the candidate.
-
-### Provider-specific verification
+## Provider-specific verification
 
 - **Turso Cloud.** The Drizzle integration verifies authenticated libSQL and recovery of a disposable store. Live cloud role scopes, provider-managed restore, and immutable resource identity require a designated Turso organization and test database.
 - **SingleStore Enterprise.** The Dev Image verifies logical export and recovery. Distributed backup and restore require an Enterprise license and an authorized test cluster.
 
-### Deferred external SQL Server recovery
+## Deferred external SQL Server recovery
 
 - **Native.** Resume with a disposable native SQL Server instance and an explicitly designated backup directory. Verify the SQL Server service account and StackForge's file permissions separately. Validate integrated and SQL authentication, artifact identity, an isolated restore, and new-catalog recovery on each supported OS.
 - **Remote.** Resume with a disposable SQL Server reachable by DNS with a trusted certificate and delegated backup storage. Verify hostname matching, credential scope, artifact access from both server and client, and exact target identity. Evaluate Azure SQL Managed Instance and Azure SQL Database separately.
