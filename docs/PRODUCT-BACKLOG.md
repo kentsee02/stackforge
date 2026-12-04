@@ -4,7 +4,7 @@ The [architecture specification](../ARCHITECTURE.md) defines the product boundar
 
 ## Current priority
 
-Project-owned native PostgreSQL and MySQL shipped in v0.69.0–v0.69.2. Drizzle dialect verification is the v0.70.0 milestone. Cloud database lifecycle is next.
+Project-owned native PostgreSQL and MySQL shipped in v0.69.0–v0.69.2. Drizzle dialect verification shipped in v0.70.0. The v0.71.0 Neon lifecycle preview needs real-provider acceptance.
 
 ### Open migration work
 
@@ -18,7 +18,7 @@ Project-owned native PostgreSQL and MySQL shipped in v0.69.0–v0.69.2. Drizzle 
 
 ## Product candidates in priority order
 
-1. **Cloud database lifecycle.** Evaluate provider-specific creation, lifecycle and deletion with separate provider permissions.
+1. **Cloud database lifecycle.** Neon PostgreSQL preview covers creation, organization authentication, saving eligible TLS connection settings, start, suspend and deletion. Complete the [manual Neon acceptance run](CLOUD-DATABASE-TEST-CASES.md#live-provider-acceptance) with a dedicated test organization. Approve a disposable project creation and permanent deletion, confirm successful cleanup, and record the run before closing the candidate.
 
 ### Provider-specific verification
 

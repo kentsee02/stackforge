@@ -1,0 +1,40 @@
+name: Neon disposable database acceptance
+
+on:
+  workflow_dispatch:
+    inputs:
+      approve_disposable_project:
+        description: Create and delete a disposable database in the designated Neon test organization
+        type: boolean
+        required: true
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: neon-disposable-database
+  cancel-in-progress: false
+
+jobs:
+  postgres:
+    if: ${{ inputs.approve_disposable_project && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: neon-acceptance
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends postgresql-client
+      - name: Verify disposable Neon database
+        env:
+          STACKFORGE_TEST_NEON_ORG: ${{ vars.STACKFORGE_TEST_NEON_ORG }}
+          STACKFORGE_TEST_NEON_REGION: ${{ vars.STACKFORGE_TEST_NEON_REGION }}
+          STACKFORGE_TEST_NEON_KEY: ${{ secrets.STACKFORGE_TEST_NEON_KEY }}
+          STACKFORGE_TEST_NEON_ALLOW_MUTATIONS: 'yes'
+        run: npm run test:cloud-neon

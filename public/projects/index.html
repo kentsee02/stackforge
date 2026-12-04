@@ -211,6 +211,42 @@
             </form>
             <button id="development-postgres-refresh" type="button" class="text-button" data-i18n="刷新开发数据库">Refresh development database</button>
           </details>
+          <details id="project-cloud-database" class="project-ports" hidden>
+            <summary data-i18n="云数据库 · Neon">Cloud database · Neon</summary>
+            <p id="cloud-database-status" class="hint" role="status"></p>
+            <p id="cloud-database-organization" class="hint" hidden></p>
+            <p id="cloud-database-target" class="hint" hidden></p>
+            <details id="cloud-database-credentials">
+              <summary data-i18n="Neon 管理密钥">Neon management key</summary>
+              <form id="cloud-database-authorize">
+                <label class="inline-field"><span data-i18n="Neon 组织 ID">Neon organization ID</span><input id="cloud-database-org" maxlength="60" autocomplete="off" autocapitalize="none" spellcheck="false" required></label>
+                <label class="inline-field"><span data-i18n="Neon API 密钥">Neon API key</span><input id="cloud-database-key" type="password" maxlength="4096" autocomplete="off" required></label>
+                <div class="project-operation-actions">
+                  <button id="cloud-database-connect" class="secondary" data-i18n="连接 Neon 组织" type="submit">Connect Neon organization</button>
+                  <button id="cloud-database-disconnect" class="text-button" data-i18n="移除管理密钥" type="button" hidden>Remove management key</button>
+                </div>
+              </form>
+            </details>
+            <form id="cloud-database-create" hidden>
+              <label class="inline-field"><span data-i18n="数据库服务">Database service</span><select id="cloud-database-service" required></select></label>
+              <div class="port-fields">
+                <label class="inline-field"><span data-i18n="Neon 区域">Neon region</span><select id="cloud-database-region" required></select></label>
+                <label class="inline-field"><span data-i18n="数据库名称">Database name</span><input id="cloud-database-name" pattern="[a-z][a-z0-9_]{0,47}" maxlength="48" required></label>
+              </div>
+              <button id="cloud-database-preview" class="secondary" data-i18n="预览 Neon 项目" type="submit">Preview Neon project</button>
+            </form>
+            <form id="cloud-database-save" hidden>
+              <label class="inline-field"><span data-i18n="要配置的连接设置">Connection settings to configure</span><select id="cloud-database-requirement" required></select></label>
+              <button id="cloud-database-save-button" class="secondary" data-i18n="保存连接设置" type="submit">Save connection settings</button>
+            </form>
+            <div class="project-operation-actions">
+              <button id="cloud-database-start" class="secondary" data-i18n="启动 Neon 计算实例" type="button" hidden>Start Neon compute</button>
+              <button id="cloud-database-suspend" class="secondary" data-i18n="暂停 Neon 计算实例" type="button" hidden>Suspend Neon compute</button>
+              <button id="cloud-database-delete" class="secondary danger" data-i18n="删除 Neon 项目" type="button" hidden>Delete Neon project</button>
+              <button id="cloud-database-refresh" class="text-button" data-i18n="刷新 Neon 状态" type="button">Refresh Neon status</button>
+              <a class="text-button" href="https://console.neon.tech/" target="_blank" rel="noopener noreferrer" data-i18n="打开 Neon 控制台">Open Neon Console</a>
+            </div>
+          </details>
           <details id="project-database-discovery" class="project-ports">
             <summary data-i18n="数据库发现与初始化">Database discovery and initialization</summary>
             <p id="database-discovery-message" class="hint" role="status"></p>
@@ -449,6 +485,26 @@
       <div class="project-trash-actions">
         <button id="development-postgres-cancel" type="button" class="secondary" data-i18n="取消">Cancel</button>
         <button id="development-postgres-apply" type="submit"></button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="cloud-database-dialog" class="project-trash-dialog postgres-setup-dialog" aria-labelledby="cloud-database-dialog-title">
+    <h2 id="cloud-database-dialog-title"></h2>
+    <p id="cloud-database-dialog-target" class="hint"></p>
+    <form id="cloud-database-confirm-form">
+      <p id="cloud-database-delete-warning" class="hint" hidden data-i18n="此操作将永久删除这个 Neon 项目及其数据库。">This permanently deletes this Neon project and its database.</p>
+      <label id="cloud-database-usage-label" hidden>
+        <input id="cloud-database-usage" type="checkbox">
+        <span data-i18n="我已查看 Neon 组织的套餐，并确认创建会计入该组织的用量。">I reviewed the Neon organization plan and confirm that creation counts toward its usage.</span>
+      </label>
+      <label class="inline-field project-trash-field">
+        <span id="cloud-database-confirm-hint"></span>
+        <strong id="cloud-database-confirm-target"></strong>
+        <input id="cloud-database-confirm" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+      </label>
+      <div class="project-trash-actions">
+        <button id="cloud-database-cancel" type="button" class="secondary" data-i18n="取消">Cancel</button>
+        <button id="cloud-database-apply" type="submit"></button>
       </div>
     </form>
   </dialog>

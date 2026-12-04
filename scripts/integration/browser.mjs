@@ -332,6 +332,71 @@ try {
   await contains('#project-development-postgres > summary', '项目开发数据库');
   await contains('#development-postgres-preview', '预览数据库实例');
   await page.locator('#language').selectOption('en');
+  const neonRoute = '**/api/projects/*/database-cloud';
+  const organization = { id: 'org-browser-fixture', name: 'Browser QA', plan: 'launch' };
+  const location = { id: 'aws-us-east-2', name: 'US East 2' };
+  const cloudTarget = { id: 'browser-123456', name: 'stackforge-browser-123456', database: 'app_portal', directory: '.', region: location.id };
+  let cloudState = 'unconfigured';
+  const cloudRequests = [];
+  await page.route(neonRoute, async route => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: cloudState === 'unconfigured' ? { status: cloudState } :
+      cloudState === 'configured' ? { status: cloudState, organization, regions: [location], options: [{ id: 'service', directory: '.' }] } :
+      { status: cloudState, organization, target: cloudTarget, canStart: true, canDelete: true } });
+    const payload = route.request().postDataJSON();
+    cloudRequests.push(payload.mode);
+    if (payload.mode === 'authorize') {
+      assert.deepEqual(payload, { mode: 'authorize', organization: organization.id, key: 'fixture-management-key' });
+      cloudState = 'configured';
+    }
+    if (payload.mode === 'preview') return route.fulfill({ json: { plan: 'reviewed-create', organization, location: location.name,
+      pgVersion: 17, target: cloudTarget, targetId: 'service' } });
+    if (payload.mode === 'create') {
+      assert.deepEqual(payload, { mode: 'create', plan: 'reviewed-create', confirm: cloudTarget.database, targetId: 'service',
+        region: location.id, database: cloudTarget.database, acceptUsage: true });
+      cloudState = 'idle';
+    }
+    if (payload.mode === 'delete-preview') return route.fulfill({ json: { plan: 'reviewed-delete', target: cloudTarget } });
+    if (payload.mode === 'delete') {
+      assert.deepEqual(payload, { mode: 'delete', plan: 'reviewed-delete', confirm: cloudTarget.name });
+      cloudState = 'configured';
+    }
+    return route.fulfill({ json: { changed: true } });
+  });
+  await page.locator('#project-cloud-database > summary').click();
+  await contains('#cloud-database-status', 'Connect a Neon organization');
+  await page.locator('#cloud-database-credentials > summary').click();
+  await page.locator('#cloud-database-org').fill(organization.id);
+  await page.locator('#cloud-database-key').fill('fixture-management-key');
+  await page.locator('#cloud-database-connect').click();
+  await contains('#cloud-database-organization', 'Browser QA');
+  assert.equal(await page.locator('#cloud-database-key').inputValue(), '');
+  await page.locator('#cloud-database-preview').click();
+  await contains('#cloud-database-dialog-title', 'Create Neon project');
+  await page.locator('#cloud-database-confirm').fill(cloudTarget.database);
+  assert.equal(await page.locator('#cloud-database-apply').isDisabled(), true);
+  await page.locator('#cloud-database-usage').check();
+  assert.equal(await page.locator('#cloud-database-apply').isEnabled(), true);
+  await page.locator('#cloud-database-cancel').click();
+  assert.deepEqual(cloudRequests, ['authorize', 'preview']);
+  await page.locator('#language').selectOption('zh-CN');
+  await contains('#project-cloud-database > summary', '云数据库 · Neon');
+  await page.locator('#cloud-database-preview').click();
+  await contains('#cloud-database-dialog-title', '创建 Neon 项目');
+  await page.locator('#cloud-database-confirm').fill(cloudTarget.database);
+  await page.locator('#cloud-database-usage').check();
+  await page.locator('#cloud-database-apply').click();
+  await contains('#cloud-database-status', '已登记的 Neon 计算实例已暂停。');
+  await page.locator('#cloud-database-delete').click();
+  await contains('#cloud-database-dialog-title', '删除 Neon 项目');
+  await page.locator('#cloud-database-confirm').fill(cloudTarget.database);
+  assert.equal(await page.locator('#cloud-database-apply').isDisabled(), true);
+  await page.locator('#cloud-database-confirm').fill(cloudTarget.name);
+  await page.locator('#cloud-database-apply').click();
+  await contains('#cloud-database-status', '选择已识别的 PostgreSQL 服务');
+  assert.deepEqual(cloudRequests, ['authorize', 'preview', 'preview', 'create', 'delete-preview', 'delete']);
+  await page.locator('#project-cloud-database > summary').click();
+  await page.unroute(neonRoute);
+  await page.locator('#language').selectOption('en');
   await assert.rejects(stat(join(project, '.env')), { code: 'ENOENT' });
   await writeFile(join(project, '.env'), 'DATABASE_URL=postgresql://demo:changeme@127.0.0.1:5432/example\n');
   await runPreflight('database-placeholder');

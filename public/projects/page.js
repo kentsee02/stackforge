@@ -5,6 +5,7 @@ import { createPreflightPanel } from '/projects/preflight.js';
 import { createDependenciesPanel } from '/projects/dependencies.js';
 import { createProjectToolsPanel } from '/projects/tools.js';
 import { createDevelopmentPostgres } from '/projects/development-postgres.js';
+import { createCloudDatabase } from '/projects/cloud-database.js';
 import { createActivityPanel } from '/projects/activity.js';
 
 setupI18n();
@@ -176,7 +177,7 @@ function render() {
   renderRows();
   const project = projects.find(item => item.id === selected);
   activity.render(project);
-  if (!project) { preflight.render(); developmentPostgres.render(); return; }
+  if (!project) { preflight.render(); developmentPostgres.render(); cloudDatabase.render(); return; }
   $('project-detail').classList.toggle('project-offline', Boolean(project.offline));
   $('project-offline').hidden = !project.offline;
   for (const id of ['runtime-action', 'selected-project-state', 'project-runtime-log']) $(id).hidden = Boolean(project.unmanaged && !project.hasStartup);
@@ -194,6 +195,7 @@ function render() {
   dependencies.render(project, busy, unavailable, startupDirty);
   database.render(project, busy, unavailable);
   developmentPostgres.render(project, busy || unavailable);
+  cloudDatabase.render(project, busy || unavailable);
   tools.render(project, busy, unavailable);
   const action = $('runtime-action');
   action.dataset.action = running ? 'stop' : 'start';
@@ -465,6 +467,7 @@ const activity = createActivityPanel({ $, request, showMessage });
 const developmentPostgres = createDevelopmentPostgres({ $, request, post, state, renderPage: render,
   reloadDiscovery: () => database.reloadDiscovery(), openExisting: action => database.openExisting(action),
   archive: (mode, id, engine) => database.developmentArchive(mode, id, engine) });
+const cloudDatabase = createCloudDatabase({ $, request, post, state, renderPage: render, reloadDiscovery: () => database.reloadDiscovery() });
 const database = createDatabasePanel({ $, request, post, showMessage, renderOutput, stackNames, diagnosticMessages, state,
   selectedId, selectedProject, renderPage: render, refresh, act, openDevelopment: developmentPostgres.open, refreshDevelopment: developmentPostgres.refresh });
 const preflight = createPreflightPanel({ $, request, selectedProject, start: async id => {

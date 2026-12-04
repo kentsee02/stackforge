@@ -16,6 +16,7 @@ import { locationExists } from '../platform/paths.mjs';
 import { commandDiagnostic } from '../projects/project-diagnostics.mjs';
 import { discoverDatabases } from './discovery.mjs';
 import { developmentProviders } from './development.mjs';
+import { cloudDatabaseLifecycle } from './cloud/lifecycle.mjs';
 import { previewDrizzle } from './migrations/drizzle-preview.mjs';
 import { previewAlembic } from './migrations/alembic-preview.mjs';
 import { compareAlembicHistory } from './migrations/alembic-history.mjs';
@@ -40,15 +41,17 @@ export function createDatabaseWorkflows({ stateDir, operations, databaseAdapters
   const stagingRoot = stateDir ? join(dirname(stateDir), 'stackforge-backup-work') : tmpdir();
   const databaseWrites = new Map();
   const vault = databaseAdapters.vault ?? databaseVault(stateDir ? join(dirname(stateDir), 'credentials') : undefined);
+  async function verifyShared(project, endpoint) {
+    const activeIds = await refreshDatabaseBindings(project.id, true);
+    if (databaseRegistry.usesEndpoint(project.id, endpoint, activeIds)) {
+      throw new Error('Another project uses this database. Shared databases cannot be deleted from StackForge.');
+    }
+  }
+  const cloud = cloudDatabaseLifecycle({ registry: databaseRegistry, vault, available: Boolean(stateDir),
+    fetchImpl: databaseAdapters.neonFetch, verifyShared });
   const development = developmentProviders({ registry: databaseRegistry, vault, dockerOptions: databaseAdapters.developmentPostgres,
     nativeOptions: databaseAdapters.nativeDevelopment, directory: stateDir ? join(dirname(stateDir), 'native-databases') : undefined,
-    async verifyShared(project, endpoint) {
-      const activeIds = await refreshDatabaseBindings(project.id, true);
-      if (databaseRegistry.usesEndpoint(project.id, endpoint, activeIds)) {
-        throw new Error('Another project uses this database. Shared databases cannot be deleted from StackForge.');
-      }
-    }
-  });
+    verifyShared });
   const resources = databaseResources({ registry: databaseRegistry, operations, directory: stagingRoot,
     vault, ...databaseAdapters,
     resolveLocalClient: development.client, resolveDedicated: development.archiveTarget });
@@ -132,6 +135,7 @@ export function createDatabaseWorkflows({ stateDir, operations, databaseAdapters
 
   async function inspect(project, view, { includeCapabilities, logs, requested }) {
     if (view === 'database-development') return development.inspect(project);
+    if (view === 'database-cloud') return cloud.inspect(project);
     if (view === 'database-discovery') {
       const activeIds = await refreshDatabaseBindings(project.id);
       const [scanned, ef] = await Promise.all([
@@ -276,6 +280,26 @@ export function createDatabaseWorkflows({ stateDir, operations, databaseAdapters
   async function resourceAction(project, action, payload, controller) {
     if (databaseWrites.size || transfer || removals.has(project.path) || configWrites.has(project.path) || operations.active(project)) {
       throw new Error('Wait for the current project operation to finish.');
+    }
+    if (action === 'database-cloud') {
+      const { mode } = payload;
+      if (!['authorize', 'disconnect', 'preview', 'create', 'refresh', 'start', 'suspend', 'save', 'delete-preview', 'delete'].includes(mode)) {
+        throw new Error('Choose a cloud database operation.');
+      }
+      if (['preview', 'delete-preview'].includes(mode)) return cloud.action(project, payload, controller.signal);
+      if (['suspend', 'save', 'delete'].includes(mode) && ['starting', 'running', 'stopping'].includes(runtime.status(project).status)) {
+        throw new Error('Stop the project before changing its cloud database.');
+      }
+      const activity = 'database-cloud-' + mode;
+      const record = databaseLog.begin(project, activity);
+      const done = cloud.action(project, payload, controller.signal).then(async result => {
+        await record('succeeded');
+        return result;
+      }, async error => {
+        await record(controller.signal.aborted ? 'cancelled' : 'failed');
+        throw error;
+      });
+      return trackWrite(project, controller, done, activity);
     }
     if (action === 'database-native-migration') {
       const execute = payload.mode === 'execute';
@@ -593,7 +617,7 @@ export function createDatabaseWorkflows({ stateDir, operations, databaseAdapters
     const project = { id };
     const record = databaseLog.begin(project, 'database-profile-cleanup');
     try {
-      await resources.removeProfiles(project);
+      await removeDatabaseProfiles(project);
       await databaseRegistry.remove(id);
       await record('succeeded');
     } catch (error) {
@@ -602,10 +626,18 @@ export function createDatabaseWorkflows({ stateDir, operations, databaseAdapters
     }
   }
 
+  async function removeDatabaseProfiles(project) {
+    await resources.removeProfiles(project);
+    await cloud.removeProfile(project);
+  }
+
   return { inspect, resourceAction, localAction, startArchive, startLegacyBackup, transferBlocked, stagingRoot,
     redact: redactDatabase.text, shutdown, scan: scanDatabases, verifyDeletion: verifyDatabaseDeletion, selectedCompose,
-    operation, blocksProjectAction, cleanupReplacedClone, removeProfiles: resources.removeProfiles,
+    operation, blocksProjectAction, cleanupReplacedClone, removeProfiles: removeDatabaseProfiles,
     removeRegistration: id => databaseRegistry.remove(id), record: databaseLog.begin, activity: databaseLog.recent,
     recentTasks: databaseLog.recentFor, tasks, cancelTask, overview: projects => databaseRegistry.overview(projects),
-    guardDevelopmentRemoval: development.guardRemoval };
+    async guardDevelopmentRemoval(project) {
+      await development.guardRemoval(project);
+      await cloud.guardRemoval(project);
+    } };
 }

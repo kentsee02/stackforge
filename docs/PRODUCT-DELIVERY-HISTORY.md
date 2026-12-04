@@ -2,6 +2,13 @@
 
 This archive preserves release work and regression notes. Current priorities are in the [product backlog](PRODUCT-BACKLOG.md). Reproducible adapter cases are in the [migration test matrix](MIGRATION-TEST-CASES.md).
 
+## v0.71.0 Neon database lifecycle preview
+
+- Review one dedicated PostgreSQL project for a detected service in an import or clone. Save the organization key separately from the application connection. Bind the project, branch, endpoint and catalog before start, suspend, connection setup or deletion.
+- Reconcile an uncertain creation by refreshing the original recorded request. Keep the cloud registration until the provider confirms deletion. Require approval for creation and deletion and verify the two review dialogs in English and Chinese.
+- The [cloud database test cases](CLOUD-DATABASE-TEST-CASES.md) record the automated API and browser coverage and the manual acceptance procedure for a disposable Neon organization.
+- Give each scheduled check an exclusive dispatch claim so concurrent Windows servers cannot both execute it. An interrupted claim is recorded as failed and can be reviewed before scheduling a fresh run.
+
 ## v0.70.0 Additional Drizzle dialects
 
 - Review and check Turso migration history explicitly. The integration uses Peerly's public migration files and the real libSQL engine with signed database-scoped credentials. It verifies the history again after restoring a stopped store. Turso Cloud account permissions and provider-managed restore require an authorized cloud test account.

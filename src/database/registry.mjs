@@ -29,7 +29,7 @@ export function databaseResource(project, requirement, port) {
 export class DatabaseRegistry {
   constructor(file) {
     this.file = file;
-    this.value = { requirements: {}, servers: {}, instances: {}, bindings: {}, migrations: [], profiles: {}, backups: [], development: {} };
+    this.value = { requirements: {}, servers: {}, instances: {}, bindings: {}, migrations: [], profiles: {}, backups: [], development: {}, cloud: {} };
     this.pending = Promise.resolve();
     this.ready = file ? readFile(file, 'utf8').then(text => {
       const data = JSON.parse(text);
@@ -67,6 +67,15 @@ export class DatabaseRegistry {
       if (record) development[projectId] = record;
       else delete development[projectId];
       return { ...value, development };
+    });
+  }
+
+  saveCloud(projectId, record) {
+    return this.update(value => {
+      const cloud = { ...value.cloud };
+      if (record) cloud[projectId] = record;
+      else delete cloud[projectId];
+      return { ...value, cloud };
     });
   }
 

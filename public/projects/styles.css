@@ -210,6 +210,8 @@
 #postgres-setup-confirm { width: 100%; max-width: none; margin-top: 6px; }
 #postgres-setup-migrations { overflow-wrap: anywhere; }
 #project-development-postgres .port-fields { margin: 8px 0 12px; }
+#project-cloud-database form { margin: 10px 0; }
+#project-cloud-database .port-fields { margin: 8px 0 12px; }
 #development-postgres-connect { margin-top: 12px; }
 #development-postgres-connect .inline-field { display: block; }
 #development-postgres-choice-field { display: block; }
