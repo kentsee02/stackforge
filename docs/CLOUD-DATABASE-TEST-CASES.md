@@ -1,6 +1,6 @@
 # Neon PostgreSQL lifecycle acceptance
 
-The v0.71.0 preview uses the [Neon v2 API](https://github.com/neondatabase/neon-api-python/blob/main/v2.json) and an [organization API key](https://neon.com/docs/manage/orgs-api). The supported target is a dedicated PostgreSQL 17 database in a Neon AWS region. The compute requests 0.25 CU and a five-minute autosuspend interval. Neon may resume it when a client reconnects. Confirm the organization's plan and intended usage in Neon before creating a project.
+The v0.71 preview uses the [Neon v2 API](https://github.com/neondatabase/neon-api-python/blob/main/v2.json) and an [organization API key](https://neon.com/docs/manage/orgs-api). The supported target is a dedicated PostgreSQL 17 database in a Neon AWS region. The compute requests 0.25 CU and uses Neon's default autosuspend policy. Neon may resume it when a client reconnects. Confirm the organization's plan and intended usage in Neon before creating a project.
 
 Use the normal launcher to reuse the workspace's StackForge server. Keep the registered project folder available until provider cleanup is confirmed.
 

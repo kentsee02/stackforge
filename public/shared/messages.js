@@ -1532,6 +1532,7 @@ export const messages = [
   ['Neon 找不到请求的资源。', 'Neon could not find the requested resource.'],
   ['Neon 正在更新此资源。重试前请刷新状态。', 'Neon is already updating this resource. Refresh its status before retrying.'],
   ['Neon 拒绝了请求设置。请检查组织和区域。', 'Neon rejected the requested settings. Review the organization and region.'],
+  ['Neon 根据当前项目或套餐设置拒绝了此操作。', 'Neon rejected this operation under its current project or plan settings.'],
   ['Neon 正在限制请求速率。重试前请刷新状态。', 'Neon is rate limiting requests. Refresh its status before retrying.'],
   ['Neon 无法执行此操作。', 'Neon could not perform this operation.'],
   ['请输入有效的 Neon 管理密钥。', 'Enter a valid Neon management key.'],

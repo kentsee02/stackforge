@@ -37,11 +37,11 @@ function providerFixture() {
       data.creates++;
       data.entered?.();
       await data.pause;
-      if (data.refuse) return error(403);
+      if (data.refuse) return error(data.refuse);
       const { project } = JSON.parse(options.body);
       assert.deepEqual(project, { org_id: org, name: project.name, region_id: region, pg_version: 17, store_passwords: true,
         branch: { name: 'main', database_name: catalog, role_name: 'stackforge_owner' },
-        default_endpoint_settings: { autoscaling_limit_min_cu: 0.25, autoscaling_limit_max_cu: 0.25, suspend_timeout_seconds: 300 } });
+        default_endpoint_settings: { autoscaling_limit_min_cu: 0.25, autoscaling_limit_max_cu: 0.25 } });
       data.project = { id, org_id: org, name: project.name, region_id: region, pg_version: 17,
         created_at: new Date().toISOString(), creation_source: 'api' };
       if (data.timeoutAfterCreate) throw new Error('Synthetic lost response');
@@ -154,8 +154,11 @@ test('Neon HTTP lifecycle binds the selected service, provider IDs and explicit 
   await f.action('create', { ...plan, acceptUsage: false }, 409);
   await f.action('create', { ...plan, database: 'another_app', confirm: 'another_app' }, 409);
   assert.equal(provider.creates, 0);
-  provider.refuse = true;
+  provider.refuse = 403;
   assert.match((await f.action('create', plan, 409)).error, /lacks permission/);
+  assert.equal((await f.get()).status, 'configured');
+  provider.refuse = 412;
+  assert.match((await f.action('create', plan, 409)).error, /current project or plan settings/);
   assert.equal((await f.get()).status, 'configured');
   provider.refuse = false;
   const entered = Promise.withResolvers();
@@ -165,11 +168,11 @@ test('Neon HTTP lifecycle binds the selected service, provider IDs and explicit 
   const create = f.action('create', plan);
   try {
     await Promise.race([entered.promise, create.then(() => assert.fail('Creation finished before the provider lock test'))]);
-    assert.equal(provider.creates, 2);
+    assert.equal(provider.creates, 3);
     await f.action('create', plan, 409);
   } finally { paused.resolve(); }
   await create;
-  assert.equal(provider.creates, 2);
+  assert.equal(provider.creates, 3);
   assert.equal((await f.get()).status, 'provisioning');
   await f.request(f.route + '/remove', { confirmName: 'portal' }, 409);
   await f.restart();

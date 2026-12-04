@@ -31,7 +31,8 @@ async function verify() {
   const credentials = new Map();
   const safeFailures = new Set(['Could not verify the registered Neon project and compute.', 'Could not reach the Neon management API.',
     'The Neon management key lacks permission for this operation.', 'The cloud database review changed. Preview the operation again.',
-    'Neon is still preparing this database. Refresh its status before retrying.', 'Neon could not perform this operation.']);
+    'Neon is still preparing this database. Refresh its status before retrying.', 'Neon could not perform this operation.',
+    'Neon rejected this operation under its current project or plan settings.']);
 
   async function json(pathname, payload, expected = 200) {
     const response = await fetch(base + pathname, { signal: AbortSignal.timeout(120000), ...(payload && { method: 'POST', headers: {
@@ -113,10 +114,10 @@ async function verify() {
         if (!response.ok) {
           // The provider may include credentials in its responses. Report only the status and known diagnostic topics.
           const data = await response.clone().json().catch(() => ({}));
-          const errorCode = /^[A-Z0-9_]{3,48}$/.test(data.code ?? '') && !key.includes(data.code) ? ` Code ${data.code}.` : '';
+          const errorCode = /^[A-Z0-9_]{3,48}$/.test(data?.code ?? '') && !key.includes(data.code) ? ` Code ${data.code}.` : '';
           const keywords = ['autoscaling', 'billing', 'compute', 'organization', 'password', 'plan', 'postgres', 'project limit',
             'quota', 'region', 'role', 'suspend', 'timeout'];
-          const description = typeof data.message === 'string' ? data.message.toLowerCase() : '';
+          const description = typeof data?.message === 'string' ? data.message.toLowerCase() : '';
           const topics = keywords.filter(word => description.includes(word));
           console.error(`Neon API ${options.method} returned HTTP ${response.status}.${errorCode}` + (topics.length ? ' Topics: ' + topics.join(', ') : ''));
         }

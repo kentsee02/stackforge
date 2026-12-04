@@ -14,7 +14,7 @@ const catalog = /^[a-z][a-z\d_]{0,47}$/;
 const uuid = /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i;
 const approvalShape = /^(\d{13})\.([a-f\d]{24})\.[a-f\d]{64}$/;
 const profileView = record => ({ id: record.org, name: record.orgName, plan: record.orgPlan });
-const definiteFailure = error => [400, 401, 403, 404, 422, 429].includes(error.status);
+const definiteFailure = error => [400, 401, 403, 404, 412, 422, 429].includes(error.status);
 
 export function cloudDatabaseLifecycle({ registry, vault, available, fetchImpl, verifyShared }) {
   const signingKey = randomBytes(32);

@@ -16,6 +16,7 @@ const errors = {
   403: 'The Neon management key lacks permission for this operation.',
   404: 'Neon could not find the requested resource.',
   409: 'Neon is already updating this resource. Refresh its status before retrying.',
+  412: 'Neon rejected this operation under its current project or plan settings.',
   422: 'Neon rejected the requested settings. Review the organization and region.',
   423: 'Neon is already updating this resource. Refresh its status before retrying.',
   429: 'Neon is rate limiting requests. Refresh its status before retrying.'
@@ -74,7 +75,7 @@ export function neonApi(key, { fetchImpl = fetch, signal } = {}) {
       const response = await request('/projects', { method: 'POST', operationSignal: null, body: { project: {
         org_id: org, name, region_id: region, pg_version: cloudPgVersion, store_passwords: true,
         branch: { name: cloudBranch, database_name: database, role_name: cloudRole },
-        default_endpoint_settings: { autoscaling_limit_min_cu: 0.25, autoscaling_limit_max_cu: 0.25, suspend_timeout_seconds: 300 }
+        default_endpoint_settings: { autoscaling_limit_min_cu: 0.25, autoscaling_limit_max_cu: 0.25 }
       } } });
       return response.project;
     },
