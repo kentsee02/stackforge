@@ -8,6 +8,10 @@ on:
         type: boolean
         required: true
         default: false
+      inspect_project:
+        description: Exact project name from an earlier acceptance run to inspect
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -18,7 +22,7 @@ concurrency:
 
 jobs:
   postgres:
-    if: ${{ inputs.approve_disposable_project && github.ref == 'refs/heads/main' }}
+    if: ${{ inputs.approve_disposable_project && !inputs.inspect_project && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment: neon-acceptance
@@ -38,3 +42,20 @@ jobs:
           STACKFORGE_TEST_NEON_KEY: ${{ secrets.STACKFORGE_TEST_NEON_KEY }}
           STACKFORGE_TEST_NEON_ALLOW_MUTATIONS: 'yes'
         run: npm run test:cloud-neon
+  inspect:
+    if: ${{ !inputs.approve_disposable_project && inputs.inspect_project && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: neon-acceptance
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Inspect the reviewed Neon project
+        env:
+          STACKFORGE_TEST_NEON_ORG: ${{ vars.STACKFORGE_TEST_NEON_ORG }}
+          STACKFORGE_TEST_NEON_REGION: ${{ vars.STACKFORGE_TEST_NEON_REGION }}
+          STACKFORGE_TEST_NEON_KEY: ${{ secrets.STACKFORGE_TEST_NEON_KEY }}
+          STACKFORGE_TEST_NEON_INSPECT: ${{ inputs.inspect_project }}
+        run: node scripts/integration/cloud-neon-inspect.mjs

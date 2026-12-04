@@ -29,13 +29,19 @@ async function verify() {
   let app, base, token, route, preview;
   let stage = 'pinned Next.js SaaS Starter';
   const credentials = new Map();
+  const safeFailures = new Set(['Could not verify the registered Neon project and compute.', 'Could not reach the Neon management API.',
+    'The Neon management key lacks permission for this operation.', 'The cloud database review changed. Preview the operation again.',
+    'Neon is still preparing this database. Refresh its status before retrying.', 'Neon could not perform this operation.']);
 
   async function json(pathname, payload, expected = 200) {
     const response = await fetch(base + pathname, { signal: AbortSignal.timeout(120000), ...(payload && { method: 'POST', headers: {
       'X-StackForge-Token': token, 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }) });
     const body = await response.json();
-    if (response.status !== expected) throw new Error('Unexpected StackForge HTTP status ' + response.status + '.');
     if (JSON.stringify(body).includes(key)) throw new Error('Cloud management credential exposed in an HTTP response.');
+    if (response.status !== expected) {
+      const error = safeFailures.has(body.error) ? ' ' + body.error : '';
+      throw new Error('Unexpected StackForge HTTP status ' + response.status + '.' + error);
+    }
     return body;
   }
 
@@ -101,11 +107,18 @@ async function verify() {
     if (fixtureOnly) return;
 
     stage = 'review and managed provisioning';
-    app = createApp({ stateDir: join(root, 'state', 'jobs'), databaseAdapters: { vault: {
-      async save(value) { credentials.set('secret', value); return 'secret'; },
-      async read(ref) { return credentials.get(ref); },
-      async remove(ref) { credentials.delete(ref); }
-    } } }).listen(0, '127.0.0.1');
+    app = createApp({ stateDir: join(root, 'state', 'jobs'), databaseAdapters: {
+      async neonFetch(url, options) {
+        const response = await fetch(url, options);
+        if (!response.ok) console.error(`Neon API ${options.method} returned HTTP ${response.status}.`);
+        return response;
+      },
+      vault: {
+        async save(value) { credentials.set('secret', value); return 'secret'; },
+        async read(ref) { return credentials.get(ref); },
+        async remove(ref) { credentials.delete(ref); }
+      }
+    } }).listen(0, '127.0.0.1');
     await once(app, 'listening');
     base = 'http://127.0.0.1:' + app.address().port;
     ({ token } = await json('/api/state'));
@@ -135,9 +148,10 @@ async function verify() {
     await poll(['active'], []);
     assert.equal((await query('SELECT value FROM smoke;')).trim(), '42');
     console.log('Neon live provisioning, certificate and hostname verification, and compute restart passed.');
-  } catch {
+  } catch (error) {
     process.exitCode = 1;
-    console.error('Neon integration failed during ' + stage + '.');
+    const details = error.message.startsWith('Unexpected StackForge HTTP status ') ? ' ' + error.message : '';
+    console.error('Neon integration failed during ' + stage + '.' + details);
   } finally {
     if (app) {
       try {
