@@ -117,8 +117,8 @@ export function databaseResources({ registry, vault, directory, operations, comm
 
   async function testLocalConnection(project, binding, signal, directory) {
     if (binding.instance.engine === 'sqlserver' && directory) {
-      const { version, capabilities } = await nativeSqlServer(project, binding, { directory }, signal);
-      return { version, capabilities, nativeSqlServer: true };
+      const { version, capabilities, restoreHint } = await nativeSqlServer(project, binding, { directory }, signal);
+      return { version, capabilities, restoreHint, nativeSqlServer: true };
     }
     if (!['postgres', 'mysql'].includes(binding.instance.engine)) return inspectLocalConnection(project, binding, command, signal);
     const { session } = await localTransferSession(project, binding, command, signal, resolveLocalClient);
@@ -128,11 +128,11 @@ export function databaseResources({ registry, vault, directory, operations, comm
 
   async function backup(project, binding, ports, signal, backupFile, recovery) {
     const target = await adapter(project, binding, ports, signal, recovery);
-    const prepared = !target.check && await preflight?.({ engine: target.engine, version: target.version, signal });
+    const prepared = target.check ? await target.prepareCheck?.() : await preflight?.({ engine: target.engine, version: target.version, signal });
     const dump = await target.export(backupFile);
     const payload = { data: dump.data, engine: target.engine, version: target.version, project: project.name, signal };
     const archive = isBackupFile(dump.data) ? await archiveFile(payload) : archiveBackup(payload);
-    const restored = target.check ? await target.check(dump.data) :
+    const restored = target.check ? await target.check(dump.data, prepared) :
       await verifyRestore({ engine: target.engine, version: target.version, data: dump.data, signal, prepared });
     if (target.engine !== 'sqlite') {
       const source = await target.inventory();
@@ -156,7 +156,7 @@ export function databaseResources({ registry, vault, directory, operations, comm
         hint ?? 'Choose a verified empty database or a missing SQLite file.');
     }
     await verify?.(target);
-    const prepared = !target.check && await preflight?.({ engine: target.engine, version: target.version, signal });
+    const prepared = target.check ? await target.prepareCheck?.() : await preflight?.({ engine: target.engine, version: target.version, signal });
     return { target, prepared };
   }
 
@@ -166,7 +166,7 @@ export function databaseResources({ registry, vault, directory, operations, comm
     const legacy = large ? await isLegacyFileBackup(file, target.engine) : isLegacyBackup(file, target.engine);
     const archive = legacy ? { data: file } : large ? await inspectArchiveFile(file, target.engine, target.version, signal) :
       inspectArchive(file, target.engine, target.version);
-    const verified = target.check ? await target.check(archive.data) :
+    const verified = target.check ? await target.check(archive.data, prepared) :
       await verifyRestore({ engine: target.engine, version: target.version, data: archive.data, legacy, signal, prepared });
     const metadata = archive.metadata ?? verified.legacyMetadata;
     const id = randomUUID();

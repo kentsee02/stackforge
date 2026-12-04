@@ -167,10 +167,10 @@ export function createDatabaseWorkflows({ stateDir, operations, databaseAdapters
       }
       return { ...discovery, alembicTargets, efCoreTargets, sqlMigrationTargets, migrationSources: [...scanned.migrationSources, ...ef.sources], migrationScanLimited: ef.limited,
         bindings: discovery.bindings.map(item => ({
-        ...item, ...(item.instance.provider === 'remote' && {
-          profileSaved: Boolean(databaseRegistry.profile(project.id, item.instanceId))
-        })
-      })) };
+          ...item,
+          ...(item.instance.provider === 'remote' && { profileSaved: Boolean(databaseRegistry.profile(project.id, item.instanceId)) }),
+          ...(process.platform === 'win32' && item.instance.provider === 'local' && item.instance.engine === 'sqlserver' && { nativeSqlServerRecovery: true })
+        })) };
     }
     if (view === 'database-delete') {
       if (['starting', 'running', 'stopping'].includes(runtime.status(project).status)) {

@@ -19,10 +19,11 @@ $ErrorActionPreference = 'Stop'
 try {
   $processId = [int]$env:STACKFORGE_SQL_PID
   $port = [int]$env:STACKFORGE_SQL_PORT
+  $wildcard = if ($env:STACKFORGE_SQL_HOST -eq '::1') { '::' } else { '0.0.0.0' }
   $service = @(Get-CimInstance Win32_Service -Filter "ProcessId = $processId AND State = 'Running'" |
     Where-Object { $_.Name -match '^MSSQL(SERVER|\$[A-Za-z0-9_]+)$' })
   if ($service.Count -ne 1 -or -not @(Get-NetTCPConnection -LocalPort $port -State Listen -OwningProcess $processId -ErrorAction Stop |
-    Where-Object { $_.LocalAddress -eq $env:STACKFORGE_SQL_HOST -or $_.LocalAddress -in @('0.0.0.0','::') }).Count) { 'INSTANCE'; exit }
+    Where-Object { $_.LocalAddress -eq $env:STACKFORGE_SQL_HOST -or $_.LocalAddress -eq $wildcard }).Count) { 'INSTANCE'; exit }
   $sid = ([Security.Principal.NTAccount]::new('NT SERVICE', $service[0].Name)).Translate([Security.Principal.SecurityIdentifier]).Value
 } catch { 'INSTANCE'; exit }
 try {
@@ -38,6 +39,17 @@ try {
   $rules = $acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])
   if (-not $acl.AreAccessRulesProtected -or $acl.GetOwner([Security.Principal.SecurityIdentifier]).Value -notin $trusted -or
     @($rules | Where-Object { $_.AccessControlType -eq 'Allow' -and $_.IdentityReference.Value -notin $trusted }).Count) { 'ACL'; exit }
+  $parentTrusted = $trusted + 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464'
+  $replaceRights = [Security.AccessControl.FileSystemRights]'Delete, DeleteSubdirectoriesAndFiles, ChangePermissions, TakeOwnership'
+  for ($item = $directory.Parent; $null -ne $item; $item = $item.Parent) {
+    $parentAcl = Get-Acl -LiteralPath $item.FullName
+    if ($parentAcl.GetOwner([Security.Principal.SecurityIdentifier]).Value -notin $parentTrusted -or @(
+      $parentAcl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]) | Where-Object {
+        $_.AccessControlType -eq 'Allow' -and $_.IdentityReference.Value -notin $parentTrusted -and
+        -not ($_.PropagationFlags -band [Security.AccessControl.PropagationFlags]::InheritOnly) -and
+        ($_.FileSystemRights -band $replaceRights)
+      }).Count) { 'ACL'; exit }
+  }
   'OK|' + $sid
 } catch { 'ACL' }
 `;
@@ -67,7 +79,10 @@ export async function windowsSqlServerStorage({ directory, host, port, pid, comm
     if (await verify() !== service) throw new Error(unverified);
     const file = windows.join(path, `stackforge-${randomBytes(16).toString('hex')}.bak`);
     const handle = await open(file, 'wx+').catch(() => { throw new Error('StackForge could not write to the SQL Server backup folder.'); });
-    const identity = await handle.stat({ bigint: true });
+    const identity = await handle.stat({ bigint: true }).catch(async error => {
+      await handle.close();
+      throw error;
+    });
     const check = async () => {
       const current = await lstat(file, { bigint: true });
       if (!current.isFile() || current.nlink !== 1n || !sameFile(identity, current)) throw new Error(moved);

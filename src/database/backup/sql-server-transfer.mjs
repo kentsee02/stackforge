@@ -115,6 +115,7 @@ export async function verifySqlServerBackup(cli, image, backup, signal, minimumV
       }
       const files = await sqlServerBackupFiles(master, path);
       await master(sqlServerRestoreSql(database, path, files, dataDirectory + nonce + '.mdf', dataDirectory + nonce + '.ldf'), { timeout: 120000 });
+      if (minimumVersion) await query("IF EXISTS(SELECT 1 FROM sys.databases WHERE database_id=DB_ID() AND (is_trustworthy_on=1 OR is_db_chaining_on=1)) THROW 51000,'Unsafe catalog options.',1;");
       await query(`DBCC CHECKDB (${ident(database)}) WITH NO_INFOMSGS, ALL_ERRORMSGS;`);
       return sqlServerInventory(query);
     });

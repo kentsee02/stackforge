@@ -6,18 +6,13 @@ if ($env:RUNNER_OS -ne 'Windows' -or $env:GITHUB_ACTIONS -ne 'true') {
 
 $work = Join-Path $env:RUNNER_TEMP 'stackforge-sql-server'
 New-Item -Path $work -ItemType Directory | Out-Null
-$bootstrap = Join-Path $work 'SQL2022-SSEI-Dev.exe'
-$uri = 'https://download.microsoft.com/download/c/c/9/cc9c6797-383c-4b24-8920-dc057c1de9d3/SQL2022-SSEI-Dev.exe'
-Invoke-WebRequest -Uri $uri -OutFile $bootstrap
-if ((Get-FileHash -LiteralPath $bootstrap -Algorithm SHA256).Hash -ne '5D9D277DCCEF80F2395F915664BD8E63FE7496B7B9C005C2F0C78A3C70D03813') {
-  throw 'The Microsoft SQL Server 2022 Developer downloader checksum changed.'
-}
-
-$download = Start-Process -FilePath $bootstrap -ArgumentList "/Action=Download /Language=en-US /MediaType=ISO /MediaPath=`"$work`" /Quiet" -WindowStyle Hidden -Wait -PassThru
-if ($download.ExitCode -ne 0) { throw "SQL Server media download failed with exit code $($download.ExitCode)." }
-$iso = @(Get-ChildItem -LiteralPath $work -Filter '*.iso')
-if ($iso.Count -ne 1) { throw 'Could not identify the SQL Server Developer ISO.' }
-$volume = Mount-DiskImage -ImagePath $iso[0].FullName -PassThru | Get-Volume
+$iso = Join-Path $work 'SQLServer2022-x64-ENU-Dev.iso'
+$uri = 'https://download.microsoft.com/download/3/8/d/38de7036-2433-4207-8eae-06e247e17b25/SQLServer2022-x64-ENU-Dev.iso'
+Write-Host 'Downloading the Microsoft SQL Server 2022 Developer ISO.'
+curl.exe --fail --location --silent --show-error --retry 2 --max-time 360 --output $iso $uri
+if ($LASTEXITCODE -ne 0) { throw "SQL Server media download failed with exit code $LASTEXITCODE." }
+Write-Host 'Mounting and verifying the SQL Server installation media.'
+$volume = Mount-DiskImage -ImagePath $iso -PassThru | Get-Volume
 $setup = "$($volume.DriveLetter):\setup.exe"
 if ((Get-AuthenticodeSignature -LiteralPath $setup).Status -ne 'Valid') { throw 'The SQL Server setup signature could not be verified.' }
 
@@ -28,6 +23,7 @@ try {
   $instances = @(@{ Name = 'SFNATIVE'; Port = 15423 }, @{ Name = 'SFVERIFY'; Port = 15424 })
   foreach ($instance in $instances) {
     $name = $instance.Name
+    Write-Host "Installing the $name test service."
     $service = 'MSSQL$' + $name
     $arguments = "/Q /ACTION=Install /FEATURES=SQLEngine /INSTANCENAME=$name /SQLSVCACCOUNT=`"NT Service\$service`" " +
       "/SQLSYSADMINACCOUNTS=`"$operator`" /SECURITYMODE=SQL /SAPWD=$password /TCPENABLED=1 /NPENABLED=0 " +
@@ -53,8 +49,9 @@ try {
     }
     if (!$enabled) { throw "No IPv4 loopback address found for $name." }
     Restart-Service -Name $service
+    Write-Host "Started $service on its IPv4 loopback port."
   }
-} finally { Dismount-DiskImage -ImagePath $iso[0].FullName }
+} finally { Dismount-DiskImage -ImagePath $iso }
 
 $client = Get-Command sqlcmd.exe -ErrorAction SilentlyContinue
 if (!$client) {

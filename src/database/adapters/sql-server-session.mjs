@@ -17,7 +17,7 @@ export async function queryLocalSqlServer({ host, port, name }, auth, sql,
   const address = host.includes(':') ? `[${host}]` : host;
   const args = ['-S', `tcp:${address},${port}`, '-d', name, '-l', '5', '-t', String(Math.max(1, Math.floor((timeout - 6000) / 1000))),
     ...(trustServerCertificate ? ['-C'] : ['-N']), '-b', '-h', '-1', '-W', '-s', '\t',
-    ...(disableScripting ? ['-x', '-X1', '-r1'] : []),
+    ...(disableScripting ? ['-x', '-X1', '-r1', '-w', '4096', '-f', '65001'] : []),
     ...(auth.integrated ? ['-E'] : ['-U', auth.user]), '-Q', sql];
   try {
     return (await command('sqlcmd', args, { env, signal, stdoutOnly: true, stdoutLimit: 768 * 1024, timeout })).trim();

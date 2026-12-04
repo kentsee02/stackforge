@@ -125,7 +125,7 @@ MySQL 完整备份需要全局 `SELECT` 权限才能导出存储例程，还需�
 
 项目专属 SQL Server 2022 可在「项目开发数据库」下载及恢复完整备份。恢复前请停止项目，选择可信的 `.sfdb` 文件，核对隔离预览并输入目标库名。目标须为空、无活动连接、版本不低于来源。首版支持 64 MiB 内的归档，包含一个数据文件和一个日志文件，恢复后的文件分配量上限为 1 GiB。
 
-本机回环地址的 SQL Server 可通过 `sqlcmd` 检查连接。StackForge 备份与恢复适用于项目专属实例。本机原生服务与远程实例各自的条件见[外部 SQL Server 恢复说明](ARCHITECTURE.md#external-sql-server-recovery)。
+对于 **Windows 上已有的 SQL Server 2022 服务**，配置直连回环 TCP 的连接并安装 `sqlcmd`。在「数据库发现」选择该连接，填写专用 NTFS 备份目录，再检查本机连接。运行 StackForge 的 Windows 用户和 SQL Server 服务 SID 都需要目录权限。使用 Linux 容器模式的本机 Docker 拉取 `mcr.microsoft.com/mssql/server:2022-latest`，并接受隔离验证所用的 Developer 许可条款。归档大小和文件限制与项目专属实例相同。恢复会使用实例默认的数据和日志目录创建新库，保留原库。具体权限和流程见 [Windows 实机验收用例](docs/SQL-SERVER-RECOVERY-TEST-CASES.md)。
 
 项目专属 MongoDB 8.0 可在同一面板按识别到的服务创建独立实例。检测到缺失或使用占位值的连接变量后，可把项目账号的连接写入 Git 忽略的环境文件。备份与恢复支持普通集合、BSON 文档和索引。备份有关联的多个集合时，请先暂停源数据库的写入。恢复时先停止目标项目，预览隔离恢复结果，再输入空目标数据库的名称确认。每份 `.sfdb` 归档最多 64 MiB，支持最多 64 个集合和 256 MiB 的文档。[MongoDB 测试用例及支持范围](docs/MONGODB-TEST-CASES.md)
 

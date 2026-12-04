@@ -644,13 +644,32 @@ try {
   const ownedTarget = { id: 'f'.repeat(64), host: '127.0.0.1', port: 55432, name: 'project_fixture', engine: 'postgres', projectPostgres: true };
   const ownedMysql = { id: 'b'.repeat(64), host: '127.0.0.1', port: 53306, name: 'mysql_fixture', engine: 'mysql', projectMysql: true };
   const ownedSql = { id: 'd'.repeat(64), host: '127.0.0.1', port: 51433, name: 'sqlserver_fixture', engine: 'sqlserver', projectSqlServer: true };
+  const nativeSqlId = 'e'.repeat(64);
+  const sqlFolder = 'C:\\StackForge SQL backups';
+  const sqlCatalog = 'restore_candidate';
   await page.route('**/api/projects/' + cloned.id + '/database-discovery', async route => {
     const response = await route.fetch();
     const data = await response.json();
     for (const key of ['sqlMigrationTargets', 'alembicTargets', 'efCoreTargets']) data[key].unshift(ownedTarget);
     data.sqlMigrationTargets.unshift(ownedMysql);
     data.efCoreTargets.unshift(ownedSql);
+    data.bindings.push({ id: nativeSqlId, instanceId: nativeSqlId, nativeSqlServerRecovery: true,
+      server: { host: '127.0.0.1', port: 51433 }, instance: { name: 'native_sql', engine: 'sqlserver', provider: 'local' } });
     return route.fulfill({ response, json: data });
+  });
+  await page.route('**/api/projects/' + cloned.id + '/database-local-status', route => {
+    const payload = route.request().postDataJSON();
+    assert.deepEqual(payload, { bindingId: nativeSqlId, directory: sqlFolder });
+    return route.fulfill({ json: { version: '16.0.1000', nativeSqlServer: true, capabilities: { connect: true, backup: true, restore: true } } });
+  });
+  await page.route('**/api/projects/' + cloned.id + '/database-archive/preview', route => {
+    const headers = route.request().headers();
+    assert.equal(headers['x-stackforge-binding'], nativeSqlId);
+    assert.equal(Buffer.from(headers['x-stackforge-recovery-directory'], 'base64').toString(), sqlFolder);
+    assert.equal(headers['x-stackforge-recovery-catalog'], sqlCatalog);
+    assert.equal(headers['x-stackforge-sql-server-terms'], 'accepted');
+    return route.fulfill({ json: { id: 'sql-preview', name: sqlCatalog, metadata: { engine: 'sqlserver', version: '16.0.1000', checksum: '0'.repeat(64) },
+      objects: 2, recovery: { host: '127.0.0.1', port: 51433, dataDirectory: 'C:\\Data', logDirectory: 'C:\\Log' } } });
   });
   await page.route('**/api/projects/' + cloned.id + '/database-liquibase-preview', async route => {
     const { targetId, sourceId } = route.request().postDataJSON();
@@ -710,6 +729,27 @@ try {
   const alembic = page.locator('.alembic-preview');
   const targetLabel = '127.0.0.1:5432/browser_alembic · .env · ALEMBIC_DATABASE_URL';
   await alembic.locator('option').filter({ hasText: targetLabel }).waitFor({ state: 'attached' });
+  const resources = page.locator('#database-resources');
+  await resources.locator('#database-resource').selectOption(nativeSqlId);
+  await resources.getByLabel('Private Windows SQL Server backup folder').fill(sqlFolder);
+  await resources.locator('#database-local-transfer').click();
+  await contains('#database-resource-message', 'Local connection verified');
+  assert.ok(await resources.locator('#database-resource-restore').isDisabled());
+  await resources.locator('#database-native-sql-terms').check();
+  await resources.locator('#database-resource-restore').click();
+  const sqlRestore = page.locator('#database-restore-dialog');
+  await page.locator('#language').evaluate(select => { select.value = 'zh-CN'; select.dispatchEvent(new Event('change')); });
+  await sqlRestore.getByLabel('新数据库名称').fill(sqlCatalog);
+  await sqlRestore.locator('#database-restore-file').setInputFiles({ name: 'backup.sfdb', mimeType: 'application/octet-stream', buffer: Buffer.from('fixture') });
+  await sqlRestore.getByRole('button', { name: '预览恢复' }).click();
+  await contains('#database-restore-preview', '127.0.0.1:51433 / ' + sqlCatalog);
+  await sqlRestore.locator('#database-restore-name').fill(sqlCatalog);
+  assert.ok(await sqlRestore.locator('#database-restore-submit').isEnabled());
+  await sqlRestore.getByLabel('新数据库名称').fill('changed');
+  assert.ok(await sqlRestore.locator('#database-restore-confirm-field').isHidden());
+  await sqlRestore.locator('#database-restore-cancel').click();
+  await contains('#database-native-sql-server', 'Windows SQL Server 专用备份目录');
+  await page.locator('#language').selectOption('en');
   const ef = page.locator('.ef-core-preview');
   await ef.locator(':scope > summary').press('Enter');
   await contains('.ef-core-preview [role="status"]', 'Database status is unverified.');

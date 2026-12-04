@@ -68,7 +68,7 @@ export function createDatabasePanel({ $, request, post, showMessage, renderOutpu
   }
 
   const encoded = value => btoa(String.fromCharCode(...new TextEncoder().encode(value)));
-  const nativeSql = binding => binding?.instance?.provider === 'local' && binding.instance.engine === 'sqlserver';
+  const nativeSql = binding => binding?.nativeSqlServerRecovery;
 
   async function archiveRequest(project, action, binding, file, approval, recovery) {
     const { token } = await request('/api/state');

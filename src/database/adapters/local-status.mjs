@@ -67,7 +67,9 @@ export async function inspectLocalConnection(project, binding, command = run, si
         "SET NOCOUNT ON; SELECT CONVERT(varchar(64), SERVERPROPERTY('ProductVersion')), DB_NAME();", { command, signal });
       const [version, database] = output.split('\t');
       if (database !== name || !/^\d+(?:\.\d+){1,3}$/.test(version)) throw new Error(failed);
-      return { version, restoreHint: sqlServerRecoveryHint, capabilities: { connect: true, backup: false, restore: false } };
+      const restoreHint = process.platform === 'win32' && version.startsWith('16.') ?
+        'Choose a private backup folder to verify Windows SQL Server recovery.' : sqlServerRecoveryHint;
+      return { version, restoreHint, capabilities: { connect: true, backup: false, restore: false } };
     } catch (error) {
       if (error.name === 'AbortError') throw error;
       throw new Error(error.issue === 'client' ? 'Install sqlcmd and add it to PATH to check this database.' : failed);

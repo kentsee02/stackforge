@@ -13,6 +13,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: native-sql-server-recovery-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   windows-native:
     if: github.event_name == 'push' || inputs.accept-developer-terms
@@ -25,6 +29,7 @@ jobs:
           node-version: 24
       - name: Install SQL Server 2022 Developer on the disposable runner
         shell: pwsh
+        timeout-minutes: 22
         run: ./scripts/integration/install-windows-sql-server.ps1
       - name: Verify the native Windows backup and restore API
         shell: pwsh
