@@ -8,6 +8,7 @@ import { discoverDatabases } from '../../src/database/discovery.mjs';
 import { drizzleConfig } from '../../src/database/migrations/drizzle-config.mjs';
 import { drizzleSqliteRebuild } from '../../src/database/migrations/drizzle-sqlite-rebuild.mjs';
 import { previewDrizzle } from '../../src/database/migrations/drizzle-preview.mjs';
+import { isTursoDatabaseHostname } from '../../src/database/migrations/drizzle-turso.mjs';
 import { drizzleStatements } from '../../src/database/migrations/drizzle-sql.mjs';
 
 const config = `import type { Config } from 'drizzle-kit';
@@ -17,6 +18,16 @@ export default {
   out: './lib/migrations',
   dbCredentials: { url: process.env.STACKFORGE_DRIZZLE_TEST_URL! }
 } satisfies Config;`;
+
+test('Turso hosted review accepts provider AWS regions and rejects unrelated hosts', () => {
+  for (const host of ['portal.turso.io', 'portal.aws-ap-southeast-1.turso.io', 'portal.aws-us-east-2.turso.io']) {
+    assert.equal(isTursoDatabaseHostname(host), true, host);
+  }
+  for (const host of ['turso.io', 'portal.local.turso.io', 'portal.aws-ap-southeast-1.turso.io.example.org',
+    'portal.aws-ap-southeast-1.turso.io:443', '127.0.0.1', 'https://portal.turso.io']) {
+    assert.equal(isTursoDatabaseHostname(host), false, host);
+  }
+});
 
 test('Drizzle execution recognizes schema additions and rejects other SQL batches', () => {
   const changes = `CREATE TABLE "team" (id integer PRIMARY KEY, label text DEFAULT 'a; delete');

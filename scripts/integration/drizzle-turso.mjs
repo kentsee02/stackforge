@@ -16,7 +16,7 @@ assert.equal(dirname(root), temp);
 const project = join(root, 'peerly');
 const publicKeyPath = join(root, 'fixture-key.pem');
 const revision = 'a08eacfcdcb76c4c1e3f90a1e9c0417162a66255';
-const host = 'stackforge-test.turso.io';
+const host = 'stackforge-test.aws-ap-southeast-1.turso.io';
 const { publicKey, privateKey } = generateKeyPairSync('ed25519');
 const base64 = value => Buffer.from(JSON.stringify(value)).toString('base64url');
 function token(access, namespace = 'default') {

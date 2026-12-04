@@ -2,6 +2,10 @@
 
 This archive preserves release work and regression notes. Current priorities are in the [product backlog](PRODUCT-BACKLOG.md). Reproducible adapter cases are in the [migration test matrix](MIGRATION-TEST-CASES.md).
 
+## v0.71.2 AWS-region Turso connection review
+
+- Accept Turso Cloud database addresses that include a provider AWS region label. Keep HTTPS certificate validation, exact-host review, and redirect rejection in place. The Turso acceptance preflight verifies the designated group and test database through read-only requests.
+
 ## v0.71.1 Live Neon acceptance
 
 - Use the Neon plan's default autosuspend setting. The Free organization rejected an explicit autosuspend interval. Surface the provider's precondition rejection and leave the action ready for a new review.

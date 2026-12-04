@@ -1,7 +1,8 @@
+import { isTursoDatabaseHostname } from '../../src/database/migrations/drizzle-turso.mjs';
+
 const slug = /^[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?$/;
 const uuid = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i;
 const location = /^aws-[a-z\d-]+$/;
-const host = /^[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?\.turso\.io$/;
 
 class TursoPreflightError extends Error {}
 
@@ -39,10 +40,14 @@ try {
     name: database?.Name === config.database,
     group: database?.group === config.group,
     id: uuid.test(database?.DbId ?? ''),
-    hostname: host.test(database?.Hostname ?? ''),
+    hostname: isTursoDatabaseHostname(database?.Hostname),
     region: reportedRegions.length === 0 || reportedRegions.some(value => value === config.region || 'aws-' + value === config.region)
   };
   const mismatches = Object.keys(checks).filter(field => !checks[field]);
+  if (!checks.hostname) {
+    const labels = typeof database?.Hostname === 'string' ? database.Hostname.toLowerCase().split('.') : [];
+    console.log(`Turso hostname has ${labels.length} labels, AWS region label ${labels[1]?.startsWith('aws-') === true}, Turso DNS suffix ${labels.slice(-2).join('.') === 'turso.io'}.`);
+  }
   if (mismatches.length) throw new TursoPreflightError('Could not verify Turso database fields: ' + mismatches.join(', ') + '.');
   console.log(`Verified ${config.organization}/${config.group}/${config.database} in ${config.region} through read-only Turso Platform API requests.`);
 } catch (error) {

@@ -5,12 +5,14 @@ import { drizzleHistoryEntries, matchDrizzleHistory } from './drizzle-history.mj
 const signingKey = randomBytes(32);
 const hostedPreview = 'The Turso connection or migration history could not be verified.';
 const stale = 'The hosted migration check changed. Review the connection again.';
-const hostPattern = /^[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?\.turso\.io$/;
+const hostPattern = /^[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?(?:\.aws-[a-z]{2}(?:-[a-z\d]{1,14}){1,3}-\d{1,2})?\.turso\.io$/;
 const tokenPattern = /^[A-Za-z\d_-]+\.[A-Za-z\d_-]+\.[A-Za-z\d_-]+$/;
+
+export const isTursoDatabaseHostname = value => typeof value === 'string' && hostPattern.test(value.toLowerCase());
 
 function endpointFor(config) {
   const url = URL.parse(config.value ?? '');
-  if (!url || !['libsql:', 'https:'].includes(url.protocol) || !hostPattern.test(url.hostname.toLowerCase()) || (url.port && url.port !== '443') || url.hash || url.search ||
+  if (!url || !['libsql:', 'https:'].includes(url.protocol) || !isTursoDatabaseHostname(url.hostname) || (url.port && url.port !== '443') || url.hash || url.search ||
       url.username || url.password || !['', '/'].includes(url.pathname) || typeof config.token !== 'string' ||
       !config.tokenVariable || config.tokenVariable === config.variable || config.token.length > 8192 || !tokenPattern.test(config.token)) return;
   const host = url.hostname.toLowerCase();
