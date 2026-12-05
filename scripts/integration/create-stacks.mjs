@@ -92,12 +92,19 @@ async function exerciseSqlite(route, path, backend) {
   const inspection = await post(route + '/database-sqlite-inspect', { bindingId: file.id }, 200);
   assert.ok(inspection.details.objects.some(object => object.name === 'notes'));
   const sqlitePath = join(path, file.instance.path);
-  const query = (code) => run(process.execPath, ['--experimental-sqlite', '--input-type=module', '-e', `
+  const query = code => run(process.execPath, ['--experimental-sqlite', '--input-type=module', '-e', `
     import { DatabaseSync } from 'node:sqlite';
     const database = new DatabaseSync(process.argv[1]);
     try { ${code} } finally { database.close(); }
   `, sqlitePath], { stdoutOnly: true });
   await query(`database.prepare('INSERT INTO notes (body) VALUES (?)').run('archive test');`);
+  if (backend === 'express') {
+    await query(`
+      database.exec('BEGIN');
+      for (let i = 0; i < 256; i++) database.exec('CREATE TABLE sample_' + i + ' (value TEXT)');
+      database.exec('COMMIT');
+    `);
+  }
   const endpoint = origin + '/api/' + route + '/database-archive';
   const headers = { 'X-StackForge-Token': token, 'X-StackForge-Binding': file.id };
   const backup = await fetch(endpoint, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: '{}' });
@@ -114,6 +121,10 @@ async function exerciseSqlite(route, path, backend) {
   assert.equal(restored.status, 200, await restored.clone().text());
   const verified = await post(route + '/database-sqlite-inspect', { bindingId: file.id }, 200);
   assert.ok(verified.details.objects.some(object => object.name === 'notes'));
+  if (backend === 'express') {
+    assert.equal(verified.details.count, 257);
+    assert.equal(verified.details.limited, true);
+  }
   const row = await query(`console.log(database.prepare('SELECT body FROM notes').get().body);`);
   assert.equal(row.trim(), 'archive test');
 }

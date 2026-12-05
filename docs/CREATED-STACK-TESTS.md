@@ -29,7 +29,7 @@ Run `node scripts/integration/create-stacks.mjs fastapi-api` for the API-only ca
 ## SQLite for all generated backends
 
 - `spring-sqlite` creates React with Spring Boot and the SQLite JDBC driver. Maven tests use a temporary file, and the live query uses the database discovered from `application.properties`.
-- `express-sqlite` creates an API-only Express project and exercises Windows on the minimum Node.js 22.12.0 version.
+- `express-sqlite` creates an API-only Express project on Windows with Node.js 22.12.0 and recovers a schema large enough to exercise multiple pages of inventory.
 - `nestjs-sqlite` creates Vue with NestJS and runs on Linux with Node.js 22.12.0, including its development watcher and the frontend API proxy.
 
 All SQLite cases verify that build and tests leave the development file absent, the first start creates `backend/data/app.sqlite`, and the database discovery entry remains usable after the original file is moved aside. Each case restores a backup and reads back an inserted row. The generated database file stays outside Git, and none of these tests require Docker.

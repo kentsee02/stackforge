@@ -5,6 +5,7 @@ This archive preserves release work and regression notes. Current priorities are
 ## v0.77.0 SQLite for all generated backends
 
 - Add SQLite to Spring Boot, Express, and NestJS. The templates initialize the same project-relative database file as FastAPI and ASP.NET Core.
+- Keep SQLite inspection and archive operations compatible with Node.js 22.12 by reading the schema in bounded pages on that version.
 - Verify project creation, isolated tests, a live query, file discovery, and recovery of an application row from backup. [Generated stack acceptance](CREATED-STACK-TESTS.md)
 
 ## v0.76.0 Database choices for project creation
