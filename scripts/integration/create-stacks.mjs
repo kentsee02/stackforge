@@ -160,8 +160,14 @@ try {
         assert.equal(before.status, 'running');
         await post(route + '/database-stop', {}, 202);
         await until(async () => (await get(route + '/database')).status === 'stopped', 'SQL Server did not stop.');
+        const stopped = await get(route + '/database');
+        assert.equal(stopped.capabilities?.start, true, stopped.startHint);
         await post(route + '/database-start', {}, 202);
-        await until(async () => (await get(route + '/database')).status === 'running', 'SQL Server did not restart.');
+        await until(async () => {
+          const current = await readProject();
+          if (current.databaseTask?.status === 'failed') throw new Error(current.databaseTask.error);
+          return (await get(route + '/database')).status === 'running';
+        }, 'SQL Server did not restart.', 90000);
         assert.equal((await get(route + '/database?logs=1')).status, 'running');
       }
       if (options.database === 'sqlite') {

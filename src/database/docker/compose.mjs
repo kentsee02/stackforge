@@ -141,7 +141,7 @@ export async function verifyExistingDatabaseStartup(docker, id, engine) {
   const [entrypoint, command, health, privileged, cap_add, devices, security_opt, network_mode, pid, ipc, env,
     tmpfs, runtime, device_cgroup_rules, gpus, volumes_from] = values;
   const officialEntrypoint = engine === 'sqlserver'
-    ? /^\/opt\/mssql\/bin\/(?:permissions_check\.sh|sqlservr)$/
+    ? /^\/opt\/mssql\/bin\/(?:launch_sqlservr\.sh|permissions_check\.sh|sqlservr)$/
     : /^(?:\/usr\/local\/bin\/)?docker-entrypoint\.sh$/;
   if (!Array.isArray(entrypoint) || entrypoint.length !== 1 || !officialEntrypoint.test(entrypoint[0])) {
     throw restrictedStartup();
