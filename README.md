@@ -36,7 +36,7 @@ npm run launch
 
 Alternatively, run `npm start` and open [http://127.0.0.1:4310](http://127.0.0.1:4310). Set `PORT` to use another port, for example `$env:PORT=4311; npm start` in PowerShell.
 
-When upgrading to a new folder, close StackForge and copy the local `.stackforge/` directory to the new folder to keep project records and settings.
+On the same machine, stop managed services and close StackForge before upgrading. To keep project records and settings in a fresh installation folder, copy `.stackforge/` from the old installation and leave registered projects in place. If StackForge manages a **native project database**, keep its original installation path and storage directories. See the [upgrade and rollback guide](docs/WORKSPACE-UPGRADE.md) for both cases.
 
 ### Create a project
 

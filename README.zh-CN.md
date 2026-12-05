@@ -32,7 +32,7 @@ npm run launch
 
 也可以运行 `npm start`，然后打开 [http://127.0.0.1:4310](http://127.0.0.1:4310)。可通过 `PORT` 指定端口，例如在 PowerShell 运行 `$env:PORT=4311; npm start`。
 
-如果解压到新文件夹升级，先关闭 StackForge，再把旧目录下的 `.stackforge/` 复制到新目录，以保留项目记录和设置。
+在同一台电脑上升级前，先停止托管服务并关闭 StackForge。解压到新文件夹时，可复制旧安装目录下的 `.stackforge/` 来保留项目记录和设置，同时保留已注册项目的原路径。如果使用 StackForge 创建了**原生项目专属数据库**，请保留原安装路径与数据库存储目录。详见[升级与回滚指南](docs/WORKSPACE-UPGRADE.md#升级与回滚)。
 
 ### 创建项目
 
