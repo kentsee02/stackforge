@@ -3,7 +3,7 @@ import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import metadata from '../../package.json' with { type: 'json' };
-import { hasNodeBackend, validateOptions } from './catalog.mjs';
+import { composeDatabase, hasNodeBackend, validateOptions } from './catalog.mjs';
 import { extractZip } from './zip.mjs';
 import { installMavenDependencies, installNodeDependencies, installUvDependencies, npm, run, throwIfCancelled } from '../platform/process.mjs';
 import { initializeGit, publishProject } from '../platform/git.mjs';
@@ -47,6 +47,7 @@ export async function generateProject(input, report = () => {}, services = {}) {
   const options = validateOptions(input);
   const nodeBackend = hasNodeBackend(options.backend);
   const python = options.backend === 'fastapi';
+  const containerDatabase = composeDatabase(options.database);
   const nest = options.backend === 'nestjs';
   const signal = services.signal;
   throwIfCancelled(signal);
@@ -169,7 +170,7 @@ export async function generateProject(input, report = () => {}, services = {}) {
     checkpoint.configurableBackend = true;
     });
     await steps('files', '生成环境变量、开发脚本与说明', 52, async () => {
-    const databaseId = options.database === 'none' ? undefined : randomBytes(12).toString('hex');
+    const databaseId = containerDatabase && randomBytes(12).toString('hex');
     if (databaseId) await put(staging, databaseFiles(options, randomBytes(24).toString('hex'), randomBytes(24).toString('hex'), databaseId));
     const workspaces = [...(options.frontend !== 'none' ? ['frontend'] : []), ...(nodeBackend ? ['backend'] : [])];
     const checks = {};
@@ -184,8 +185,9 @@ export async function generateProject(input, report = () => {}, services = {}) {
     }
     const configurablePorts = (options.frontend === 'none' || checkpoint.configurableFrontend) && (options.backend === 'none' || checkpoint.configurableBackend);
     await put(staging, {
-      'package.json': json({ name: options.name, private: true, version: '0.1.0', type: 'module', engines: { node: '>=22.12.0' }, ...(workspaces.length > 0 && { workspaces }), scripts: { dev: 'node scripts/dev.mjs', ...checks, ...(options.database !== 'none' && { 'db:up': 'docker compose up -d --wait', 'db:down': 'docker compose down' }) } }),
-      '.gitignore': 'node_modules/\ndist/\ntarget/\n.env\n.env.*\n!.env.example\n.stackforge-owner\n.stackforge-cache/\n*.log\n.idea/\n.vscode/\n.DS_Store\n' + (python ? '.venv/\n__pycache__/\n' : ''),
+      'package.json': json({ name: options.name, private: true, version: '0.1.0', type: 'module', engines: { node: '>=22.12.0' }, ...(workspaces.length > 0 && { workspaces }), scripts: { dev: 'node scripts/dev.mjs', ...checks, ...(containerDatabase && { 'db:up': 'docker compose up -d --wait', 'db:down': 'docker compose down' }) } }),
+      '.gitignore': 'node_modules/\ndist/\ntarget/\n.env\n.env.*\n!.env.example\n.stackforge-owner\n.stackforge-cache/\n*.log\n.idea/\n.vscode/\n.DS_Store\n' +
+        (python ? '.venv/\n__pycache__/\n' : '') + (options.database === 'sqlite' ? '/backend/data/*.sqlite\n/backend/data/*.sqlite-*\n' : ''),
       'scripts/dev.mjs': devScript(options),
       'README.md': generatedReadme(options),
       'stackforge.json': json({ generator: 'StackForge', generatorVersion: metadata.version, ...(configurablePorts && { portConfig: 1 }), databaseId, createdAt: new Date().toISOString(), options: { ...options, parentDir: undefined }, versions })

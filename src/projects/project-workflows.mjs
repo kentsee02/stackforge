@@ -1,4 +1,5 @@
 import { databaseDockerEnvironment } from '../database/docker/compose.mjs';
+import { composeDatabase } from '../generation/catalog.mjs';
 import { detectFrameworks } from './detection/project-services.mjs';
 import { validatePorts } from './project-config.mjs';
 import { ProjectRemovalError } from './project-removal.mjs';
@@ -110,7 +111,7 @@ export function createProjectWorkflows({ projectConfig, operations, runtime, rem
     try {
       if (action === 'start') {
         const ports = projectConfig.ports(project);
-        runtime.start(project, ports, !project.unmanaged && project.database !== 'none' ? async signal => {
+        runtime.start(project, ports, !project.unmanaged && composeDatabase(project.database) ? async signal => {
           const target = await operations.databaseTarget(project, ports, signal);
           await target.verifyLauncher();
           return { ...databaseDockerEnvironment(), COMPOSE_FILE: target.config.composeFile };

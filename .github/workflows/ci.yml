@@ -193,6 +193,8 @@ jobs:
             os: ubuntu-latest
           - case: fastapi-mysql
             os: ubuntu-latest
+          - case: fastapi-sqlite
+            os: windows-2025
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:

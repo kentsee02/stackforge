@@ -26,7 +26,7 @@ export function createDatabasePanel({ $, request, post, showMessage, renderOutpu
 
   function renderDatabase(project, busy, unavailable) {
     const details = $('project-database');
-    details.hidden = project.database === 'none' && !project.hasComposeDatabase;
+    details.hidden = !project.hasComposeDatabase;
     if (databaseView?.id !== project.id) databaseView = { id: project.id, next: 0 };
     const view = databaseView;
     $('database-compose-target').hidden = (view.services?.length ?? 0) < 2;
@@ -47,7 +47,7 @@ export function createDatabasePanel({ $, request, post, showMessage, renderOutpu
     $('database-backup').disabled = unavailable || Boolean(view.error) || !can.backup;
     $('database-restore').disabled = unavailable || busy || Boolean(view.error) || !can.restore;
     const deleteVolume = $('database-delete');
-    deleteVolume.hidden = project.unmanaged || project.database === 'none';
+    deleteVolume.hidden = project.unmanaged || !project.hasComposeDatabase;
     deleteVolume.disabled = disabled || busy || !can.delete;
     const transfer = transferMessage?.id === project.id ? transferMessage.message :
       task?.phase === 'database-delete' && task.status === 'succeeded' ? 'Database data volume deleted.' : '';

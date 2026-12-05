@@ -2,6 +2,7 @@ import { lstat, readFile, realpath } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { parseEnv } from 'node:util';
+import { composeDatabase } from '../../generation/catalog.mjs';
 import { throwIfCancelled } from '../../platform/process.mjs';
 import { directoryIdentity, sameDirectory } from '../../platform/project-identity.mjs';
 import { projectPathKey } from '../../projects/project-config.mjs';
@@ -26,7 +27,7 @@ const composeStatusFormat = [
 ].join('\t');
 
 async function databaseOptions(project, ports, info) {
-  if (project.database === 'none') throw new Error('This project has no database.');
+  if (!composeDatabase(project.database)) throw new Error('This project has no Compose database.');
   const { directory, manifest } = info ?? await inspectRecordedProject(project);
   const composeFile = join(directory, 'compose.yaml');
   const file = await lstat(composeFile).catch(() => null);

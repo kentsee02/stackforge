@@ -1,4 +1,4 @@
-import { hasNodeBackend } from './catalog.mjs';
+import { composeDatabase, hasNodeBackend } from './catalog.mjs';
 
 export const json = value => JSON.stringify(value, null, 2) + '\n';
 
@@ -212,7 +212,9 @@ const managedPorts = Object.fromEntries(['STACKFORGE_FRONTEND_PORT', 'STACKFORGE
 if (existsSync(join(root, '.env'))) Object.assign(process.env, parseEnv(readFileSync(join(root, '.env'), 'utf8')), managedPorts);
 if (process.env.STACKFORGE_DATABASE_PORT) process.env.DB_PORT = process.env.STACKFORGE_DATABASE_PORT;
 ${npmNeeded ? `const npmCli = [process.env.npm_execpath, join(dirname(process.execPath), 'node_modules/npm/bin/npm-cli.js')].find(p => p?.endsWith('npm-cli.js') && existsSync(p));
-if (!npmCli) throw new Error('Start with npm run dev, or install the official Node.js distribution including npm.');
+if (!npmCli && process.platform === 'win32') throw new Error('Start with npm run dev, or install the official Node.js distribution including npm.');
+const npmExecutable = npmCli ? process.execPath : 'npm';
+const npmArgs = [...(npmCli ? [npmCli] : []), 'run', 'dev'];
 ` : ''}const children = [];
 let stopping = false;
 
@@ -240,14 +242,14 @@ function launch(command, args, folder = root) {
 
 process.on('SIGINT', () => stop());
 process.on('SIGTERM', () => stop());
-${options.database === 'none' ? '' : `console.log('Starting the database and waiting until it is ready…');
+${composeDatabase(options.database) ? `console.log('Starting the database and waiting until it is ready…');
 await new Promise((resolve, reject) => {
   const child = spawn('docker', ['compose', 'up', '-d', '--wait'], { cwd: root, stdio: 'inherit', windowsHide: true });
   child.on('error', reject);
   child.on('exit', code => code === 0 ? resolve() : reject(new Error('Database startup failed. Ensure Docker Desktop is running, then check .env and ports.')));
 });
-`}${options.frontend === 'none' ? '' : `launch(process.execPath, [npmCli, 'run', 'dev'], join(root, 'frontend'));
-`}${hasNodeBackend(options.backend) ? `launch(process.execPath, [npmCli, 'run', 'dev'], join(root, 'backend'));
+` : ''}${options.frontend === 'none' ? '' : `launch(npmExecutable, npmArgs, join(root, 'frontend'));
+`}${hasNodeBackend(options.backend) ? `launch(npmExecutable, npmArgs, join(root, 'backend'));
 ` : options.backend === 'spring' ? `if (process.platform === 'win32') launch(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', 'mvnw.cmd spring-boot:run'], join(root, 'backend'));
 else launch('./mvnw', ['spring-boot:run'], join(root, 'backend'));
 ` : options.backend === 'fastapi' ? `process.env.UV_PROJECT_ENVIRONMENT = '.venv';
@@ -259,26 +261,28 @@ launch('uv', ['run', '--no-sync', 'python', '-m', 'uvicorn', 'app.main:app', '--
 export function generatedReadme(options) {
   const python = options.backend === 'fastapi';
   const frontend = options.frontend !== 'none';
+  const containerDatabase = composeDatabase(options.database);
   const lines = [
     `# ${options.name}`, '', 'Generated with [StackForge](https://github.com/kentsee02/stackforge).', '',
     `Stack: ${options.frontend} / ${options.backend} / ${options.database}. Resolved versions are recorded in package.json and stackforge.json; npm installation creates a package-lock.json.`, '',
     '## Requirements', '', '- Node.js 22.12 or later, including npm (Node.js 24 LTS recommended)',
     ...(options.backend === 'spring' ? ['- Java 21 or later; Maven Wrapper is included, so no global Maven installation is required'] : []),
     ...(python ? ['- uv 0.10.8 or later. uv provisions Python 3.12 if needed.'] : []),
-    ...(options.database !== 'none' ? ['- Docker Desktop or Docker Engine with Compose v2'] : []), '',
+    ...(containerDatabase ? ['- Docker Desktop or Docker Engine with Compose v2'] : []), '',
     '## Start developing', '', 'Run these commands from the project root.', '', '```sh',
     ...(!python || frontend ? ['npm install'] : []), ...(python ? ['uv --directory backend sync'] : []), 'npm run dev', '```', '',
-    ...(options.database !== 'none' ? ['The launcher reads .env, starts the database container, and waits for it to become ready. The first run downloads the database image.', ''] : []),
+    ...(containerDatabase ? ['The launcher reads .env, starts the database container, and waits for it to become ready. The first run downloads the database image.', ''] : []),
+    ...(options.database === 'sqlite' ? ['The API initializes the SQLite file at backend/data/app.sqlite on its first start. The file and its sidecars are ignored by Git.', ''] : []),
     ...(options.frontend !== 'none' ? ['- Frontend: http://127.0.0.1:5173'] : []),
     ...(options.backend !== 'none' ? ['- Health endpoint: http://127.0.0.1:8080/api/health'] : []),
     ...(python ? ['- Interactive API documentation: http://127.0.0.1:8080/docs'] : []),
     ...(options.database !== 'none' ? ['- Database check: http://127.0.0.1:8080/api/db'] : []), '',
-    'Press Ctrl+C to stop the frontend and backend.' + (options.database !== 'none' ? ' The database keeps running. Use npm run db:down to stop its container while retaining the data volume.' : ''), '',
-    ...(options.database !== 'none' ? ['## Local configuration', '', 'Unique random passwords are stored in .env, which Git ignores. When sharing this project, copy .env.example to .env and set new passwords. Database ports bind only to the local loopback address. Change DB_PORT to avoid local port conflicts; the development launcher and backend use this configuration.', ''] : []),
+    'Press Ctrl+C to stop the frontend and backend.' + (containerDatabase ? ' The database keeps running. Use npm run db:down to stop its container while retaining the data volume.' : ''), '',
+    ...(containerDatabase ? ['## Local configuration', '', 'Unique random passwords are stored in .env, which Git ignores. When sharing this project, copy .env.example to .env and set new passwords. Database ports bind only to the local loopback address. Change DB_PORT to avoid local port conflicts; the development launcher and backend use this configuration.', ''] : []),
     '## Structure', '',
     ...(options.frontend !== 'none' ? ['- frontend/: Vite and TypeScript frontend'] : []),
     ...(options.backend !== 'none' ? ['- backend/: Backend service'] : []),
-    ...(options.database !== 'none' ? ['- compose.yaml: Database service and persistent data volume'] : []),
+    ...(containerDatabase ? ['- compose.yaml: Database service and persistent data volume'] : []),
     '- scripts/dev.mjs: Cross-platform development launcher', '- stackforge.json: Generator options and resolved versions', '',
     '## Next steps', '',
     ...(hasNodeBackend(options.backend) ? [`Run npm run build to build the ${options.backend === 'nestjs' ? 'NestJS' : 'Express'} backend${options.frontend === 'none' ? '' : ' and the frontend'}.`, ''] :

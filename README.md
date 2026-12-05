@@ -170,6 +170,7 @@ For a detected project-relative SQLite path, select **Inspect SQLite file** to s
 - Express with TypeScript, a health endpoint, and an optional mysql2 / pg connection pool and database check endpoint.
 - NestJS with TypeScript, a module and health controller, a development watcher, and optional MySQL or PostgreSQL connectivity. The NestJS full-stack preset pairs React with PostgreSQL.
 - FastAPI with Python 3.12, uv, health tests, interactive API docs, and optional MySQL or PostgreSQL. Use **Open API docs** after the API is ready. [Generated stack acceptance cases](docs/CREATED-STACK-TESTS.md)
+- FastAPI can also use SQLite with Vue, React, or no frontend. The first start initializes `backend/data/app.sqlite`. Manage the file and its backups from **Database discovery**.
 - MySQL 8.4 or PostgreSQL 17 with Docker Compose, health checks, persistent volumes, and random local credentials.
 - npm workspaces for the frontend and Node backend, plus a development launcher that starts the database when needed.
 - `npm test` runs Vue and React render tests and Express and NestJS HTTP health tests without a database. Spring Boot keeps its Maven test entry.

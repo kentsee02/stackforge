@@ -13,7 +13,7 @@ setupI18n();
 
 const $ = id => document.getElementById(id);
 const stateLabels = { offline: '项目目录缺失', stopped: '已停止', starting: '正在启动…', running: '运行中', stopping: '正在停止…', failed: '启动失败或异常退出' };
-const stackNames = { vue: 'Vue', react: 'React', express: 'Express', nestjs: 'NestJS', spring: 'Spring Boot', fastapi: 'FastAPI', mysql: 'MySQL', postgres: 'PostgreSQL' };
+const stackNames = { vue: 'Vue', react: 'React', express: 'Express', nestjs: 'NestJS', spring: 'Spring Boot', fastapi: 'FastAPI', mysql: 'MySQL', postgres: 'PostgreSQL', sqlite: 'SQLite' };
 const removesFiles = project => !project.removeOnly;
 const diagnosticMessages = {
   port: 'Free the occupied port, or choose a different one under Development ports if this project supports it.',
@@ -445,7 +445,7 @@ function confirmProjectRemoval(action) {
   setText($('project-trash-title'), deleteFiles ? 'Delete project?' : 'Remove project from Projects?');
   setText($('project-trash-instruction'), deleteFiles ? 'Type the project name below to confirm deletion.' : 'Type the project name below to confirm removal.');
   setText($('project-trash-confirm'), deleteFiles ? 'Delete project' : 'Remove from Projects');
-  setText($('project-trash-description'), !deleteFiles ? 'This removes the entry from the Projects list. Your files stay in this folder.' : project.database !== 'none'
+  setText($('project-trash-description'), !deleteFiles ? 'This removes the entry from the Projects list. Your files stay in this folder.' : !project.unmanaged && project.hasComposeDatabase
     ? 'The project folder will move to the system trash. Its database and data volume will be kept.'
     : 'The entire local project folder will move to the system trash. You can restore it from there.');
   $('project-trash-dialog').showModal();

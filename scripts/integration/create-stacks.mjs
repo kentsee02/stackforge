@@ -1,16 +1,18 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, readFile, realpath } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rename } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createApp } from '../../src/http/server.mjs';
 import { npm, run } from '../../src/platform/process.mjs';
+import { composeDatabase } from '../../src/generation/catalog.mjs';
 
 const cases = {
   'fastapi-api': { frontend: 'none', backend: 'fastapi', database: 'none' },
   'fastapi-postgres': { frontend: 'react', backend: 'fastapi', database: 'postgres' },
-  'fastapi-mysql': { frontend: 'vue', backend: 'fastapi', database: 'mysql' }
+  'fastapi-mysql': { frontend: 'vue', backend: 'fastapi', database: 'mysql' },
+  'fastapi-sqlite': { frontend: 'vue', backend: 'fastapi', database: 'sqlite' }
 };
 const requested = process.argv.slice(2);
 if (!requested.length || requested.some(name => !Object.hasOwn(cases, name))) {
@@ -65,11 +67,37 @@ async function until(callback, label, timeout = 240000) {
   throw new Error(label);
 }
 
+async function exerciseSqlite(route, path) {
+  const { bindings, requirements } = await get(route + '/database-discovery');
+  const declared = requirements.find(item => item.path === 'backend/data/app.sqlite' && item.source === 'backend/app/database.py');
+  const file = bindings.find(item => item.requirementId === declared?.id);
+  assert.ok(file);
+  const inspection = await post(route + '/database-sqlite-inspect', { bindingId: file.id }, 200);
+  assert.ok(inspection.details.objects.some(object => object.name === 'notes'));
+  const endpoint = origin + '/api/' + route + '/database-archive';
+  const headers = { 'X-StackForge-Token': token, 'X-StackForge-Binding': file.id };
+  const backup = await fetch(endpoint, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: '{}' });
+  assert.equal(backup.status, 200);
+  const bytes = Buffer.from(await backup.arrayBuffer());
+  await rename(join(path, file.instance.path), join(path, 'backend/data/original.sqlite'));
+  const uploadHeaders = { ...headers, 'Content-Type': 'application/octet-stream' };
+  const preview = await fetch(endpoint + '/preview', { method: 'POST', headers: uploadHeaders, body: bytes });
+  assert.equal(preview.status, 200, await preview.clone().text());
+  const plan = await preview.json();
+  assert.equal(plan.name, file.instance.path);
+  const restored = await fetch(endpoint + '/restore', { method: 'POST',
+    headers: { ...uploadHeaders, 'X-StackForge-Preview': plan.id, 'X-StackForge-Target': Buffer.from(plan.name).toString('base64') }, body: bytes });
+  assert.equal(restored.status, 200, await restored.clone().text());
+  const verified = await post(route + '/database-sqlite-inspect', { bindingId: file.id }, 200);
+  assert.ok(verified.details.objects.some(object => object.name === 'notes'));
+}
+
 try {
   for (const name of requested) {
     const options = cases[name];
     const withFrontend = options.frontend !== 'none';
     const withDatabase = options.database !== 'none';
+    const withCompose = Boolean(composeDatabase(options.database));
     const { id: jobId } = await post('projects', { ...options, name, parentDir: root, install: true,
       git: true, commit: true, authorName: 'StackForge QA', authorEmail: 'stackforge-qa@example.invalid' }, 202);
     const result = await until(async () => {
@@ -80,12 +108,13 @@ try {
     const project = (await get('projects')).projects.find(item => item.name === name);
     assert.ok(project);
     const route = 'projects/' + project.id;
-    const ports = await freePorts(['backend', ...(withFrontend ? ['frontend'] : []), ...(withDatabase ? ['database'] : [])]);
+    const ports = await freePorts(['backend', ...(withFrontend ? ['frontend'] : []), ...(withCompose ? ['database'] : [])]);
     await post(route + '/ports', { ports }, 200);
     const tracked = (await run('git', ['ls-files'], { cwd: result.path, stdoutOnly: true })).split(/\r?\n/);
     assert.ok(tracked.every(path => !/^\.env$|(?:^|\/)\.venv\/|(?:^|\/)__pycache__\//.test(path)));
     assert.ok(tracked.includes('backend/uv.lock'));
-    if (withDatabase) assert.match(await readFile(join(result.path, 'compose.yaml'), 'utf8'), /127\.0\.0\.1:/);
+    if (withCompose) assert.match(await readFile(join(result.path, 'compose.yaml'), 'utf8'), /127\.0\.0\.1:/);
+    else assert.equal(Boolean(project.hasComposeDatabase), false);
     await npm(['run', 'build'], { cwd: result.path });
     await npm(['test'], { cwd: result.path });
     const { checks } = await get(route + '/checks');
@@ -113,9 +142,13 @@ try {
       }
       await post(route + '/stop', {}, 202);
       await until(async () => (await readProject()).status === 'stopped', 'Stop timed out: ' + name, 20000);
+      if (options.database === 'sqlite') {
+        await exerciseSqlite(route, result.path);
+        assert.match(await run('git', ['check-ignore', 'backend/data/app.sqlite'], { cwd: result.path }), /app\.sqlite/);
+      }
     } finally {
       // The fixture owns a unique generated Compose namespace and runs in an isolated directory.
-      if (withDatabase) await run('docker', ['compose', 'down', '--volumes'], { cwd: result.path, timeout: 120000 });
+      if (withCompose) await run('docker', ['compose', 'down', '--volumes'], { cwd: result.path, timeout: 120000 });
     }
     console.log(name + ': creation, dependency lock, build, tests, API, docs and managed start/stop passed.');
   }

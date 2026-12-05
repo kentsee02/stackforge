@@ -5,20 +5,22 @@ export const catalog = {
     { id: 'none', name: '不需要前端', detail: '仅生成后端服务' }
   ],
   backend: [
-    { id: 'spring', name: 'Spring Boot', detail: 'Java 21 · Maven Wrapper' },
-    { id: 'express', name: 'Express', detail: 'Node.js · TypeScript · REST API' },
-    { id: 'nestjs', name: 'NestJS', detail: 'Node.js · TypeScript · Modules' },
-    { id: 'fastapi', name: 'FastAPI', detail: 'Python 3.12 · uv · OpenAPI' },
-    { id: 'none', name: '不需要后端', detail: '仅生成前端应用' }
+    { id: 'spring', name: 'Spring Boot', detail: 'Java 21 · Maven Wrapper', databases: ['mysql', 'postgres', 'none'] },
+    { id: 'express', name: 'Express', detail: 'Node.js · TypeScript · REST API', databases: ['mysql', 'postgres', 'none'] },
+    { id: 'nestjs', name: 'NestJS', detail: 'Node.js · TypeScript · Modules', databases: ['mysql', 'postgres', 'none'] },
+    { id: 'fastapi', name: 'FastAPI', detail: 'Python 3.12 · uv · OpenAPI', databases: ['mysql', 'postgres', 'sqlite', 'none'] },
+    { id: 'none', name: '不需要后端', detail: '仅生成前端应用', databases: ['none'] }
   ],
   database: [
-    { id: 'mysql', name: 'MySQL', detail: 'Docker Compose · JDBC / mysql2' },
-    { id: 'postgres', name: 'PostgreSQL', detail: 'Docker Compose · JDBC / pg' },
+    { id: 'mysql', name: 'MySQL', detail: 'Docker Compose · MySQL 8.4', port: 3306 },
+    { id: 'postgres', name: 'PostgreSQL', detail: 'Docker Compose · PostgreSQL 17', port: 5432 },
+    { id: 'sqlite', name: 'SQLite', detail: '本地数据库文件 · FastAPI' },
     { id: 'none', name: '不需要数据库', detail: '不生成数据库服务' }
   ]
 };
 
 export const hasNodeBackend = backend => backend === 'express' || backend === 'nestjs';
+export const composeDatabase = id => catalog.database.find(entry => entry.id === id && entry.port);
 
 export function validateOptions(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('项目配置必须是对象。');
@@ -28,6 +30,9 @@ export function validateOptions(input) {
   for (const key of ['frontend', 'backend', 'database']) if (!catalog[key].some(item => item.id === options[key])) throw new Error(`不支持的 ${key} 选项。`);
   if (options.frontend === 'none' && options.backend === 'none') throw new Error('至少选择一个前端或后端。');
   if (options.backend === 'none' && options.database !== 'none') throw new Error('数据库需要搭配后端，请选择后端或取消数据库。');
+  if (!catalog.backend.find(item => item.id === options.backend).databases.includes(options.database)) {
+    throw new Error('所选后端不支持这个数据库，请调整技术栈。');
+  }
   if (typeof options.groupId !== 'string' || !/^[a-z][a-z0-9]*(\.[a-z][a-z0-9]*)+$/.test(options.groupId) || options.groupId.split('.').some(p => ['class', 'package', 'import', 'int', 'public', 'private', 'static', 'void', 'new', 'if', 'else', 'for', 'while', 'return', 'var', 'record', 'enum', 'interface', 'default', 'switch', 'case', 'break', 'null', 'true', 'false', 'try', 'catch', 'finally', 'throw', 'throws', 'extends', 'implements', 'super', 'this', 'instanceof', 'abstract', 'boolean', 'byte', 'char', 'double', 'float', 'long', 'short', 'native', 'protected', 'final', 'synchronized', 'transient', 'volatile', 'assert', 'const', 'goto', 'do', 'continue', 'strictfp'].includes(p))) throw new Error('Java Group ID 需为合法包名，例如 com.example。');
   for (const key of ['install', 'git', 'commit', 'publish']) if (typeof options[key] !== 'boolean') throw new Error('安装依赖和 Git 选项必须为布尔值。');
   if (options.commit && !options.git) throw new Error('首次提交需要先初始化 Git。');

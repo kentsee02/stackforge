@@ -4,7 +4,7 @@ import { lstat, mkdtemp, mkdir, readFile, readdir, rename, rm, stat } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { checkEnvironment } from '../../src/generation/environment.mjs';
-import { validateOptions } from '../../src/generation/catalog.mjs';
+import { catalog, validateOptions } from '../../src/generation/catalog.mjs';
 import { generateProject } from '../../src/generation/generator.mjs';
 import { publishProject } from '../../src/platform/git.mjs';
 import { run } from '../../src/platform/process.mjs';
@@ -76,14 +76,15 @@ test('validates Git step dependencies and command-sensitive identity input', () 
 });
 
 test('portable templates whitelist configuration and strip paths, identities and publication authority', () => {
-  const item = normalizeTemplate({ name: '我的模板', config: { ...base, backend: 'nestjs', groupId: 'com.example', commit: true, publish: true, parentDir: '/secret', authorEmail: 'private@example.com', token: 'secret' } });
+  const item = normalizeTemplate({ name: '我的模板', config: { ...base, backend: 'nestjs', groupId: 'com.example', commit: true, publish: true, parentDir: '/secret', authorEmail: 'private@example.com', token: 'secret' } }, catalog);
   assert.deepEqual(Object.keys(item.config).sort(), ['backend', 'commit', 'database', 'frontend', 'git', 'groupId', 'install'].sort());
   const text = JSON.stringify({ format: 'stackforge-presets', version: 1, templates: [item] });
-  assert.deepEqual(parseTemplateFile(text), [item]);
-  assert.throws(() => parseTemplateFile(text.replace('"version":1', '"version":2')));
-  assert.throws(() => parseTemplateFile(JSON.stringify({ format: 'stackforge-presets', version: 1, templates: [item, item] })), /重名/);
+  assert.deepEqual(parseTemplateFile(text, catalog), [item]);
+  assert.throws(() => parseTemplateFile(text.replace('"version":1', '"version":2'), catalog));
+  assert.throws(() => parseTemplateFile(JSON.stringify({ format: 'stackforge-presets', version: 1, templates: [item, item] }), catalog), /重名/);
   assert.throws(() => parseTemplateFile(' '.repeat(65537)), /64 KB/);
-  assert.throws(() => normalizeTemplate({ name: 'bad', config: { ...item.config, backend: 'none', database: 'mysql' } }));
+  assert.throws(() => normalizeTemplate({ name: 'bad', config: { ...item.config, backend: 'none', database: 'mysql' } }, catalog));
+  assert.throws(() => normalizeTemplate({ name: 'bad', config: { ...item.config, database: 'sqlite' } }, catalog));
 });
 
 test('real first commit records the provided local identity and excludes .env', async t => {

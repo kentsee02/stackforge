@@ -1,4 +1,5 @@
 import { locationExists } from '../platform/paths.mjs';
+import { composeDatabase } from '../generation/catalog.mjs';
 import { hasImportedCompose } from '../database/docker/imported-database.mjs';
 import { defaultPorts } from './project-config.mjs';
 import { removeOnly } from './project-removal.mjs';
@@ -12,6 +13,7 @@ import { projectSupportReport } from './project-support-report.mjs';
 function projectDetails(project) {
   const { cloneId, cloneIdentity, folderIdentity, startup, ...details } = project;
   return { ...details, ...(cloneId && { cloned: true }), ...(removeOnly(project) && { removeOnly: true }),
+    ...(composeDatabase(project.database) && { hasComposeDatabase: true }),
     ...(project.imported && project.unmanaged && folderIdentity && { canDevelopPostgres: true }),
     ...(project.unmanaged && { external: !project.frameworks.length,
       hasStartup: Boolean(startup?.services.some(service => service.command)),

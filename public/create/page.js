@@ -28,6 +28,7 @@ const choiceIcons = {
   fastapi: '<circle cx="12" cy="12" r="9"/><path d="m13 5-5 8h4l-1 6 5-8h-4z"/>',
   mysql: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/>',
   postgres: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/>',
+  sqlite: '<path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6M9 16h6"/>',
   none: '<path d="M5 5l14 14M19 5 5 19"/>'
 };
 
@@ -56,8 +57,9 @@ function choices(key) {
 function updatePreview() {
   if (!state) return;
   const backend = form.elements.backend.value;
-  for (const input of document.querySelectorAll('input[name=database]')) input.disabled = backend === 'none' && input.value !== 'none';
-  if (backend === 'none') form.elements.database.value = 'none';
+  const supported = state.catalog.backend.find(choice => choice.id === backend).databases;
+  for (const input of document.querySelectorAll('input[name=database]')) input.disabled = !supported.includes(input.value);
+  if (!supported.includes(form.elements.database.value)) form.elements.database.value = 'none';
   $('#group-field').hidden = backend !== 'spring';
   $('#group-id').disabled = backend !== 'spring';
   $('#identity-fields').hidden = !$('#commit').checked;
@@ -65,6 +67,7 @@ function updatePreview() {
   for (const field of document.querySelectorAll('#identity-fields input')) field.disabled = !$('#commit').checked;
   for (const field of document.querySelectorAll('#publish-fields input, #publish-fields select')) field.disabled = !$('#publish').checked;
   const options = readOptions();
+  const containerDatabase = state.catalog.database.find(item => item.id === options.database)?.port;
   if (options.commit || options.publish) $('#git-details').open = true;
   for (const button of document.querySelectorAll('[data-preset]')) {
     button.setAttribute('aria-pressed', String(['frontend', 'backend', 'database'].every((key, index) => options[key] === presets[button.dataset.preset][index])));
@@ -82,18 +85,19 @@ function updatePreview() {
   if (backend === 'express') nodes.push(['backend/', ['src/server.ts', 'package.json']]);
   if (backend === 'nestjs') nodes.push(['backend/', ['src/main.ts', 'src/app.module.ts', 'src/health.controller.ts', ...(options.database !== 'none' ? ['src/database.service.ts'] : []), 'nest-cli.json', 'tsconfig.json', 'package.json']]);
   if (backend === 'fastapi') nodes.push(['backend/', ['app/main.py', ...(options.database !== 'none' ? ['app/database.py'] : []), 'tests/test_health.py', 'pyproject.toml', ...(options.install ? ['uv.lock'] : [])]]);
-  if (options.database !== 'none') nodes.push(['compose.yaml'], ['.env · .env.example']);
+  if (containerDatabase) nodes.push(['compose.yaml'], ['.env · .env.example']);
   nodes.push(['scripts/dev.mjs'], ['package.json'], ['README.md'], ['stackforge.json']);
   if (options.git) nodes.push(['.git/']);
   $('#file-tree').textContent = nodes.map(([name, children], index) => `${index === nodes.length - 1 ? '└' : '├'}─ ${name}${children ? '\n' + children.map((child, ci) => `${index === nodes.length - 1 ? ' ' : '│'}  ${ci === children.length - 1 ? '└' : '├'}─ ${child}`).join('\n') : ''}`).join('\n');
   const setup = backend === 'fastapi' ? [...(options.frontend !== 'none' ? ['npm install'] : []), 'uv --directory backend sync'] : ['npm install'];
   $('#start-command').textContent = [...(!options.install ? setup : []), 'npm run dev'].join('\n');
-  setText($('#launch-description'), options.database !== 'none' ? '自动启动数据库，并运行前后端服务。数据库数据保存在 Docker 数据卷中。' : backend === 'none' ? '启动 Vite 开发服务器，直接开始编写页面。' : options.frontend === 'none' ? '启动后端服务，健康检查接口开箱即用。' : '同时启动前后端，/api 请求自动代理到本机后端。');
-  setText($('#database-hint'), options.database === 'none' ? '不生成数据库服务，后续可按需要添加。' : '生成 Compose 配置与连接驱动，开发启动时自动启动数据库。');
+  setText($('#launch-description'), containerDatabase ? '自动启动数据库，并运行前后端服务。数据库数据保存在 Docker 数据卷中。' : backend === 'none' ? '启动 Vite 开发服务器，直接开始编写页面。' : options.frontend === 'none' ? '启动后端服务，健康检查接口开箱即用。' : '同时启动前后端，/api 请求自动代理到本机后端。');
+  setText($('#database-hint'), options.database === 'sqlite' ? '首次启动会在 backend/data/app.sqlite 创建 SQLite 文件。'
+    : containerDatabase ? '生成 Compose 配置与连接驱动，开发启动时自动启动数据库。' : '不生成数据库服务，后续可按需要添加。');
   const requirements = ['Node.js 22.12+'];
   if (backend === 'spring') requirements.push('Java 21+ · 自动提供 Maven Wrapper');
   if (backend === 'fastapi') requirements.push('Python 3.12 · uv 0.10.8+');
-  if (options.database !== 'none') requirements.push('Docker Desktop / Docker Compose v2');
+  if (containerDatabase) requirements.push('Docker Desktop / Docker Compose v2');
   if (options.git) requirements.push('Git');
   $('#requirements').replaceChildren(...requirements.map(text => { const li = document.createElement('li'); setText(li, text); return li; }));
   try { localStorage.setItem('stackforge.preferences', JSON.stringify({ frontend: options.frontend, backend, database: options.database, groupId: options.groupId, install: options.install, git: options.git, commit: options.commit })); } catch {}
@@ -379,7 +383,7 @@ $('#saved-template').addEventListener('change', () => {
 });
 $('#save-template').addEventListener('click', () => {
   try {
-    const item = normalizeTemplate({ name: $('#template-name').value, config: readOptions() });
+    const item = normalizeTemplate({ name: $('#template-name').value, config: readOptions() }, state.catalog);
     if (templates.length >= 20 && !templates.some(old => old.name === item.name)) throw new Error('最多保存 20 个模板，请先删除不用的模板。');
     const replaced = templates.some(old => old.name === item.name);
     persistTemplates([...templates.filter(old => old.name !== item.name), item], item.name);
@@ -401,7 +405,7 @@ $('#template-file').addEventListener('change', async event => {
   try {
     const file = event.target.files[0]; if (!file) return;
     if (file.size > 65536) throw new Error('模板文件不能超过 64 KB。');
-    const incoming = parseTemplateFile(await file.text());
+    const incoming = parseTemplateFile(await file.text(), state.catalog);
     const added = incoming.filter(item => !templates.some(old => old.name === item.name));
     if (templates.length + added.length > 20) throw new Error('导入后将超过 20 个模板，请先删除不用的模板。');
     persistTemplates([...templates, ...added]);
@@ -578,7 +582,7 @@ async function init() {
       for (const key of ['install', 'git', 'commit']) if (typeof preferences[key] === 'boolean') $(`#${key}`).checked = preferences[key];
       if (typeof preferences.groupId === 'string') $('#group-id').value = preferences.groupId;
     }
-    try { const stored = localStorage.getItem('stackforge.templates'); if (stored) templates = parseTemplateFile(stored); }
+    try { const stored = localStorage.getItem('stackforge.templates'); if (stored) templates = parseTemplateFile(stored, state.catalog); }
     catch { templateMessage('无法读取已保存模板，可导入备份恢复。', true); }
     refreshTemplates();
     createButton.disabled = false;

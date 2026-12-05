@@ -2,7 +2,7 @@ import { access, stat } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import { portAvailable } from '../platform/ports.mjs';
-import { hasNodeBackend, validateOptions } from './catalog.mjs';
+import { composeDatabase, hasNodeBackend, validateOptions } from './catalog.mjs';
 import { run, npm as runNpm, throwIfCancelled } from '../platform/process.mjs';
 import { gitIdentity, githubAccount } from '../platform/git.mjs';
 import { meetsToolMinimum } from '../platform/tool-versions.mjs';
@@ -36,6 +36,7 @@ export async function checkEnvironment(input, services = {}) {
   const tasks = [];
   add('node', 'Node.js', meetsToolMinimum('node', services.nodeVersion ?? process.versions.node) ? 'ok' : 'error', services.nodeVersion ?? process.version, '安装 Node.js 22.12+，推荐 24 LTS。', help.node);
   const usesNpm = options.frontend !== 'none' || hasNodeBackend(options.backend);
+  const database = composeDatabase(options.database);
   if (usesNpm) tasks.push(executable('npm', 'npm', () => npm(['--version'], { timeout: 8000 }), options.install, '重新安装含 npm 的官方 Node.js。'));
   if (options.backend === 'spring') tasks.push(executable('java', 'Java JDK 21+', () => command('javac', ['-version'], { timeout: 8000 }), options.install, '安装 JDK 21+，并将 JAVA_HOME 和 JDK bin 加入环境变量。'));
   if (options.backend === 'fastapi') tasks.push(executable('uv', 'uv 0.10.8+', () => command('uv', ['--version'], { timeout: 8000 }),
@@ -45,7 +46,7 @@ export async function checkEnvironment(input, services = {}) {
     const identity = await gitIdentity(options, command);
     add('identity', 'Git 提交身份', identity.name && identity.email ? 'ok' : 'error', identity.name && identity.email ? `${identity.name} <${identity.email}>` : '缺少提交者姓名或邮箱', '在 Git 选项中填写姓名和邮箱；只应用到新项目，或取消首次提交。');
   })());
-  if (options.database !== 'none') {
+  if (database) {
     tasks.push(executable('docker', 'Docker Compose v2', () => command('docker', ['compose', 'version', '--short'], { timeout: 8000 }), false, '安装 Docker Desktop 或 Compose v2；仍可先生成数据库配置。', 'docker-compose'));
     tasks.push((async () => {
       try { const version = await command('docker', ['info', '--format', '{{.ServerVersion}}'], { timeout: 8000 }); add('docker-engine', 'Docker 引擎', 'ok', version.trim()); }
@@ -61,7 +62,7 @@ export async function checkEnvironment(input, services = {}) {
     try { const response = await fetchImpl(url, { signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(8000)]) : AbortSignal.timeout(8000) }); await response.body?.cancel(); if (!response.ok) throw new Error(); add(id, label, 'ok', '连接正常'); }
     catch { add(id, label, 'error', '无法连接下载源', '检查网络、代理与防火墙后点击重新检测。'); }
   })());
-  for (const [port, label] of [...(options.frontend !== 'none' ? [[5173, '前端端口 5173']] : []), ...(options.backend !== 'none' ? [[8080, '后端端口 8080']] : []), ...(options.database !== 'none' ? [[options.database === 'mysql' ? 3306 : 5432, '数据库端口']] : [])]) tasks.push((async () => {
+  for (const [port, label] of [...(options.frontend !== 'none' ? [[5173, '前端端口 5173']] : []), ...(options.backend !== 'none' ? [[8080, '后端端口 8080']] : []), ...(database ? [[database.port, '数据库端口']] : [])]) tasks.push((async () => {
     const available = await probePort(port);
     add(`port-${port}`, label, available ? 'ok' : 'warning', available ? `${port} 可用` : `${port} 已占用或无法绑定`, '启动前停止占用端口的服务；数据库可在生成的 .env 中修改 DB_PORT。');
   })());

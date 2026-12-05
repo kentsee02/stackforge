@@ -4,7 +4,7 @@ import { mkdtemp, readFile, readdir, rm, mkdir, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { download, generateProject } from '../../src/generation/generator.mjs';
-import { validateOptions } from '../../src/generation/catalog.mjs';
+import { catalog, composeDatabase, validateOptions } from '../../src/generation/catalog.mjs';
 import { extractZip } from '../../src/generation/zip.mjs';
 import { createApp } from '../../src/http/server.mjs';
 import { request } from 'node:http';
@@ -51,8 +51,8 @@ test('all supported stack combinations produce connected, parseable projects', a
   let count = 0;
   let nestOnlyInstalls = 0;
   const databaseIds = new Set();
-  for (const frontend of ['vue', 'react', 'none']) for (const backend of ['spring', 'express', 'nestjs', 'fastapi', 'none']) for (const database of ['mysql', 'postgres', 'none']) {
-    if (frontend === 'none' && backend === 'none' || backend === 'none' && database !== 'none') continue;
+  for (const { id: frontend } of catalog.frontend) for (const { id: backend, databases } of catalog.backend) for (const database of databases) {
+    if (frontend === 'none' && backend === 'none') continue;
     const name = `project-${count++}`;
     const install = frontend === 'none' && backend === 'nestjs';
     const result = await generateProject({ ...base, parentDir: parent, name, frontend, backend, database, install }, () => {}, {
@@ -93,12 +93,12 @@ test('all supported stack combinations produce connected, parseable projects', a
       assert.equal(Boolean(nest.dependencies.pg), database === 'postgres');
       assert.equal(Boolean(nest.dependencies.mysql2), database === 'mysql');
       assert.equal(Boolean(nest.devDependencies['@types/pg']), database === 'postgres');
-      assert.match(await readFile(join(result.path, 'scripts/dev.mjs'), 'utf8'), /launch\(process\.execPath, \[npmCli, 'run', 'dev'\], join\(root, 'backend'\)\)/);
+      assert.match(await readFile(join(result.path, 'scripts/dev.mjs'), 'utf8'), /launch\(npmExecutable, npmArgs, join\(root, 'backend'\)\)/);
       const controller = await readFile(join(result.path, 'backend/src/health.controller.ts'), 'utf8');
       assert.equal(controller.includes("@Get('db')"), database !== 'none');
       if (database !== 'none') assert.match(await readFile(join(result.path, 'backend/src/database.service.ts'), 'utf8'), /SELECT 1/);
     }
-    if (database !== 'none') {
+    if (composeDatabase(database)) {
       const env = await readFile(join(result.path, '.env'), 'utf8');
       assert.match(env, /DB_PASSWORD=[0-9a-f]{48}/);
       const compose = await readFile(join(result.path, 'compose.yaml'), 'utf8');
@@ -118,14 +118,21 @@ test('all supported stack combinations produce connected, parseable projects', a
       assert.match(await readFile(join(result.path, 'frontend/src/App.test.' + (frontend === 'vue' ? 'ts' : 'tsx')), 'utf8'), /renders the project heading/);
     }
     if (pkg.workspaces) assert.match(pkg.scripts.test, /--workspaces/);
+    if (database === 'sqlite') {
+      assert.equal(manifest.databaseId, undefined);
+      assert.equal(pkg.scripts['db:up'], undefined);
+      await assert.rejects(readFile(join(result.path, 'compose.yaml')), { code: 'ENOENT' });
+      assert.match(await readFile(join(result.path, '.gitignore'), 'utf8'), /^\/backend\/data\/\*\.sqlite$/m);
+    }
   }
-  assert.equal(count, 38);
+  assert.equal(count, 41);
   assert.equal(nestOnlyInstalls, 3);
 });
 
 test('rejects unsafe project inputs and invalid combinations', () => {
   for (const name of ['../escape', 'con', 'nul', 'hello;whoami', 'Hello', 'a', 'a/b']) assert.throws(() => validateOptions({ ...base, name, parentDir: tmpdir() }));
   assert.throws(() => validateOptions({ ...base, parentDir: tmpdir(), backend: 'none' }), /数据库/);
+  assert.throws(() => validateOptions({ ...base, parentDir: tmpdir(), database: 'sqlite' }), /数据库/);
   assert.throws(() => validateOptions({ ...base, parentDir: tmpdir(), groupId: 'com.class' }), /包名/);
   assert.throws(() => validateOptions({ ...base, parentDir: tmpdir(), install: 'true' }), /布尔/);
 });

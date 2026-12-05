@@ -3,6 +3,7 @@ import { createWriteStream } from 'node:fs';
 import { mkdir, mkdtemp, rm, stat } from 'node:fs/promises';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+import { composeDatabase } from '../generation/catalog.mjs';
 import { archiveLimit, postgresArchiveLimit } from '../database/backup/archive.mjs';
 import { streamBackupFile } from '../database/backup/payload.mjs';
 import { hasImportedCompose } from '../database/docker/imported-database.mjs';
@@ -131,7 +132,7 @@ export function createDatabaseArchiveRoutes({ database, managedProjects, runtime
       return send(res, 409, { error: 'Preview a verified StackForge backup before restoring.' });
     }
     const project = managedProjects().find(item => item.id === id);
-    if (!project || (project.database === 'none' && !await hasImportedCompose(project))) return send(res, 404, { error: 'This project has no database.' });
+    if (!project || (!composeDatabase(project.database) && !await hasImportedCompose(project))) return send(res, 404, { error: 'This project has no Compose database.' });
     if (database.transferBlocked(project)) {
       return send(res, 409, { error: 'Wait for the current project operation to finish.' });
     }

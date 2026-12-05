@@ -3,6 +3,7 @@ import { lstat, opendir, realpath } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { parseEnv } from 'node:util';
 import { isIP } from 'node:net';
+import { composeDatabase } from '../generation/catalog.mjs';
 import { dotnetJson, localText } from '../projects/detection/project-detection.mjs';
 import { scanProjectServices } from '../projects/detection/project-services.mjs';
 import { composeConfigFiles as composeFiles, databaseEnvironmentFiles as envFiles, dotnetSettingsFile, jvmSettingsFile } from '../projects/detection/repository-layout.mjs';
@@ -211,6 +212,8 @@ export async function discoverDatabases(project, { includeConnections = false, i
       const source = pathLabel(directory, file);
       if (sqlalchemySources.has(source)) continue;
       const text = await projectText(folder, file);
+      const sqliteUrls = [...text.matchAll(/^(?:[A-Za-z_]\w*)\s*=\s*(['"])(sqlite:\/\/\/[^'"\r\n]+)\1\s*$/gm)].slice(0, 8);
+      for (const [index, match] of sqliteUrls.entries()) add(directory, file, `sqlite-url-${index + 1}`, connection(match[2]));
       if (!/^(?:from\s+sqlalchemy(?:\.ext\.asyncio)?\s+import\b|import\s+sqlalchemy\b)/m.test(text) || !/\bcreate_(?:async_)?engine\s*\(/.test(text)) continue;
       const dialects = new Set([...text.matchAll(/['"]((?:postgres(?:ql)?|mysql)\+[a-z][a-z0-9_]*)\:\/\//gi)].map(match => engines[sqlalchemyScheme.exec(match[1])?.[1]?.toLowerCase()]));
       const connectionFields = dialects.size === 1 && dialects.has('mysql') && sqlAlchemyMysqlFields(text);
@@ -415,7 +418,7 @@ export async function discoverDatabases(project, { includeConnections = false, i
       }
     }
   }
-  if (['mysql', 'postgres'].includes(project.database) && ![...findings.values()].some(item => item.kind === 'compose' && item.directory === '.')) {
+  if (composeDatabase(project.database) && ![...findings.values()].some(item => item.kind === 'compose' && item.directory === '.')) {
     add('.', 'stackforge.json', 'database', { engine: project.database, kind: 'compose', status: 'unverified' });
   }
   const requirements = [...findings.values()].sort((a, b) => a.source.localeCompare(b.source) || a.id.localeCompare(b.id));

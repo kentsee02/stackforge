@@ -2,7 +2,7 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { basename, dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { absoluteDirectory } from '../platform/paths.mjs';
-import { validateOptions } from '../generation/catalog.mjs';
+import { composeDatabase, validateOptions } from '../generation/catalog.mjs';
 import { validFrameworks } from './detection/project-detection.mjs';
 import { detectFrameworks } from './detection/project-services.mjs';
 import { recordedIdentity } from '../platform/project-identity.mjs';
@@ -43,10 +43,11 @@ function withoutImport(value, id) {
 }
 
 export function defaultPorts(project) {
+  const database = composeDatabase(project.database);
   return {
     ...(project.frontend !== 'none' && { frontend: 5173 }),
     ...(project.backend !== 'none' && { backend: 8080 }),
-    ...(project.database !== 'none' && { database: project.database === 'mysql' ? 3306 : 5432 })
+    ...(database && { database: database.port })
   };
 }
 
