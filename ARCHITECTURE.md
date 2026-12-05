@@ -14,7 +14,7 @@ StackForge is a local development tool for creating, importing, and running proj
 ### 1.1 Current product scope
 
 - **Create project** generates a selected frontend, backend, and database stack in a new directory. This workflow includes templates, preflight, resumable generation, dependency installation, and optional Git initialization and GitHub publishing.
-- Generated Spring Boot, Express, NestJS, FastAPI, and ASP.NET Core backends support PostgreSQL, MySQL, and SQL Server. FastAPI and ASP.NET Core also support SQLite. See the [current creation acceptance cases](docs/CREATED-STACK-TESTS.md).
+- Generated Spring Boot, Express, NestJS, FastAPI, and ASP.NET Core backends support PostgreSQL, MySQL, SQL Server, and SQLite. See the [current creation acceptance cases](docs/CREATED-STACK-TESTS.md).
 - **Projects** supports local import and GitHub HTTPS clone, discovery, startup preflight, startup and dependency settings, start and stop, logs, diagnostic report export, checks, Git status, and eligible database operations.
 - The [v0.32.0 product baseline](docs/PRODUCT-BASELINE-v0.32.0.md) records supported combinations, prerequisites, limits, and verified behavior. These are the capabilities to preserve during refactoring.
 

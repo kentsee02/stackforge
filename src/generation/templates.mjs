@@ -34,7 +34,7 @@ test('renders the project heading and initial status', async () => {
 }
 
 function nodeDatabase(database) {
-  if (database === 'none') return;
+  if (!composeDatabase(database)) return;
   if (database === 'sqlserver') return {
     driver: 'mssql', types: '@types/mssql', source: "import sql from 'mssql';",
     pool: `new sql.ConnectionPool({
@@ -71,16 +71,48 @@ export function nodeDatabasePackages(database) {
   return config ? [config.driver, ...(config.types ? [config.types] : [])] : [];
 }
 
+const nodeSqliteSource = `import { mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { fileURLToPath } from 'node:url';
+
+const databasePath = fileURLToPath(new URL('../data/app.sqlite', import.meta.url));
+
+export function initializeDatabase(file = databasePath) {
+  mkdirSync(dirname(file), { recursive: true });
+  const database = new DatabaseSync(file);
+  try {
+    database.exec('PRAGMA busy_timeout = 3000');
+    database.exec('CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY, body TEXT NOT NULL)');
+  } finally {
+    database.close();
+  }
+}
+
+export function checkDatabase(file = databasePath) {
+  const database = new DatabaseSync(file, { readOnly: true });
+  try {
+    database.exec('PRAGMA busy_timeout = 3000');
+    database.prepare('SELECT COUNT(*) FROM notes').get();
+  } finally {
+    database.close();
+  }
+}
+`;
+
 export function expressFiles(options, versions) {
   const db = options.database;
   const database = nodeDatabase(db);
-  const databaseCode = database ? `${database.source}\nconst pool = ${database.pool};\n${database.onError ? database.onError('pool') + '\n' : ''}` : '';
+  const sqlite = db === 'sqlite';
+  const databaseCode = sqlite ? "import { checkDatabase } from './sqlite.js';\n" : database ? `${database.source}\nconst pool = ${database.pool};\n${database.onError ? database.onError('pool') + '\n' : ''}` : '';
+  const node = sqlite ? 'node --experimental-sqlite' : 'node';
   return {
-    'backend/package.json': json({ name: `${options.name}-api`, private: true, version: '0.1.0', type: 'module', scripts: { dev: 'tsx watch src/server.ts', build: 'tsc -p tsconfig.json', start: 'node dist/server.js', test: 'npm run build && node --test test/health.test.mjs' }, dependencies: { express: versions.express, ...(database && { [database.driver]: versions[database.driver] }) }, devDependencies: { typescript: versions.typescript, tsx: versions.tsx, '@types/node': versions['@types/node'], '@types/express': versions['@types/express'], ...(database?.types && { [database.types]: versions[database.types] }) } }),
+    'backend/package.json': json({ name: `${options.name}-api`, private: true, version: '0.1.0', type: 'module', scripts: { dev: sqlite ? `${node} --watch --import tsx src/server.ts` : 'tsx watch src/server.ts', build: 'tsc -p tsconfig.json', start: `${node} dist/server.js`, test: `npm run build && ${node} --test test/health.test.mjs` }, dependencies: { express: versions.express, ...(database && { [database.driver]: versions[database.driver] }) }, devDependencies: { typescript: versions.typescript, tsx: versions.tsx, '@types/node': versions['@types/node'], '@types/express': versions['@types/express'], ...(database?.types && { [database.types]: versions[database.types] }) } }),
     'backend/tsconfig.json': json({ compilerOptions: { target: 'ES2022', module: 'NodeNext', rootDir: 'src', outDir: 'dist', types: ['node'], strict: true, skipLibCheck: true, sourceMap: true }, include: ['src/**/*.ts'] }),
-    'backend/src/app.ts': `import express from 'express';\n${databaseCode}\nexport const app = express();\napp.use(express.json());\napp.get('/api/health', (_req, res) => res.json({ status: 'ok', message: 'Hello, ${options.name}! The frontend and backend are connected.' }));\n${database ? `app.get('/api/db', async (_req, res) => {\n  try { await ${database.check('pool')}; res.json({ status: 'ok', database: '${db}' }); }\n  catch { res.status(503).json({ status: 'unavailable', message: 'Check the database container and environment variables.' }); }\n});\nexport const closeDatabase = () => ${database.close('pool')};\n` : ''}`,
+    ...(sqlite && { 'backend/src/sqlite.ts': nodeSqliteSource }),
+    'backend/src/app.ts': `import express from 'express';\n${databaseCode}\nexport const app = express();\napp.use(express.json());\napp.get('/api/health', (_req, res) => res.json({ status: 'ok', message: 'Hello, ${options.name}! The frontend and backend are connected.' }));\n${db === 'none' ? '' : `app.get('/api/db', async (_req, res) => {\n  try { ${sqlite ? 'checkDatabase()' : 'await ' + database.check('pool')}; res.json({ status: 'ok', database: '${db}' }); }\n  catch { res.status(503).json({ status: 'unavailable', message: '${sqlite ? 'Check the SQLite file and its permissions.' : 'Check the database container and environment variables.'}' }); }\n});\n${database ? `export const closeDatabase = () => ${database.close('pool')};\n` : ''}`}`,
     'backend/src/server.ts': `import { app${database ? ', closeDatabase' : ''} } from './app.js';
-const port = Number(process.env.STACKFORGE_BACKEND_PORT || 8080);
+${sqlite ? "import { initializeDatabase } from './sqlite.js';\n\ninitializeDatabase();\n" : ''}const port = Number(process.env.STACKFORGE_BACKEND_PORT || 8080);
 const server = app.listen(port, '127.0.0.1', () => console.log('API: http://127.0.0.1:' + port + '/api/health'));
 async function shutdown() {
   server.close();
@@ -95,14 +127,18 @@ import { app${database ? ', closeDatabase' : ''} } from '../dist/app.js';`, `  c
     await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));${database ? '\n    await closeDatabase();' : ''}
   });
   await once(server, 'listening');
-  const url = 'http://127.0.0.1:' + server.address().port;`)
+  const url = 'http://127.0.0.1:' + server.address().port;`, sqlite)
   };
 }
 
-function apiHealthTest(name, imports, setup) {
+function apiHealthTest(name, imports, setup, sqlite) {
   return `import assert from 'node:assert/strict';
 import { test } from 'node:test';
-${imports}
+${imports}${sqlite ? `
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { checkDatabase, initializeDatabase } from '../dist/sqlite.js';` : ''}
 
 test('GET /api/health responds without a database connection', async t => {
 ${setup}
@@ -110,11 +146,23 @@ ${setup}
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { status: 'ok', message: 'Hello, ${name}! The frontend and backend are connected.' });
 });
+${sqlite ? `
+test('creates and queries an isolated SQLite database', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'sqlite-tests-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const file = join(directory, 'test.sqlite');
+  initializeDatabase(file);
+  checkDatabase(file);
+});
+` : ''}
 `;
 }
 
 export function nestFiles(options, versions) {
   const database = nodeDatabase(options.database);
+  const sqlite = options.database === 'sqlite';
+  const withDatabase = Boolean(database || sqlite);
+  const node = sqlite ? 'node --experimental-sqlite' : 'node';
   const dependencies = ['@nestjs/common', '@nestjs/core', '@nestjs/platform-express', 'reflect-metadata', 'rxjs'];
   const devDependencies = ['@nestjs/cli', '@types/node', 'typescript'];
   if (database) dependencies.push(database.driver);
@@ -124,7 +172,7 @@ export function nestFiles(options, versions) {
   return {
     'backend/package.json': json({
       name: `${options.name}-api`, private: true, version: '0.1.0', type: 'module',
-      scripts: { dev: 'nest start --watch', build: 'nest build', start: 'node dist/main.js', test: 'npm run build && node --test test/health.test.mjs' },
+      scripts: { dev: sqlite ? `nest start --watch --exec "${node}"` : 'nest start --watch', build: 'nest build', start: `${node} dist/main.js`, test: `npm run build && ${node} --test test/health.test.mjs` },
       dependencies: resolved(dependencies), devDependencies: resolved(devDependencies)
     }),
     'backend/nest-cli.json': json({ sourceRoot: 'src', compilerOptions: { tsConfigPath: 'tsconfig.json', deleteOutDir: true } }),
@@ -133,7 +181,7 @@ import { NestFactory } from '@nestjs/core';
 import { AppModule } from '../dist/app.module.js';`, `  const app = await NestFactory.create(AppModule, { logger: false });
   t.after(() => app.close());
   await app.listen(0, '127.0.0.1');
-  const url = await app.getUrl();`),
+  const url = await app.getUrl();`, sqlite),
     'backend/tsconfig.json': json({
       compilerOptions: {
         target: 'ES2022', module: 'NodeNext', rootDir: 'src', outDir: 'dist', types: ['node'],
@@ -144,9 +192,10 @@ import { AppModule } from '../dist/app.module.js';`, `  const app = await NestFa
     'backend/src/main.ts': `import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module.js';
+${sqlite ? "import { initializeDatabase } from './sqlite.js';\n" : ''}
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  ${sqlite ? 'initializeDatabase();\n  ' : ''}const app = await NestFactory.create(AppModule);
   app.enableShutdownHooks();
   const port = Number(process.env.STACKFORGE_BACKEND_PORT || 8080);
   await app.listen(port, '127.0.0.1');
@@ -157,20 +206,20 @@ void bootstrap();
 `,
     'backend/src/app.module.ts': `import { Module } from '@nestjs/common';
 import { HealthController } from './health.controller.js';
-${database ? "import { DatabaseService } from './database.service.js';\n" : ''}
+${withDatabase ? "import { DatabaseService } from './database.service.js';\n" : ''}
 @Module({
-  controllers: [HealthController],${database ? '\n  providers: [DatabaseService],' : ''}
+  controllers: [HealthController],${withDatabase ? '\n  providers: [DatabaseService],' : ''}
 })
 export class AppModule {}
 `,
-    'backend/src/health.controller.ts': `import { Controller, Get${database ? ', ServiceUnavailableException' : ''} } from '@nestjs/common';
-${database ? "import { DatabaseService } from './database.service.js';\n" : ''}
+    'backend/src/health.controller.ts': `import { Controller, Get${withDatabase ? ', ServiceUnavailableException' : ''} } from '@nestjs/common';
+${withDatabase ? "import { DatabaseService } from './database.service.js';\n" : ''}
 @Controller('api')
 export class HealthController {
-${database ? '  constructor(private readonly database: DatabaseService) {}\n\n' : ''}  @Get('health')
+${withDatabase ? '  constructor(private readonly database: DatabaseService) {}\n\n' : ''}  @Get('health')
   health() {
     return { status: 'ok', message: 'Hello, ${options.name}! The frontend and backend are connected.' };
-  }${database ? `
+  }${withDatabase ? `
 
   @Get('db')
   async databaseHealth() {
@@ -180,12 +229,25 @@ ${database ? '  constructor(private readonly database: DatabaseService) {}\n\n' 
     } catch {
       throw new ServiceUnavailableException({
         status: 'unavailable',
-        message: 'Check the database container and environment variables.',
+        message: '${sqlite ? 'Check the SQLite file and its permissions.' : 'Check the database container and environment variables.'}',
       });
     }
   }` : ''}
 }
 `,
+    ...(sqlite && {
+      'backend/src/sqlite.ts': nodeSqliteSource,
+      'backend/src/database.service.ts': `import { Injectable } from '@nestjs/common';
+import { checkDatabase } from './sqlite.js';
+
+@Injectable()
+export class DatabaseService {
+  check() {
+    checkDatabase();
+  }
+}
+`
+    }),
     ...(database && { 'backend/src/database.service.ts': `import { Injectable, type OnApplicationShutdown } from '@nestjs/common';
 ${database.source}
 
@@ -361,8 +423,8 @@ export function generatedReadme(options) {
     '## Next steps', '',
     ...(hasNodeBackend(options.backend) ? [`Run npm run build to build the ${options.backend === 'nestjs' ? 'NestJS' : 'Express'} backend${options.frontend === 'none' ? '' : ' and the frontend'}.`, ''] :
       options.frontend !== 'none' ? ['Run npm run build to check the frontend production build.', ''] : []),
-    ...(options.frontend !== 'none' || hasNodeBackend(options.backend) ? ['Run npm test in the project root to test the JavaScript and TypeScript workspaces. These tests run without a database.', ''] : []),
-    ...(options.backend === 'spring' ? ['Run ./mvnw test in backend/ (mvnw.cmd test on Windows) to test the backend.', ''] : []),
+    ...(options.frontend !== 'none' || hasNodeBackend(options.backend) ? [`Run npm test in the project root to test the JavaScript and TypeScript workspaces. ${hasNodeBackend(options.backend) && options.database === 'sqlite' ? 'The backend tests use a temporary SQLite file.' : 'These tests run without a database.'}`, ''] : []),
+    ...(options.backend === 'spring' ? [`Run ./mvnw test in backend/ (mvnw.cmd test on Windows) to test the backend.${options.database === 'sqlite' ? ' The tests use a temporary SQLite file.' : ''}`, ''] : []),
     ...(python ? [`Run npm test to test the FastAPI HTTP endpoints. ${options.database === 'sqlite' ? 'The tests use a temporary SQLite file.' : 'The tests run without a database.'} Dependencies are locked in backend/uv.lock when uv sync finishes.`, ''] : []),
     ...(dotnet ? [`Run npm run build or npm test to build the .NET solution and run its HTTP tests. ${options.database === 'sqlite' ? 'The tests use a temporary SQLite file.' : 'The tests run without a database.'} NuGet records resolved packages in the generated lockfiles.`, ''] : []),
     'This is a development starter. Add business logic, authentication, and deployment configuration for your project.', ''

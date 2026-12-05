@@ -12,6 +12,7 @@ import { assertDirectoryIdentity, directoryIdentity, sameDirectory } from '../pl
 import { json, frontendFiles, expressFiles, nestFiles, nodeDatabasePackages, databaseFiles, devScript, generatedReadme } from './templates.mjs';
 import { fastapiFiles } from './fastapi-template.mjs';
 import { aspnetFiles } from './aspnet-template.mjs';
+import { springSqliteFiles, sqliteJdbcVersion } from './spring-sqlite-template.mjs';
 
 const promotedProjectChanged = '已创建的项目位置或标识发生变化，已停止恢复。';
 
@@ -136,8 +137,9 @@ export async function generateProject(input, report = () => {}, services = {}) {
       await save();
       }
       const packageName = options.groupId + '.app';
+      const sqlite = options.database === 'sqlite';
       const javaDriver = { mysql: 'mysql', postgres: 'postgresql', sqlserver: 'sqlserver' }[options.database];
-      const dependencies = ['web', ...(javaDriver ? ['jdbc', javaDriver] : [])];
+      const dependencies = ['web', ...(options.database !== 'none' ? ['jdbc'] : []), ...(javaDriver ? [javaDriver] : [])];
       const query = new URLSearchParams({ type: 'maven-project', language: 'java', bootVersion: boot, javaVersion: '21', groupId: options.groupId, artifactId: `${options.name}-api`, name: 'Application', packageName, packaging: 'jar', dependencies: dependencies.join(',') });
       const cachePath = join(staging, '.stackforge-cache/spring.zip');
       let zip;
@@ -155,11 +157,20 @@ export async function generateProject(input, report = () => {}, services = {}) {
         const pomPath = join(staging, 'backend/pom.xml');
         const pom = await readFile(pomPath, 'utf8');
         if (!pom.includes('</dependencies>')) throw new Error('Spring 项目的 Maven 配置不完整。');
-        await writeFile(pomPath, pom.replace('</dependencies>', '\t<dependency>\n\t\t<groupId>com.h2database</groupId>\n\t\t<artifactId>h2</artifactId>\n\t\t<scope>test</scope>\n\t</dependency>\n\t</dependencies>'));
-        await put(staging, { 'backend/src/test/resources/application.properties': 'spring.datasource.url=jdbc:h2:mem:stackforge_test;DB_CLOSE_DELAY=-1\nspring.datasource.username=sa\nspring.datasource.password=\n' });
+        const dependency = sqlite
+          ? `<groupId>org.xerial</groupId>\n\t\t<artifactId>sqlite-jdbc</artifactId>\n\t\t<version>${sqliteJdbcVersion}</version>`
+          : '<groupId>com.h2database</groupId>\n\t\t<artifactId>h2</artifactId>\n\t\t<scope>test</scope>';
+        await writeFile(pomPath, pom.replace('</dependencies>', `\t<dependency>\n\t\t${dependency}\n\t</dependency>\n\t</dependencies>`));
+        if (sqlite) {
+          versions.sqliteJdbc = sqliteJdbcVersion;
+          await save();
+          await put(staging, springSqliteFiles(packageName));
+        } else await put(staging, { 'backend/src/test/resources/application.properties': 'spring.datasource.url=jdbc:h2:mem:stackforge_test;DB_CLOSE_DELAY=-1\nspring.datasource.username=sa\nspring.datasource.password=\n' });
       }
       let properties = 'spring.application.name=' + options.name + '\nserver.address=127.0.0.1\nserver.port=${STACKFORGE_BACKEND_PORT:8080}\n';
-      if (options.database === 'sqlserver') {
+      if (sqlite) {
+        properties += 'spring.datasource.url=jdbc:sqlite:data/app.sqlite\n';
+      } else if (options.database === 'sqlserver') {
         properties += 'spring.datasource.url=jdbc:sqlserver://127.0.0.1:${DB_PORT:1433};databaseName=app;encrypt=true;trustServerCertificate=true;loginTimeout=3;socketTimeout=5000\nspring.datasource.username=sa\nspring.datasource.password=${DB_PASSWORD}\nspring.datasource.hikari.connection-timeout=5000\n';
       } else if (javaDriver) {
         properties += 'spring.datasource.url=jdbc:' + javaDriver + '://${DB_HOST:127.0.0.1}:${DB_PORT:' + containerDatabase.port + '}/${DB_NAME:app}\nspring.datasource.username=${DB_USER:app}\nspring.datasource.password=${DB_PASSWORD}\n';
@@ -167,7 +178,7 @@ export async function generateProject(input, report = () => {}, services = {}) {
       const path = 'backend/src/main/java/' + packageName.replaceAll('.', '/') + '/HealthController.java';
       await put(staging, {
         'backend/src/main/resources/application.properties': properties,
-        [path]: `package ${packageName};\n\nimport java.util.Map;\nimport org.springframework.web.bind.annotation.GetMapping;\nimport org.springframework.web.bind.annotation.RestController;\n${options.database === 'none' ? '' : 'import org.springframework.jdbc.core.JdbcTemplate;\nimport org.springframework.http.ResponseEntity;\n'}\n@RestController\npublic class HealthController {\n${options.database === 'none' ? '' : '    private final JdbcTemplate jdbc;\n    public HealthController(JdbcTemplate jdbc) { this.jdbc = jdbc; }\n'}    @GetMapping("/api/health")\n    public Map<String, String> health() { return Map.of("status", "ok", "message", "Hello, ${options.name}! The frontend and backend are connected."); }\n${options.database === 'none' ? '' : `    @GetMapping("/api/db")\n    public ResponseEntity<Map<String, String>> database() {\n        try { jdbc.queryForObject("SELECT 1", Integer.class); return ResponseEntity.ok(Map.of("status", "ok", "database", "${options.database}")); }\n        catch (Exception ex) { return ResponseEntity.status(503).body(Map.of("status", "unavailable")); }\n    }\n`}}\n`
+        [path]: `package ${packageName};\n\nimport java.util.Map;\nimport org.springframework.web.bind.annotation.GetMapping;\nimport org.springframework.web.bind.annotation.RestController;\n${options.database === 'none' ? '' : 'import org.springframework.jdbc.core.JdbcTemplate;\nimport org.springframework.http.ResponseEntity;\n'}\n@RestController\npublic class HealthController {\n${options.database === 'none' ? '' : '    private final JdbcTemplate jdbc;\n    public HealthController(JdbcTemplate jdbc) { this.jdbc = jdbc; }\n'}    @GetMapping("/api/health")\n    public Map<String, String> health() { return Map.of("status", "ok", "message", "Hello, ${options.name}! The frontend and backend are connected."); }\n${options.database === 'none' ? '' : `    @GetMapping("/api/db")\n    public ResponseEntity<Map<String, String>> database() {\n        try { jdbc.queryForObject("${sqlite ? 'SELECT COUNT(*) FROM notes' : 'SELECT 1'}", Integer.class); return ResponseEntity.ok(Map.of("status", "ok", "database", "${options.database}")); }\n        catch (Exception ex) { return ResponseEntity.status(503).body(Map.of("status", "unavailable")); }\n    }\n`}}\n`
       });
     } else if (options.backend === 'express') await put(staging, expressFiles(options, versions));
     else if (nest) await put(staging, nestFiles(options, versions));

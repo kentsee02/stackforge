@@ -94,11 +94,17 @@ test('all supported stack combinations produce connected, parseable projects', a
       assert.equal(manifest.versions.springBoot, '3.5.0');
       const settings = await readFile(join(result.path, 'backend/src/main/resources/application.properties'), 'utf8');
       assert.equal(settings.includes('jdbc:sqlserver://127.0.0.1:${DB_PORT:1433};databaseName=app'), database === 'sqlserver');
+      if (database === 'sqlite') {
+        assert.match(settings, /^spring\.datasource\.url=jdbc:sqlite:data\/app\.sqlite$/m);
+        const pom = await readFile(join(result.path, 'backend/pom.xml'), 'utf8');
+        assert.match(pom, /<artifactId>sqlite-jdbc<\/artifactId>/);
+        assert.ok(manifest.versions.sqliteJdbc);
+      }
     }
     if (backend === 'express') {
       const express = JSON.parse(await readFile(join(result.path, 'backend/package.json'), 'utf8'));
-      assert.match(express.scripts.dev, /tsx watch src\/server\.ts/);
-      assert.match(express.scripts.test, /node --test/);
+      assert.match(express.scripts.dev, database === 'sqlite' ? /node --experimental-sqlite --watch --import tsx src\/server\.ts/ : /tsx watch src\/server\.ts/);
+      assert.match(express.scripts.test, /node (?:--experimental-sqlite )?--test/);
       assert.equal(express.devDependencies.typescript, manifest.versions.typescript);
       assert.equal(Boolean(express.devDependencies['@types/pg']), database === 'postgres');
       assert.equal(Boolean(express.dependencies.mssql && express.devDependencies['@types/mssql']), database === 'sqlserver');
@@ -112,7 +118,7 @@ test('all supported stack combinations produce connected, parseable projects', a
       assert.equal(nest.dependencies['@nestjs/common'], nest.dependencies['@nestjs/core']);
       assert.equal(nest.dependencies['@nestjs/platform-express'], nest.dependencies['@nestjs/core']);
       assert.equal(nest.devDependencies.typescript, manifest.versions.typescript);
-      assert.match(nest.scripts.test, /node --test/);
+      assert.match(nest.scripts.test, /node (?:--experimental-sqlite )?--test/);
       assert.equal(Boolean(nest.dependencies.pg), database === 'postgres');
       assert.equal(Boolean(nest.dependencies.mysql2), database === 'mysql');
       assert.equal(Boolean(nest.dependencies.mssql && nest.devDependencies['@types/mssql']), database === 'sqlserver');
@@ -120,7 +126,7 @@ test('all supported stack combinations produce connected, parseable projects', a
       assert.match(await readFile(join(result.path, 'scripts/dev.mjs'), 'utf8'), /launch\(npmExecutable, npmArgs, join\(root, 'backend'\)\)/);
       const controller = await readFile(join(result.path, 'backend/src/health.controller.ts'), 'utf8');
       assert.equal(controller.includes("@Get('db')"), database !== 'none');
-      if (database !== 'none') assert.match(await readFile(join(result.path, 'backend/src/database.service.ts'), 'utf8'), /SELECT 1/);
+      if (database !== 'none') assert.match(await readFile(join(result.path, 'backend/src/database.service.ts'), 'utf8'), database === 'sqlite' ? /checkDatabase\(\)/ : /SELECT 1/);
     }
     if (composeDatabase(database)) {
       const env = await readFile(join(result.path, '.env'), 'utf8');
@@ -147,16 +153,21 @@ test('all supported stack combinations produce connected, parseable projects', a
       assert.equal(pkg.scripts['db:up'], undefined);
       await assert.rejects(readFile(join(result.path, 'compose.yaml')), { code: 'ENOENT' });
       assert.match(await readFile(join(result.path, '.gitignore'), 'utf8'), /^\/backend\/data\/\*\.sqlite$/m);
+      if (['express', 'nestjs'].includes(backend)) {
+        const source = await readFile(join(result.path, 'backend/src/sqlite.ts'), 'utf8');
+        assert.match(source, /from 'node:sqlite'/);
+        assert.match(source, /SELECT COUNT\(\*\) FROM notes/);
+      }
     }
   }
-  assert.equal(count, 68);
-  assert.equal(nestOnlyInstalls, 4);
+  assert.equal(count, 77);
+  assert.equal(nestOnlyInstalls, 5);
 });
 
 test('rejects unsafe project inputs and invalid combinations', () => {
   for (const name of ['../escape', 'con', 'nul', 'hello;whoami', 'Hello', 'a', 'a/b']) assert.throws(() => validateOptions({ ...base, name, parentDir: tmpdir() }));
   assert.throws(() => validateOptions({ ...base, parentDir: tmpdir(), backend: 'none' }), /数据库/);
-  assert.throws(() => validateOptions({ ...base, parentDir: tmpdir(), database: 'sqlite' }), /数据库/);
+  assert.throws(() => validateOptions({ ...base, parentDir: tmpdir(), backend: 'none', database: 'sqlite' }), /数据库/);
   assert.throws(() => validateOptions({ ...base, parentDir: tmpdir(), groupId: 'com.class' }), /包名/);
   assert.throws(() => validateOptions({ ...base, parentDir: tmpdir(), install: 'true' }), /布尔/);
 });

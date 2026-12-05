@@ -25,6 +25,7 @@ const engines = Object.assign(Object.create(null), { postgres: 'postgres', postg
 const ports = { postgres: 5432, mysql: 3306, sqlserver: 1433, mongodb: 27017, redis: 6379 };
 const sqlalchemyScheme = /^(postgres(?:ql)?|mysql)\+[a-z][a-z0-9_]*$/i;
 const prismaConfigs = ['ts', 'js', 'mts', 'mjs', 'cts', 'cjs'].flatMap(ext => [`prisma.config.${ext}`, `.config/prisma.${ext}`]);
+const nodeSqliteSources = ['sqlite', 'database', 'db'].flatMap(name => ['ts', 'js', 'mjs', 'mts'].map(ext => `${name}.${ext}`));
 const connectionKey = /^(?:[A-Z0-9]+_)*(?:DATABASE_URL|DIRECT_URL|DB_URL|REDIS_(?:URI|URL)|MONGO(?:DB)?_(?:URI|URL))$/i;
 const placeholder = /(?:\$\{|\{\{|<[^>]+>|\b(?:changeme|placeholder|replace[_-]?(?:me|with)|your[_-](?:host|database|db|password)|example\.com)\b)/i;
 const clean = value => String(value ?? '').trim().replace(/^(['"])(.*)\1$/, '$2');
@@ -230,13 +231,25 @@ export async function discoverDatabases(project, { includeConnections = false, i
       sqlalchemySources.add(source);
     }
     const dependencies = { ...manifest?.devDependencies, ...manifest?.dependencies };
+    if (manifest) {
+      const sources = [...nodeSqliteSources.filter(name => files.includes(name)), ...nodeSqliteSources.map(name => 'src/' + name)];
+      const texts = await Promise.all(sources.map(async file => [file, await projectText(folder, file)]));
+      for (const [file, text] of texts) {
+        if (!/\bfrom\s*['"]node:sqlite['"]/.test(text) || !/\bnew\s+DatabaseSync\s*\(/.test(text)) continue;
+        const paths = [...text.matchAll(/\bnew\s+URL\(\s*(['"])(\.{1,2}\/[^'"?#%\r\n]+\.(?:db|sqlite3?))\1\s*,\s*import\.meta\.url\s*\)/gi)].slice(0, 8);
+        for (const [index, match] of paths.entries()) {
+          const path = file.slice(0, file.lastIndexOf('/') + 1) + match[2];
+          add(directory, file, `sqlite-path-${index + 1}`, { engine: 'sqlite', path, status: 'configured' });
+        }
+      }
+    }
     const declared = [
       ['postgres', ['pg', 'postgres']], ['mysql', ['mysql', 'mysql2', 'mariadb']], ['sqlserver', ['mssql', 'tedious']],
       ['sqlite', ['sqlite3', 'better-sqlite3', '@libsql/client']], ['mongodb', ['mongodb', 'mongoose']],
       ['redis', ['redis', '@redis/client', 'ioredis', 'bullmq', 'bull']]
     ];
     for (const [engine, packages] of declared) if (packages.some(name => Object.hasOwn(dependencies, name))) add(directory, 'package.json', engine, { engine, status: 'declared' });
-    for (const [engine, artifact] of [['postgres', 'postgresql'], ['mysql', 'mysql-connector-j'], ['sqlserver', 'mssql-jdbc']]) {
+    for (const [engine, artifact] of [['postgres', 'postgresql'], ['mysql', 'mysql-connector-j'], ['sqlserver', 'mssql-jdbc'], ['sqlite', 'sqlite-jdbc']]) {
       if (pom?.includes(`<artifactId>${artifact}</artifactId>`)) add(directory, 'pom.xml', artifact, { engine, status: 'declared' });
     }
     for (const [file, envValues] of env) {
@@ -394,6 +407,13 @@ export async function discoverDatabases(project, { includeConnections = false, i
               connections.set(id, { postgresHistoryAuth: { user: fields.username, password: fields.password ?? '',
                 sslmode: (fields.sslmode ?? fields['ssl mode'] ?? 'prefer').toLowerCase() } });
             }
+          }
+        }
+        if (jvmSettingsFile.test(file.split('/').at(-1))) {
+          const sqlite = [...text.matchAll(/^\s*(?:spring\.datasource\.url|url)\s*[:=]\s*(['"]?)jdbc:sqlite:([^'"?#;\r\n]+)\1\s*$/gm)].slice(0, 8);
+          for (const [index, match] of sqlite.entries()) {
+            const path = match[2].trim();
+            if (sqlitePath(path, directory)) add(directory, file, `jdbc-sqlite-${index + 1}`, { engine: 'sqlite', path, status: 'configured' });
           }
         }
         const urls = [...text.matchAll(/(?:jdbc:)?(?:postgres(?:ql)?|mysql|mariadb|sqlite|sqlserver|mongodb(?:\+srv)?|rediss?):\/\/[^\s"'<>]+/gi)].slice(0, 16);

@@ -2,6 +2,11 @@
 
 This archive preserves release work and regression notes. Current priorities are in the [product backlog](PRODUCT-BACKLOG.md). Reproducible adapter cases are in the [migration test matrix](MIGRATION-TEST-CASES.md).
 
+## v0.77.0 SQLite for all generated backends
+
+- Add SQLite to Spring Boot, Express, and NestJS. The templates initialize the same project-relative database file as FastAPI and ASP.NET Core.
+- Verify project creation, isolated tests, a live query, file discovery, and recovery of an application row from backup. [Generated stack acceptance](CREATED-STACK-TESTS.md)
+
 ## v0.76.0 Database choices for project creation
 
 - Add PostgreSQL, MySQL, and SQLite to ASP.NET Core.

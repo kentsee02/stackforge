@@ -1,5 +1,7 @@
 import { sqlServerTerms } from '../database/docker/sql-server-development.mjs';
 
+const backendDatabases = ['mysql', 'postgres', 'sqlite', 'sqlserver', 'none'];
+
 export const catalog = {
   frontend: [
     { id: 'vue', name: 'Vue', detail: 'Vue 3 · Vite · TypeScript' },
@@ -7,11 +9,11 @@ export const catalog = {
     { id: 'none', name: '不需要前端', detail: '仅生成后端服务' }
   ],
   backend: [
-    { id: 'spring', name: 'Spring Boot', detail: 'Java 21 · Maven Wrapper', databases: ['mysql', 'postgres', 'sqlserver', 'none'] },
-    { id: 'express', name: 'Express', detail: 'Node.js · TypeScript · REST API', databases: ['mysql', 'postgres', 'sqlserver', 'none'] },
-    { id: 'nestjs', name: 'NestJS', detail: 'Node.js · TypeScript · Modules', databases: ['mysql', 'postgres', 'sqlserver', 'none'] },
-    { id: 'fastapi', name: 'FastAPI', detail: 'Python 3.12 · uv · OpenAPI', databases: ['mysql', 'postgres', 'sqlite', 'sqlserver', 'none'] },
-    { id: 'aspnet', name: 'ASP.NET Core', detail: '.NET 10 LTS · C# · OpenAPI', databases: ['mysql', 'postgres', 'sqlite', 'sqlserver', 'none'] },
+    { id: 'spring', name: 'Spring Boot', detail: 'Java 21 · Maven Wrapper', databases: backendDatabases },
+    { id: 'express', name: 'Express', detail: 'Node.js · TypeScript · REST API', databases: backendDatabases },
+    { id: 'nestjs', name: 'NestJS', detail: 'Node.js · TypeScript · Modules', databases: backendDatabases },
+    { id: 'fastapi', name: 'FastAPI', detail: 'Python 3.12 · uv · OpenAPI', databases: backendDatabases },
+    { id: 'aspnet', name: 'ASP.NET Core', detail: '.NET 10 LTS · C# · OpenAPI', databases: backendDatabases },
     { id: 'none', name: '不需要后端', detail: '仅生成前端应用', databases: ['none'] }
   ],
   database: [

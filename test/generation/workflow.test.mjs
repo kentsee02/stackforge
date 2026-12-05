@@ -84,7 +84,7 @@ test('portable templates whitelist configuration and strip paths, identities and
   assert.throws(() => parseTemplateFile(JSON.stringify({ format: 'stackforge-presets', version: 1, templates: [item, item] }), catalog), /重名/);
   assert.throws(() => parseTemplateFile(' '.repeat(65537)), /64 KB/);
   assert.throws(() => normalizeTemplate({ name: 'bad', config: { ...item.config, backend: 'none', database: 'mysql' } }, catalog));
-  assert.throws(() => normalizeTemplate({ name: 'bad', config: { ...item.config, database: 'sqlite' } }, catalog));
+  assert.equal(normalizeTemplate({ name: 'SQLite', config: { ...item.config, database: 'sqlite' } }, catalog).config.database, 'sqlite');
 });
 
 test('real first commit records the provided local identity and excludes .env', async t => {

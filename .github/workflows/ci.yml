@@ -207,6 +207,14 @@ jobs:
             os: ubuntu-latest
           - case: aspnet-sqlite
             os: windows-2025
+          - case: spring-sqlite
+            os: windows-2025
+          - case: express-sqlite
+            os: windows-2025
+            node: '22.12.0'
+          - case: nestjs-sqlite
+            os: ubuntu-latest
+            node: '22.12.0'
           - case: spring-sqlserver
             os: ubuntu-latest
           - case: express-sqlserver
@@ -219,7 +227,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: ${{ matrix.node || '24' }}
       - if: startsWith(matrix.case, 'fastapi-')
         uses: actions/setup-python@v5
         with:
@@ -234,7 +242,7 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-      - if: matrix.case == 'spring-sqlserver'
+      - if: startsWith(matrix.case, 'spring-')
         uses: actions/setup-java@v4
         with:
           distribution: temurin

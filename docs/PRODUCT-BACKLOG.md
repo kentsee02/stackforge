@@ -31,6 +31,6 @@ The currently prioritized free-service and self-managed acceptance cases are com
 
 ## Completed foundations
 
-As of v0.76.0, all five project generators support PostgreSQL, MySQL, SQL Server, and no database. FastAPI and ASP.NET Core also support an embedded SQLite file. [Acceptance cases](CREATED-STACK-TESTS.md)
+As of v0.77.0, all five project generators support PostgreSQL, MySQL, SQL Server, SQLite, and no database. [Acceptance cases](CREATED-STACK-TESTS.md)
 
 Startup preflight, service-level engine selection, project-owned PostgreSQL and MySQL, and FastAPI entry point discovery shipped in v0.33.0–v0.39.0. The delivery history retains their release details and regression cases.

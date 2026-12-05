@@ -19,6 +19,9 @@ const cases = {
   'aspnet-postgres': { frontend: 'react', backend: 'aspnet', database: 'postgres' },
   'aspnet-mysql': { frontend: 'none', backend: 'aspnet', database: 'mysql' },
   'aspnet-sqlite': { frontend: 'vue', backend: 'aspnet', database: 'sqlite' },
+  'spring-sqlite': { frontend: 'react', backend: 'spring', database: 'sqlite' },
+  'express-sqlite': { frontend: 'none', backend: 'express', database: 'sqlite' },
+  'nestjs-sqlite': { frontend: 'vue', backend: 'nestjs', database: 'sqlite' },
   'spring-sqlserver': { frontend: 'react', backend: 'spring', database: 'sqlserver' },
   'express-sqlserver': { frontend: 'none', backend: 'express', database: 'sqlserver' },
   'nestjs-sqlserver': { frontend: 'vue', backend: 'nestjs', database: 'sqlserver' }
@@ -77,7 +80,10 @@ async function until(callback, label, timeout = 240000) {
 }
 
 async function exerciseSqlite(route, path, backend) {
-  const source = backend === 'aspnet' ? 'backend/Api/appsettings.json' : 'backend/app/database.py';
+  const source = {
+    aspnet: 'backend/Api/appsettings.json', fastapi: 'backend/app/database.py', spring: 'backend/src/main/resources/application.properties',
+    express: 'backend/src/sqlite.ts', nestjs: 'backend/src/sqlite.ts'
+  }[backend];
   const { bindings, requirements } = await get(route + '/database-discovery');
   const declared = requirements.find(item => item.path === 'backend/data/app.sqlite' && item.source === source);
   assert.ok(declared, 'SQLite configuration discovered in ' + source);
@@ -85,12 +91,19 @@ async function exerciseSqlite(route, path, backend) {
   assert.ok(file);
   const inspection = await post(route + '/database-sqlite-inspect', { bindingId: file.id }, 200);
   assert.ok(inspection.details.objects.some(object => object.name === 'notes'));
+  const sqlitePath = join(path, file.instance.path);
+  const query = (code) => run(process.execPath, ['--experimental-sqlite', '--input-type=module', '-e', `
+    import { DatabaseSync } from 'node:sqlite';
+    const database = new DatabaseSync(process.argv[1]);
+    try { ${code} } finally { database.close(); }
+  `, sqlitePath], { stdoutOnly: true });
+  await query(`database.prepare('INSERT INTO notes (body) VALUES (?)').run('archive test');`);
   const endpoint = origin + '/api/' + route + '/database-archive';
   const headers = { 'X-StackForge-Token': token, 'X-StackForge-Binding': file.id };
   const backup = await fetch(endpoint, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: '{}' });
   assert.equal(backup.status, 200);
   const bytes = Buffer.from(await backup.arrayBuffer());
-  await rename(join(path, file.instance.path), join(path, 'backend/data/original.sqlite'));
+  await rename(sqlitePath, join(path, 'backend/data/original.sqlite'));
   const uploadHeaders = { ...headers, 'Content-Type': 'application/octet-stream' };
   const preview = await fetch(endpoint + '/preview', { method: 'POST', headers: uploadHeaders, body: bytes });
   assert.equal(preview.status, 200, await preview.clone().text());
@@ -101,6 +114,8 @@ async function exerciseSqlite(route, path, backend) {
   assert.equal(restored.status, 200, await restored.clone().text());
   const verified = await post(route + '/database-sqlite-inspect', { bindingId: file.id }, 200);
   assert.ok(verified.details.objects.some(object => object.name === 'notes'));
+  const row = await query(`console.log(database.prepare('SELECT body FROM notes').get().body);`);
+  assert.equal(row.trim(), 'archive test');
 }
 
 try {

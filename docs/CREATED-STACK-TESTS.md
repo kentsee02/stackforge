@@ -26,6 +26,14 @@ Run `node scripts/integration/create-stacks.mjs fastapi-api` for the API-only ca
 - `express-sqlserver` creates an API-only Express project with `node-mssql` and verifies the TypeScript build and live query.
 - `nestjs-sqlserver` creates Vue with NestJS and `node-mssql`. It verifies the Nest service build and live query through the frontend proxy.
 
+## SQLite for all generated backends
+
+- `spring-sqlite` creates React with Spring Boot and the SQLite JDBC driver. Maven tests use a temporary file, and the live query uses the database discovered from `application.properties`.
+- `express-sqlite` creates an API-only Express project and exercises Windows on the minimum Node.js 22.12.0 version.
+- `nestjs-sqlite` creates Vue with NestJS and runs on Linux with Node.js 22.12.0, including its development watcher and the frontend API proxy.
+
+All SQLite cases verify that build and tests leave the development file absent, the first start creates `backend/data/app.sqlite`, and the database discovery entry remains usable after the original file is moved aside. Each case restores a backup and reads back an inserted row. The generated database file stays outside Git, and none of these tests require Docker.
+
 ## SQL Server
 
 SQL Server generation requires explicit acceptance of the [Developer license terms](https://www.microsoft.com/content/dam/microsoft/usetm/documents/sql-server/sql-server-2022-developer-express-evaluation/retail-packaged/SQLServer2022_SQLServer2022DeveloperExpressEvaluation_English.pdf). Acceptance is specific to the creation task, so reusable templates require a fresh choice. Each SQL Server case checks independent database stop, restart and log access. The verified SQL Server archive workflows for dedicated development instances and native or remote servers are available through their corresponding providers.
