@@ -6,11 +6,24 @@ import { join } from 'node:path';
 import { Settings } from '../../src/platform/settings.mjs';
 import { createDesktop } from '../../src/platform/desktop.mjs';
 import { createApp } from '../../src/http/server.mjs';
-import { run } from '../../src/platform/process.mjs';
+import { maven, run } from '../../src/platform/process.mjs';
 import { directoryIdentity } from '../../src/platform/project-identity.mjs';
 
 const directoryInfo = { isDirectory: () => true, isSymbolicLink: () => false };
 const windowsPath = "C:\\Projects\\研发 & O'Brien\\demo";
+
+test('Windows Maven starts a quoted Wrapper path and preserves approved arguments', { skip: process.platform !== 'win32' }, async t => {
+  const root = await mkdtemp(join(tmpdir(), 'stackforge-maven-'));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 4 }));
+  const path = join(root, 'Wrapper & 资料 %literal%! (test)');
+  await mkdir(path);
+  const wrapper = join(path, 'mvnw.cmd');
+  await writeFile(wrapper, '@echo off\r\necho args [%1,%2,%3]\r\n');
+  const options = { cwd: root, stdoutOnly: true };
+  const output = await maven(['-B', '-DskipTests', 'dependency:go-offline'], options, undefined, wrapper);
+  assert.equal(output.trim(), 'args [-B,-DskipTests,dependency:go-offline]');
+  assert.throws(() => maven(['bad & argument'], options, () => assert.fail('Unexpected launch'), wrapper), /Unsupported Windows Maven argument/);
+});
 function windows(overrides = {}) {
   return createDesktop({
     platform: 'win32', env: { SystemRoot: 'C:\\Windows', LOCALAPPDATA: 'C:\\Users\\Dev\\AppData\\Local', PATH: 'C:\\Code\\bin' },

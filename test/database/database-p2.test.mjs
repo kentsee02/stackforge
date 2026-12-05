@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { link, mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
+import { request as httpRequest } from 'node:http';
+import { link, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -84,7 +85,26 @@ async function fixture(t, adapters, options) {
     assert.equal(imported.status, 201);
     return '/api/projects/' + (await imported.json()).id;
   };
-  return { root, project, request, register, restart };
+  function slowUpload(path, data, { wait, size = data.length, headers = {} }) {
+    return new Promise((resolve, reject) => {
+      const upload = httpRequest(base + path, { method: 'POST', agent: false, headers: {
+        'Content-Type': 'application/octet-stream', 'Content-Length': size, 'X-StackForge-Token': token, ...headers
+      } });
+      const timer = setTimeout(() => upload.end(data.subarray(1)), wait);
+      upload.once('error', error => { clearTimeout(timer); reject(error); });
+      upload.once('response', async response => {
+        clearTimeout(timer);
+        try {
+          const chunks = [];
+          for await (const chunk of response) chunks.push(chunk);
+          upload.destroy();
+          resolve({ status: response.statusCode, body: Buffer.concat(chunks).toString('utf8') });
+        } catch (error) { reject(error); }
+      });
+      upload.write(data.subarray(0, 1));
+    });
+  }
+  return { root, project, request, register, restart, slowUpload };
 }
 
 test('archives reject changes, incorrect engines and incompatible versions', () => {
@@ -202,7 +222,7 @@ test('database discovery reads literal Compose service images after comments and
 });
 
 test('SQLite inspects real schema, backs up WAL data, previews a restore and creates only absent files', { timeout: 45000 }, async t => {
-  const { root, project, request, register } = await fixture(t);
+  const { root, project, request, register, slowUpload } = await fixture(t, undefined, { requestTimeouts: { standard: 170, archive: 1800 } });
   await mkdir(join(project, 'prisma'));
   await writeFile(join(project, '.env'), 'DATABASE_URL=file:./ restored.sqlite\n');
   await writeFile(join(project, 'prisma', 'schema.prisma'), [
@@ -237,9 +257,29 @@ process.stdout.write('ready\\n'); setInterval(()=>{},1000);`);
     const backup = await request(endpoint, {}, { 'X-StackForge-Binding': source });
     assert.equal(backup.status, 200, backup.status === 200 ? '' : JSON.stringify(await backup.clone().json()));
     const archive = Buffer.from(await backup.arrayBuffer());
-    const preview = await request(endpoint + '/preview', archive, { 'X-StackForge-Binding': target });
-    assert.equal(preview.status, 200, preview.status === 200 ? '' : JSON.stringify(await preview.clone().json()));
-    const result = await preview.json();
+    const ordinary = await slowUpload('/api/preferences', Buffer.from('{"rememberDirectory":false}'), {
+      wait: 400, headers: { 'Content-Type': 'application/json' }
+    });
+    assert.equal(ordinary.status, 408);
+    assert.equal((await (await request('/api/state')).json()).preferences.rememberDirectory, true);
+    const headers = { 'X-StackForge-Binding': target };
+    const stalled = slowUpload(endpoint + '/preview', archive, { wait: 4000, size: 65 * 1024 * 1024, headers });
+    const staging = join(root, 'state', 'stackforge-backup-work');
+    const files = () => readdir(staging).catch(error => { if (error.code === 'ENOENT') return []; throw error; });
+    const waitFor = async predicate => {
+      const end = Date.now() + 4000;
+      while (Date.now() < end) {
+        if (predicate(await files())) return;
+        await sleep(30);
+      }
+      assert.fail('Backup staging did not reach the expected state.');
+    };
+    await waitFor(items => items.some(name => name.startsWith('transfer-')));
+    assert.equal((await stalled).status, 408);
+    await waitFor(items => !items.some(name => name.startsWith('transfer-')));
+    const preview = await slowUpload(endpoint + '/preview', archive, { wait: 400, headers });
+    assert.equal(preview.status, 200, preview.body);
+    const result = JSON.parse(preview.body);
     assert.equal(result.name, 'prisma/restored.sqlite');
     assert.equal(result.objects, 1);
     const restore = data => request(endpoint + '/restore', data, { 'X-StackForge-Binding': target,

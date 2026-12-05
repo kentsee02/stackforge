@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { lstat, mkdtemp, mkdir, readFile, readdir, rename, rm, stat } from 'node:fs/promises';
+import { lstat, mkdtemp, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { checkEnvironment } from '../../src/generation/environment.mjs';
@@ -8,6 +8,7 @@ import { catalog, validateOptions } from '../../src/generation/catalog.mjs';
 import { generateProject } from '../../src/generation/generator.mjs';
 import { publishProject } from '../../src/platform/git.mjs';
 import { run } from '../../src/platform/process.mjs';
+import { ProjectOperations } from '../../src/projects/project-operations.mjs';
 import { assertDirectoryIdentity, directoryIdentity } from '../../src/platform/project-identity.mjs';
 import { createApp } from '../../src/http/server.mjs';
 import { normalizeTemplate, parseTemplateFile } from '../../public/create/template-store.js';
@@ -25,6 +26,39 @@ const healthy = {
     return 'gh version 2.80.0';
   }
 };
+
+test('HTTP errors redact project view diagnostics and keep unexpected exceptions private', async t => {
+  const folder = await mkdtemp(join(tmpdir(), 'stackforge-http-error-'));
+  await mkdir(join(folder, 'backend'));
+  await writeFile(join(folder, 'backend', '.env'), 'DB_PASSWORD=project-env-canary\n');
+  const operations = new ProjectOperations();
+  operations.git = async () => {
+    throw new Error('Could not read Git status at postgres://user:project-view-canary@localhost/app with project-env-canary');
+  };
+  const app = createApp({ stateDir: false, operations, inspectEnvironment: async () => { throw new Error('uncaught-exception-canary'); } });
+  await new Promise(resolve => app.listen(0, '127.0.0.1', resolve));
+  t.after(async () => {
+    await app.shutdownTasks();
+    await new Promise(resolve => app.close(resolve));
+    await rm(folder, { recursive: true, force: true, maxRetries: 3 });
+  });
+  const origin = 'http://127.0.0.1:' + app.address().port;
+  const { token } = await (await fetch(origin + '/api/state')).json();
+  const imported = await fetch(origin + '/api/projects/import', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-StackForge-Token': token },
+    body: JSON.stringify({ path: folder })
+  });
+  assert.equal(imported.status, 201);
+  const { id } = await imported.json();
+  const git = await fetch(origin + '/api/projects/' + id + '/git');
+  assert.equal(git.status, 409);
+  const diagnostic = (await git.json()).error;
+  assert.match(diagnostic, /Could not read Git status/);
+  assert.doesNotMatch(diagnostic, /project-view-canary|project-env-canary|postgres:\/\//);
+  const environment = await fetch(origin + '/api/environment');
+  assert.equal(environment.status, 500);
+  assert.deepEqual(await environment.json(), { error: 'StackForge could not complete this request. Try again.' });
+});
 
 test('local Git initialization checks installation but never requests authentication or commit identity', async () => {
   const calls = [];

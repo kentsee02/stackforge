@@ -1,7 +1,7 @@
 # StackForge Architecture & Modular Design Specification
 
-- Specification version 1.1
-- Product baseline [StackForge v0.32.0](docs/PRODUCT-BASELINE-v0.32.0.md)
+- Specification version 1.2 at StackForge v0.80.0
+- Historical regression baseline [StackForge v0.32.0](docs/PRODUCT-BASELINE-v0.32.0.md)
 - Implementation map [StackForge code map](docs/CODE-MAP.md)
 - Work and verification [Architecture refactor checklist](docs/REFACTOR-CHECKLIST.md)
 - Development priorities [Product backlog](docs/PRODUCT-BACKLOG.md)
@@ -29,6 +29,10 @@ StackForge is a local development tool for creating, importing, and running proj
 ### 1.3 Architectural goals
 
 Keep responsibilities clear, reuse capabilities across workflows, and preserve project identity, user data, and supported behavior. Prefer incremental changes with verified compatibility.
+
+### 1.4 Release 1.0 boundary
+
+The release centers on project creation, local import and GitHub clone, environment preparation, local startup, and diagnosis. Existing database workflows, backups, migrations, and local AI remain supported at their documented capability levels. Before 1.0, prioritize compatibility and recovery fixes, clearer code and documentation, and regression coverage of these workflows. Defer new database engines, hosted providers, and migration engines. The [generated stack acceptance](docs/CREATED-STACK-TESTS.md), [migration test cases](docs/MIGRATION-TEST-CASES.md), and [local AI guide](docs/LOCAL-AI.md) describe the current verification scope.
 
 ## 2. High-level architecture
 
@@ -181,7 +185,7 @@ The Integrations page reports local tool versions, the presence of a default Git
 
 ### 3.8 Settings
 
-The Settings page manages workspace language, theme, task notifications, and the remembered save location for new projects. The default theme is Light. Light, Dark, and Use system setting apply across the workspace. Language, theme, notification preferences, templates, and creation selections use browser storage. The server retains the remembered and recent project locations. Settings reuses the same directory validation and update flow as Create.
+The Settings page manages workspace language, theme, task notifications, the remembered save location, and the shared default Ollama model. The default theme is Light. Light, Dark, and Use system setting apply across the workspace. Language, theme, notification preferences, templates, and creation selections use browser storage. The server retains remembered and recent project locations and the selected model name. Settings reuses the same directory validation and update flow as Create.
 
 Notifications are optional and read the existing task history while a workspace page is visible. They link to Tasks and keep only a bounded cursor in the tab session to prevent repeated notices during navigation. Project-specific configuration continues to belong to Projects.
 
@@ -243,6 +247,7 @@ The baseline uses server-side state under `.stackforge/` and browser-managed set
 ## 11. Security and reliability
 
 - Keep request origin, host, and write-token validation at the HTTP boundary. Preserve bounded request, output, and discovery reads.
+- Allow up to 30 seconds for ordinary request bodies and up to ten minutes for authenticated backup uploads for preview or restore. Size limits and temporary-file cleanup apply throughout the transfer. Use a generic response for unexpected HTTP errors and redact diagnostics returned by project views.
 - Keep credentials out of API output and logs. Use scoped access and platform credential storage for eligible saved profiles. Verify environment file scope and Git protection before writing a project connection.
 - Validate arguments and filesystem identities. Use explicit trusted shell commands only where the user saved that behavior. Track subprocesses, cancellation, and shutdown.
 - Check database permissions and resource ownership independently. Refuse writes to shared or changed targets according to the operation's safety rules. Preserve diagnostics after redaction.

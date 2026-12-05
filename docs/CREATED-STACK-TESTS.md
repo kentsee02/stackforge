@@ -2,6 +2,10 @@
 
 These checks use temporary project and workspace folders. The acceptance script creates each project through the normal HTTP entry point, installs dependencies, makes a local first commit, and verifies build and test commands. It starts the project through the manager on free loopback ports, checks its ready API and any generated documentation endpoint, and stops the project.
 
+## Reclaiming test build artifacts
+
+Run `npm run clean:work` for a read-only list of recognized generated integration runs with removable dependencies and build output. It reports file counts and logical sizes. Shut down the target run before applying cleanup. Copy its listed name into `npm run clean:work -- --apply "group/run"` to remove only the reported artifact directories for that run. Source files, reports, database files, and unrelated paths stay intact. For worktrees with linked folders, the cleaner checks the directory identities and skips links.
+
 ## FastAPI
 
 - `fastapi-api` creates a backend-only project with no database. It validates the uv lockfile, Python tests, API health, Swagger, and the absence of the database endpoint.

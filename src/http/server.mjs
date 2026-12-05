@@ -26,6 +26,7 @@ import { discoverDatabases } from '../database/discovery.mjs';
 import { createDatabaseWorkflows } from '../database/workflows.mjs';
 import { serveAsset } from './assets.mjs';
 import { createDatabaseRoutes } from './database-routes.mjs';
+import { isArchiveUpload } from './database-archive-routes.mjs';
 import { createProjectWorkflows } from '../projects/project-workflows.mjs';
 import { prepareProjectCheck } from '../projects/project-tools.mjs';
 import { createScheduledChecks } from '../projects/scheduled-checks.mjs';
@@ -34,6 +35,7 @@ import { createGenerationRoutes } from './generation-routes.mjs';
 import { createTaskRoutes } from './task-routes.mjs';
 import { dashboardSnapshot } from './dashboard.mjs';
 import { send } from './response.mjs';
+import { archiveRequestTimeout, limitRequestBody, standardRequestTimeout } from './request-deadline.mjs';
 import { aiAdvice } from '../ai/advice.mjs';
 import { localOllama } from '../ai/local-model.mjs';
 
@@ -45,7 +47,14 @@ function retryPublication(path, options, report, { signal, verifyProject }) {
   return publishProject(path, options, report, command, verifyProject);
 }
 
-export function createApp({ generate = generateProject, check = checkEnvironment, inspectEnvironment = localEnvironmentInventory(), publish = retryPublication, clone = cloneGithub, defaultDir = defaultProjectsDirectory(), stateDir = resolve(root, '.stackforge/jobs'), settingsFile = stateDir ? join(dirname(stateDir), 'settings.json') : false, desktop = createDesktop(), integrations = createIntegrationChecks({ desktop }), runtime = new ProjectRuntime(), operations = new ProjectOperations(), localDatabase = {}, databaseAdapters = {}, scheduledCheckOptions = {}, localModel = localOllama() } = {}) {
+export function createApp({
+  generate = generateProject, check = checkEnvironment, inspectEnvironment = localEnvironmentInventory(),
+  publish = retryPublication, clone = cloneGithub, defaultDir = defaultProjectsDirectory(),
+  stateDir = resolve(root, '.stackforge/jobs'), settingsFile = stateDir ? join(dirname(stateDir), 'settings.json') : false,
+  desktop = createDesktop(), integrations = createIntegrationChecks({ desktop }),
+  runtime = new ProjectRuntime(), operations = new ProjectOperations(), localDatabase = {}, databaseAdapters = {},
+  scheduledCheckOptions = {}, localModel = localOllama(), requestTimeouts = {}
+} = {}) {
   const token = randomBytes(32).toString('hex');
   const settings = new Settings(settingsFile);
   const projectConfig = new ProjectConfig(stateDir ? join(dirname(stateDir), 'projects.json') : false);
@@ -91,7 +100,7 @@ export function createApp({ generate = generateProject, check = checkEnvironment
     activity: activity.recent, databaseActivity: database.activity, inspectEnvironment, version: identity.version,
     scheduledActivity: async project => ({ entries: (await scheduledChecks.snapshot(project.id)).history }) });
   const projectRoutes = createProjectRoutes({ projects, queries, databaseRoutes, removals, ai,
-    isCreatingProject: () => jobs.busy, clone, execute });
+    isCreatingProject: () => jobs.busy, clone, execute, redact: database.redact });
   const generationRoutes = createGenerationRoutes({ jobs, check, desktop });
   const taskRoutes = createTaskRoutes({ projects: managedProjects, jobs, operations, database, activity, scheduledChecks });
 
@@ -100,7 +109,9 @@ export function createApp({ generate = generateProject, check = checkEnvironment
     return (!origin || origin === `http://${req.headers.host}`) && req.headers['x-stackforge-token'] === token &&
       req.headers['content-type']?.split(';')[0] === contentType;
   }
-  const server = createServer(async (req, res) => {
+  const ordinaryTimeout = requestTimeouts.standard ?? standardRequestTimeout;
+  const archiveTimeout = requestTimeouts.archive ?? archiveRequestTimeout;
+  const server = createServer({ headersTimeout: ordinaryTimeout, requestTimeout: archiveTimeout }, async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
@@ -108,8 +119,12 @@ export function createApp({ generate = generateProject, check = checkEnvironment
     if (!validHosts.includes(req.headers.host)) return send(res, 403, { error: '只允许从本机地址访问。' });
     try {
       const url = new URL(req.url, `http://${req.headers.host}`);
+      const archiveUpload = req.method === 'POST' && isArchiveUpload(url.pathname)
+        && authorized(req, 'application/octet-stream');
+      limitRequestBody(req, res, archiveUpload ? archiveTimeout : ordinaryTimeout);
       if (req.method === 'GET' && url.pathname === '/api/identity') return send(res, 200, identity);
       await Promise.all([jobs.ready, settings.ready, projectConfig.ready]);
+      if (res.writableEnded || res.destroyed) return;
       if (req.method === 'GET' && url.pathname === '/api/state') return send(res, 200, { catalog, token, defaultDir, node: process.version, platform: process.platform, version: identity.version, jobs: jobs.list(), preferences: settings.value, desktop: await desktop.capabilities() });
       if (req.method === 'GET' && url.pathname === '/api/tasks') return await taskRoutes.list(res);
       if (req.method === 'GET' && url.pathname === '/api/environment') return send(res, 200, await inspectEnvironment());
@@ -202,12 +217,15 @@ export function createApp({ generate = generateProject, check = checkEnvironment
       }
       if (req.method === 'GET' && await serveAsset(res, url.pathname)) return;
       return send(res, 404, { error: '页面不存在。' });
-    } catch (error) { return send(res, 500, { error: error.message }); }
+    } catch {
+      if (res.writableEnded || res.destroyed) return;
+      if (res.headersSent) return res.destroy();
+      return send(res, 500, { error: 'StackForge could not complete this request. Try again.' });
+    }
   });
   server.once('listening', () => {
     void Promise.all([jobs.ready, projectConfig.ready]).then(() => scheduledChecks.start()).catch(() => {});
   });
-  server.requestTimeout = 30_000;
   server.shutdownTasks = async () => {
     closing = true;
     await scheduledChecks.shutdown();

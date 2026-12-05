@@ -193,9 +193,18 @@ export async function installNodeDependencies(options, command = npm) {
 }
 
 export function maven(args, options, command = run, wrapper = process.platform === 'win32' ? 'mvnw.cmd' : './mvnw') {
-  return process.platform === 'win32'
-    ? command(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `${wrapper} ${args.join(' ')}`], options)
-    : command(wrapper, args, options);
+  if (process.platform !== 'win32') return command(wrapper, args, options);
+  if (typeof wrapper !== 'string' || !wrapper || /["\x00-\x1f]/.test(wrapper)) {
+    throw new Error('Unsupported Windows Maven Wrapper path.');
+  }
+  // Windows Maven actions use fixed goals and switches. Keep paths out of cmd's command text.
+  if (args.some(arg => typeof arg !== 'string' || !/^[a-z0-9_.:/=+-]+$/i.test(arg))) {
+    throw new Error('Unsupported Windows Maven argument.');
+  }
+  const env = options?.env ?? process.env;
+  return command(env.ComSpec ?? env.COMSPEC ?? process.env.ComSpec ?? 'cmd.exe',
+    ['/d', '/s', '/v:off', '/c', '""%STACKFORGE_MAVEN_WRAPPER%" ' + args.join(' ') + '"'],
+    { ...options, env: { ...env, STACKFORGE_MAVEN_WRAPPER: wrapper }, windowsVerbatimArguments: true });
 }
 
 export async function installMavenDependencies(options, command = run) {

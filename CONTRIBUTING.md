@@ -8,6 +8,10 @@ For interface changes, support both English and Chinese. Add message pairs to `p
 
 Describe the problem, resulting behavior, and validation in English when submitting an issue or pull request. Do not commit generated test projects, node_modules, temporary logs, task records, or credentials. Real integration tests create local projects and persistent Docker volumes; `--github` additionally creates and retains a private remote repository.
 
+## Formatting
+
+Follow `.editorconfig` for indentation and `.gitattributes` for line endings. Aim for lines of 120 characters or fewer in new JavaScript and CSS. Keep unrelated formatting out of behavior changes. Break up long conditions and statements where a name or an early return makes them easier to read.
+
 ## Preparing a release
 
 Run **Prepare release draft** from the repository's Actions tab on `main` when a version is ready. Enter the version tag, such as `v0.32.3`. The workflow uses the selected `main` commit by default. To release a previously tested commit, enter its full SHA. The workflow checks the version in both package files and the CI result for that exact commit on `main`.

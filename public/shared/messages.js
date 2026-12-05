@@ -1,5 +1,9 @@
 // [Chinese source, English translation]. {name} slots preserve runtime values.
 export const messages = [
+  ['接收请求超时，请重试。', 'The request upload timed out. Try again.'],
+  ['StackForge 无法完成这个请求，请重试。', 'StackForge could not complete this request. Try again.'],
+  ['不支持此 Windows Maven 参数。', 'Unsupported Windows Maven argument.'],
+  ['不支持此 Windows Maven Wrapper 路径。', 'Unsupported Windows Maven Wrapper path.'],
   ['AI 故障诊断', 'AI failure explanation'],
   ['分析上方的脱敏报告。', 'Analyzes the redacted report above.'],
   ['解释失败原因', 'Explain failure'],

@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { createWriteStream } from 'node:fs';
 import { mkdir, mkdtemp, rm, stat } from 'node:fs/promises';
-import { Readable } from 'node:stream';
+import { addAbortSignal, Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { composeDatabase } from '../generation/catalog.mjs';
 import { archiveLimit, postgresArchiveLimit } from '../database/backup/archive.mjs';
@@ -9,9 +9,15 @@ import { streamBackupFile } from '../database/backup/payload.mjs';
 import { hasImportedCompose } from '../database/docker/imported-database.mjs';
 import { send } from './response.mjs';
 
+const verifiedArchivePath = /^\/api\/projects\/([^/]+)\/database-archive(?:\/(preview|restore))?$/;
+
+export function isArchiveUpload(pathname) {
+  return Boolean(verifiedArchivePath.exec(pathname)?.[2]);
+}
+
 export function createDatabaseArchiveRoutes({ database, managedProjects, runtime }) {
   async function archive(req, res, pathname, authorized) {
-    const archiveRoute = /^\/api\/projects\/([^/]+)\/database-archive(?:\/(preview|restore))?$/.exec(pathname);
+    const archiveRoute = verifiedArchivePath.exec(pathname);
     if (archiveRoute) {
       await verifiedArchive(req, res, archiveRoute, authorized);
       return true;
@@ -40,7 +46,8 @@ export function createDatabaseArchiveRoutes({ database, managedProjects, runtime
       return send(res, 413, { error: 'Choose a PostgreSQL backup up to 512 MiB or another supported backup up to 64 MiB.' });
     }
     const controller = new AbortController();
-    res.once('close', () => { if (!res.writableFinished) controller.abort(); });
+    res.once('close', () => { if (!res.writableFinished || !req.complete) controller.abort(); });
+    if (action !== 'backup') addAbortSignal(controller.signal, req);
     let staging;
     async function temporaryFile() {
       await mkdir(database.stagingRoot, { recursive: true, mode: 0o700 });
@@ -51,7 +58,7 @@ export function createDatabaseArchiveRoutes({ database, managedProjects, runtime
       if (!staging) return;
       const directory = staging;
       staging = undefined;
-      await rm(directory, { recursive: true, force: true }).catch(() => {});
+      await rm(directory, { recursive: true, force: true, maxRetries: 4 }).catch(() => {});
     }
     async function receiveBackup(engine) {
       if (engine === 'sqlserver' && size > archiveLimit) throw new Error('Choose a SQL Server StackForge backup up to 64 MiB.');

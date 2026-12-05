@@ -2,6 +2,12 @@
 
 This archive preserves release work and regression notes. Current priorities are in the [product backlog](PRODUCT-BACKLOG.md). Reproducible adapter cases are in the [migration test matrix](MIGRATION-TEST-CASES.md).
 
+## v0.80.0 Release 1.0 maintenance baseline
+
+- Give authenticated backup previews and restore uploads a bounded receive window. Keep the shorter deadline for ordinary requests. Return sanitized project-view errors and a generic response for unexpected exceptions.
+- Verify Windows Maven wrapper paths with spaces and special characters. Keep detected goals and switches as validated arguments.
+- Define the [release 1.0 boundary](../ARCHITECTURE.md#14-release-10-boundary), add repository formatting rules, and document [build artifact cleanup for integration runs](CREATED-STACK-TESTS.md#reclaiming-test-build-artifacts).
+
 ## v0.79.4 Shared local AI settings
 
 - Save one default Ollama model in Settings for the three AI workflows. Workspace panels show a setup link and explain when the provider or saved model is unavailable. [Local AI settings](LOCAL-AI.md)

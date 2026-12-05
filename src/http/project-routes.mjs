@@ -1,5 +1,8 @@
+import { join } from 'node:path';
 import { createProjectClone } from '../projects/project-clone.mjs';
+import { inspectRecordedProject } from '../projects/project-folder.mjs';
 import { ProjectActionError } from '../projects/project-workflows.mjs';
+import { addProjectLogSecrets, databaseRedactor } from '../database/security/secrets.mjs';
 import { send } from './response.mjs';
 
 const savedActions = new Set(['ports', 'check-config', 'startup', 'trash', 'remove', 'install-terminal']);
@@ -8,7 +11,7 @@ export function matchProjectAction(pathname) {
   return /^\/api\/projects\/([^/]+)\/(start|stop|startup|trash|remove|ports|prepare|install|install-cancel|install-terminal|diagnostic-report|database-start|database-stop|database-delete|database-local-check|database-initialization-plan|database-initialize|database-connection-config|database-postgres-setup|database-development|database-cloud|database-drizzle-preview|database-drizzle-apply|database-alembic-preview|database-ef-core-preview|database-flyway-preview|database-liquibase-preview|database-native-migration|database-local-status|database-remote-profile|database-sqlite-inspect|database-sqlite-create|run-check|check-cancel|check-config)$/.exec(pathname);
 }
 
-export function createProjectRoutes({ projects, queries, databaseRoutes, removals, isCreatingProject, clone, execute, ai }) {
+export function createProjectRoutes({ projects, queries, databaseRoutes, removals, isCreatingProject, clone, execute, ai, redact }) {
   const clones = createProjectClone({ clone, beforePromotion: projects.guardCloneReplacement,
     register: async (path, cloneInfo) => queries.describe(await projects.register(path, cloneInfo)) });
 
@@ -28,7 +31,14 @@ export function createProjectRoutes({ projects, queries, databaseRoutes, removal
         if (view === 'startup-suggestions' && url.searchParams.get('ai') === '1') result.aiReview = ai.startupReview(project, result);
         return reply(200, result);
       } catch (error) {
-        return reply(409, { error: error.message.split('\n')[0].trim() });
+        const projectRedactor = databaseRedactor();
+        try {
+          const { directory } = await inspectRecordedProject(project);
+          const folders = ['', 'frontend', 'backend'].map(folder => join(directory, folder));
+          await Promise.all(folders.map(folder => addProjectLogSecrets(projectRedactor, folder)));
+        } catch { /* General redaction still applies when the recorded folder cannot be read. */ }
+        const message = redact(projectRedactor.text(error.message)).split('\n')[0].trim();
+        return reply(409, { error: message });
       }
     }
     return false;

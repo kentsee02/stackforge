@@ -105,7 +105,7 @@ test('reviewed external dependency plans and checks run the detected tool in the
   assert.equal((await post(route + '/run-check', { check: mavenTest.id })).status, 202);
   assert.equal((await outcome(get, id, 'checkTask')).status, 'succeeded');
   assert.equal(calls.at(-1).cwd, join(root, 'services', 'spring'));
-  assert.match(calls.at(-1).args.join(' '), /-B test$/);
+  assert.match(calls.at(-1).args.join(' '), /-B test"?$/);
 });
 
 test('custom checks persist separately, run only by saved ID, and reject replaced project folders', async t => {

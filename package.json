@@ -1,6 +1,6 @@
 {
   "name": "stackforge-local",
-  "version": "0.79.4",
+  "version": "0.80.0",
   "description": "A local, open-source full-stack project generator",
   "type": "module",
   "private": true,
@@ -25,7 +25,8 @@
     "test:secret-service": "node scripts/integration/secret-service.mjs",
     "test:browser": "node scripts/integration/browser.mjs",
     "test": "node --test \"test/**/*.test.mjs\"",
-    "check": "node scripts/check.mjs"
+    "check": "node scripts/check.mjs",
+    "clean:work": "node scripts/clean-work.mjs"
   },
   "devDependencies": {
     "playwright": "1.65.0"

@@ -2,6 +2,14 @@
 
 The [architecture specification](../ARCHITECTURE.md) defines the product boundaries. See the [delivery history](PRODUCT-DELIVERY-HISTORY.md) for completed releases and the [migration test matrix](MIGRATION-TEST-CASES.md) for executable cases and coverage limits.
 
+## Release 1.0 maintenance
+
+Fix defects and improve maintainability within the [release boundary](../ARCHITECTURE.md#14-release-10-boundary).
+
+- [x] **P0.** Bound slow backup uploads, protect HTTP error responses, verify Windows Maven wrapper execution, and add clean-up and formatting rules.
+- [ ] **P1.** Add checked JSDoc contracts and simplify HTTP routing and module boundaries while preserving existing operation guards.
+- [ ] **P2.** Share the frontend API and workspace layout, then split database modules along their existing workflow boundaries.
+
 ## Current priority
 
 1. [x] **Prepare a freshly cloned StackForge project.** Preview missing local configuration and port conflicts, create a missing Git-ignored environment file with fresh local credentials, and install, start, and verify the project. The acceptance case checks a fresh clone, stale approval, a port conflict, and reuse of existing configuration. [Clone preparation acceptance](CREATED-STACK-TESTS.md#clone-preparation)
