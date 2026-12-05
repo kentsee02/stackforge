@@ -1,4 +1,22 @@
 function databaseSource(database) {
+  if (database === 'sqlserver') return `from contextlib import closing
+import os
+
+import mssql_python
+
+
+def check_database():
+    password = os.environ["DB_PASSWORD"].replace("}", "}}")
+    port = int(os.getenv("DB_PORT", "1433"))
+    settings = (
+        f"Server=127.0.0.1,{port};Database=app;UID=sa;PWD={{{password}}};"
+        "Encrypt=yes;TrustServerCertificate=yes"
+    )
+    with closing(mssql_python.connect(settings, timeout=4)) as connection:
+        with closing(connection.cursor()) as cursor:
+            cursor.execute("SELECT 1")
+            return cursor.fetchone()[0] == 1
+`;
   const postgres = database === 'postgres';
   return `import os
 
@@ -24,7 +42,7 @@ ${postgres ? '        options="-c statement_timeout=3000",\n' : '        read_ti
 }
 
 export function fastapiFiles({ name, database }) {
-  const driver = { postgres: 'psycopg[binary]==3.3.9', mysql: 'PyMySQL[rsa]==1.2.4' }[database];
+  const driver = { postgres: 'psycopg[binary]==3.3.9', mysql: 'PyMySQL[rsa]==1.2.4', sqlserver: 'mssql-python==1.19.0' }[database];
   const sqlite = database === 'sqlite';
   return {
     'backend/.python-version': '3.12\n',

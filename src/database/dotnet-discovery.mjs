@@ -11,6 +11,12 @@ const packageEngines = new Map([
   ['mongodb.entityframeworkcore', 'mongodb']
 ]);
 
+const driverEngines = new Map([
+  ['microsoft.data.sqlclient', 'sqlserver'], ['system.data.sqlclient', 'sqlserver'],
+  ['microsoft.data.sqlite', 'sqlite'], ['microsoft.data.sqlite.core', 'sqlite'],
+  ['npgsql', 'postgres'], ['mysqlconnector', 'mysql'], ['mysql.data', 'mysql']
+]);
+
 const pathKey = path => process.platform === 'win32' ? path.toLowerCase() : path;
 
 export async function dotnetDatabaseProviders(services, readText) {
@@ -20,7 +26,7 @@ export async function dotnetDatabaseProviders(services, readText) {
   let limited = manifests.length > 256;
   for (const entry of manifests.slice(0, 256)) {
     const xml = (await readText(entry.folder, entry.file)).replace(/<!--[\s\S]*?-->/g, '');
-    const providers = new Set(), references = new Set();
+    const providers = new Map(), references = new Set();
     const items = xml.matchAll(/<(PackageReference|ProjectReference)\b[^<>]*?\bInclude\s*=\s*(['"])([^"'<>]+)\2/gi);
     let isTest = /<IsTestProject>\s*true\s*<\/IsTestProject>/i.test(xml);
     for (const [, tag, , value] of items) {
@@ -28,13 +34,15 @@ export async function dotnetDatabaseProviders(services, readText) {
         const name = value.toLowerCase();
         if (name === 'microsoft.net.test.sdk') isTest = true;
         const engine = packageEngines.get(name);
-        if (engine) providers.add(engine);
+        const driver = driverEngines.get(name);
+        if (engine) providers.set(engine, 'EF Core');
+        else if (driver && !providers.has(driver)) providers.set(driver, undefined);
       } else if (/^[\w. /\\-]+$/.test(value) && dotnetManifest.test(value)) {
         if (references.size === 32) limited = true;
         else references.add(pathKey(resolve(dirname(entry.path), value.replaceAll('\\', '/'))));
       }
     }
-    const record = { ...entry, references, providers: isTest ? new Set() : providers };
+    const record = { ...entry, references, providers: isTest ? new Map() : providers };
     projects.set(pathKey(entry.path), record);
     if (!byFolder.has(entry.folder)) byFolder.set(entry.folder, []);
     byFolder.get(entry.folder).push(record);
@@ -44,10 +52,10 @@ export async function dotnetDatabaseProviders(services, readText) {
     const pending = new Set(own);
     const engines = new Set();
     for (const project of pending) {
-      for (const engine of project.providers) engines.add(engine);
+      for (const engine of project.providers.keys()) engines.add(engine);
       for (const path of project.references) if (projects.has(path)) pending.add(projects.get(path));
     }
-    return { engines, declarations: own.flatMap(({ file, providers }) => [...providers].map(engine => ({ file, engine }))) };
+    return { engines, declarations: own.flatMap(({ file, providers }) => [...providers].map(([engine, orm]) => ({ file, engine, orm }))) };
   }
   return { forFolder, limited };
 }

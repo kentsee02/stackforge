@@ -195,9 +195,23 @@ jobs:
             os: ubuntu-latest
           - case: fastapi-sqlite
             os: windows-2025
+          - case: fastapi-sqlserver
+            os: ubuntu-latest
           - case: aspnet-api
             os: windows-2025
           - case: aspnet-sqlserver
+            os: ubuntu-latest
+          - case: aspnet-postgres
+            os: ubuntu-latest
+          - case: aspnet-mysql
+            os: ubuntu-latest
+          - case: aspnet-sqlite
+            os: windows-2025
+          - case: spring-sqlserver
+            os: ubuntu-latest
+          - case: express-sqlserver
+            os: ubuntu-latest
+          - case: nestjs-sqlserver
             os: ubuntu-latest
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
@@ -212,10 +226,19 @@ jobs:
           python-version: '3.12'
       - if: startsWith(matrix.case, 'fastapi-')
         run: python -m pip install uv==0.13.1
+      - if: matrix.case == 'fastapi-sqlserver'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends libltdl7 libkrb5-3 libgssapi-krb5-2
       - if: startsWith(matrix.case, 'aspnet-')
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+      - if: matrix.case == 'spring-sqlserver'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
       - run: node scripts/integration/create-stacks.mjs ${{ matrix.case }}
   stack-integration:
     strategy:

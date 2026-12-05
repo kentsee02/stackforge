@@ -2,6 +2,12 @@
 
 This archive preserves release work and regression notes. Current priorities are in the [product backlog](PRODUCT-BACKLOG.md). Reproducible adapter cases are in the [migration test matrix](MIGRATION-TEST-CASES.md).
 
+## v0.76.0 Database choices for project creation
+
+- Add PostgreSQL, MySQL, and SQLite to ASP.NET Core.
+- Add SQL Server to Spring Boot, Express, NestJS, and FastAPI, using the existing project-owned container and license confirmation.
+- Verify all seven combinations through project creation, dependency installation, build and tests, and live database queries. [Generated stack acceptance](CREATED-STACK-TESTS.md)
+
 ## v0.75.0 Additional project generators
 
 - Generate FastAPI projects with uv, Swagger, HTTP tests, and optional MySQL or PostgreSQL. Pair the API with either TypeScript frontend or generate it on its own.

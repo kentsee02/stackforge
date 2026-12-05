@@ -94,7 +94,7 @@ function updatePreview() {
   if (backend === 'express') nodes.push(['backend/', ['src/server.ts', 'package.json']]);
   if (backend === 'nestjs') nodes.push(['backend/', ['src/main.ts', 'src/app.module.ts', 'src/health.controller.ts', ...(options.database !== 'none' ? ['src/database.service.ts'] : []), 'nest-cli.json', 'tsconfig.json', 'package.json']]);
   if (backend === 'fastapi') nodes.push(['backend/', ['app/main.py', ...(options.database !== 'none' ? ['app/database.py'] : []), 'tests/test_health.py', 'pyproject.toml', ...(options.install ? ['uv.lock'] : [])]]);
-  if (backend === 'aspnet') nodes.push(['backend/', ['Api/Program.cs', ...(options.database === 'sqlserver' ? ['Api/ProjectDatabase.cs'] : []), 'Tests/HealthTests.cs', 'StackForge.slnx', 'global.json']]);
+  if (backend === 'aspnet') nodes.push(['backend/', ['Api/Program.cs', ...(options.database !== 'none' ? ['Api/ProjectDatabase.cs'] : []), ...(options.database === 'sqlite' ? ['Api/appsettings.json'] : []), 'Tests/HealthTests.cs', 'StackForge.slnx', 'global.json']]);
   if (containerDatabase) nodes.push(['compose.yaml'], ['.env · .env.example']);
   nodes.push(['scripts/dev.mjs'], ['package.json'], ['README.md'], ['stackforge.json']);
   if (options.git) nodes.push(['.git/']);

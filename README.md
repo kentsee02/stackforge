@@ -169,9 +169,10 @@ For a detected project-relative SQLite path, select **Inspect SQLite file** to s
 - Spring Boot from the official Spring Initializr service, using a stable release, Java 21, Maven Wrapper, a health endpoint, and optional JDBC connectivity.
 - Express with TypeScript, a health endpoint, and an optional mysql2 / pg connection pool and database check endpoint.
 - NestJS with TypeScript, a module and health controller, a development watcher, and optional MySQL or PostgreSQL connectivity. The NestJS full-stack preset pairs React with PostgreSQL.
-- FastAPI with Python 3.12, uv, health tests, interactive API docs, and optional MySQL or PostgreSQL. Use **Open API docs** after the API is ready. [Generated stack acceptance cases](docs/CREATED-STACK-TESTS.md)
-- FastAPI can also use SQLite with Vue, React, or no frontend. The first start initializes `backend/data/app.sqlite`. Manage the file and its backups from **Database discovery**.
-- ASP.NET Core Web API with .NET 10, OpenAPI, and HTTP tests. Choose no database or a project-owned SQL Server 2022 Developer container. SQL Server requires accepting its license terms and a Linux x64 container engine.
+- FastAPI with Python 3.12, uv, health tests, and interactive API docs. Use **Open API docs** after the API is ready. [Generated stack acceptance cases](docs/CREATED-STACK-TESTS.md)
+- ASP.NET Core Web API with .NET 10, OpenAPI, and HTTP tests.
+- All five backends support PostgreSQL, MySQL, SQL Server, or no database. SQL Server generation requires accepting the Developer license terms and a Linux x64 container engine. FastAPI with SQL Server also requires the [driver's system libraries](https://learn.microsoft.com/en-us/sql/connect/python/mssql-python/installation#platform-specific-notes) on Linux and macOS.
+- FastAPI and ASP.NET Core also support SQLite. The first start initializes `backend/data/app.sqlite` without Docker. Manage the file and its backups from **Database discovery**.
 - MySQL 8.4 or PostgreSQL 17 with Docker Compose, health checks, persistent volumes, and random local credentials.
 - npm workspaces for the frontend and Node backend, plus a development launcher that starts the database when needed.
 - `npm test` runs Vue and React render tests and Express and NestJS HTTP health tests without a database. Spring Boot keeps its Maven test entry.

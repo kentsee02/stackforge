@@ -9,7 +9,7 @@ import { installMavenDependencies, installNodeDependencies, installUvDependencie
 import { initializeGit, publishProject } from '../platform/git.mjs';
 import { createSteps, verifyStaging, wasPromoted, writeOwnedFiles } from './checkpoint.mjs';
 import { assertDirectoryIdentity, directoryIdentity, sameDirectory } from '../platform/project-identity.mjs';
-import { json, frontendFiles, expressFiles, nestFiles, databaseFiles, devScript, generatedReadme } from './templates.mjs';
+import { json, frontendFiles, expressFiles, nestFiles, nodeDatabasePackages, databaseFiles, devScript, generatedReadme } from './templates.mjs';
 import { fastapiFiles } from './fastapi-template.mjs';
 import { aspnetFiles } from './aspnet-template.mjs';
 
@@ -92,7 +92,7 @@ export async function generateProject(input, report = () => {}, services = {}) {
   const frontPackages = options.frontend === 'none' ? [] : ['vite', 'vitest', 'typescript', ...(options.frontend === 'vue' ? ['vue', '@vitejs/plugin-vue'] : ['react', 'react-dom', '@vitejs/plugin-react', '@types/react', '@types/react-dom'])];
   const backendPackages = nodeBackend ? [
     'typescript', '@types/node', ...(nest ? ['@nestjs/core', '@nestjs/cli', 'reflect-metadata', 'rxjs'] : ['express', '@types/express', 'tsx']),
-    ...(options.database === 'mysql' ? ['mysql2'] : options.database === 'postgres' ? ['pg', '@types/pg'] : [])
+    ...nodeDatabasePackages(options.database)
   ] : [];
   const resolveVersions = async packages => {
     const fetched = await Promise.allSettled([...new Set(packages)].filter(name => !versions[name]).map(async name => {
@@ -136,7 +136,8 @@ export async function generateProject(input, report = () => {}, services = {}) {
       await save();
       }
       const packageName = options.groupId + '.app';
-      const dependencies = ['web', ...(options.database !== 'none' ? ['jdbc', options.database === 'mysql' ? 'mysql' : 'postgresql'] : [])];
+      const javaDriver = { mysql: 'mysql', postgres: 'postgresql', sqlserver: 'sqlserver' }[options.database];
+      const dependencies = ['web', ...(javaDriver ? ['jdbc', javaDriver] : [])];
       const query = new URLSearchParams({ type: 'maven-project', language: 'java', bootVersion: boot, javaVersion: '21', groupId: options.groupId, artifactId: `${options.name}-api`, name: 'Application', packageName, packaging: 'jar', dependencies: dependencies.join(',') });
       const cachePath = join(staging, '.stackforge-cache/spring.zip');
       let zip;
@@ -158,9 +159,10 @@ export async function generateProject(input, report = () => {}, services = {}) {
         await put(staging, { 'backend/src/test/resources/application.properties': 'spring.datasource.url=jdbc:h2:mem:stackforge_test;DB_CLOSE_DELAY=-1\nspring.datasource.username=sa\nspring.datasource.password=\n' });
       }
       let properties = 'spring.application.name=' + options.name + '\nserver.address=127.0.0.1\nserver.port=${STACKFORGE_BACKEND_PORT:8080}\n';
-      if (options.database !== 'none') {
-        const mysql = options.database === 'mysql';
-        properties += 'spring.datasource.url=jdbc:' + (mysql ? 'mysql' : 'postgresql') + '://${DB_HOST:127.0.0.1}:${DB_PORT:' + (mysql ? '3306' : '5432') + '}/${DB_NAME:app}\nspring.datasource.username=${DB_USER:app}\nspring.datasource.password=${DB_PASSWORD}\n';
+      if (options.database === 'sqlserver') {
+        properties += 'spring.datasource.url=jdbc:sqlserver://127.0.0.1:${DB_PORT:1433};databaseName=app;encrypt=true;trustServerCertificate=true;loginTimeout=3;socketTimeout=5000\nspring.datasource.username=sa\nspring.datasource.password=${DB_PASSWORD}\nspring.datasource.hikari.connection-timeout=5000\n';
+      } else if (javaDriver) {
+        properties += 'spring.datasource.url=jdbc:' + javaDriver + '://${DB_HOST:127.0.0.1}:${DB_PORT:' + containerDatabase.port + '}/${DB_NAME:app}\nspring.datasource.username=${DB_USER:app}\nspring.datasource.password=${DB_PASSWORD}\n';
       }
       const path = 'backend/src/main/java/' + packageName.replaceAll('.', '/') + '/HealthController.java';
       await put(staging, {

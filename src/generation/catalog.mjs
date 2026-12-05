@@ -7,17 +7,17 @@ export const catalog = {
     { id: 'none', name: '不需要前端', detail: '仅生成后端服务' }
   ],
   backend: [
-    { id: 'spring', name: 'Spring Boot', detail: 'Java 21 · Maven Wrapper', databases: ['mysql', 'postgres', 'none'] },
-    { id: 'express', name: 'Express', detail: 'Node.js · TypeScript · REST API', databases: ['mysql', 'postgres', 'none'] },
-    { id: 'nestjs', name: 'NestJS', detail: 'Node.js · TypeScript · Modules', databases: ['mysql', 'postgres', 'none'] },
-    { id: 'fastapi', name: 'FastAPI', detail: 'Python 3.12 · uv · OpenAPI', databases: ['mysql', 'postgres', 'sqlite', 'none'] },
-    { id: 'aspnet', name: 'ASP.NET Core', detail: '.NET 10 LTS · C# · OpenAPI', databases: ['sqlserver', 'none'] },
+    { id: 'spring', name: 'Spring Boot', detail: 'Java 21 · Maven Wrapper', databases: ['mysql', 'postgres', 'sqlserver', 'none'] },
+    { id: 'express', name: 'Express', detail: 'Node.js · TypeScript · REST API', databases: ['mysql', 'postgres', 'sqlserver', 'none'] },
+    { id: 'nestjs', name: 'NestJS', detail: 'Node.js · TypeScript · Modules', databases: ['mysql', 'postgres', 'sqlserver', 'none'] },
+    { id: 'fastapi', name: 'FastAPI', detail: 'Python 3.12 · uv · OpenAPI', databases: ['mysql', 'postgres', 'sqlite', 'sqlserver', 'none'] },
+    { id: 'aspnet', name: 'ASP.NET Core', detail: '.NET 10 LTS · C# · OpenAPI', databases: ['mysql', 'postgres', 'sqlite', 'sqlserver', 'none'] },
     { id: 'none', name: '不需要后端', detail: '仅生成前端应用', databases: ['none'] }
   ],
   database: [
     { id: 'mysql', name: 'MySQL', detail: 'Docker Compose · MySQL 8.4', port: 3306 },
     { id: 'postgres', name: 'PostgreSQL', detail: 'Docker Compose · PostgreSQL 17', port: 5432 },
-    { id: 'sqlite', name: 'SQLite', detail: '本地数据库文件 · FastAPI' },
+    { id: 'sqlite', name: 'SQLite', detail: '本地数据库文件' },
     { id: 'sqlserver', name: 'SQL Server', detail: 'Docker Compose · SQL Server 2022 Developer', port: 1433, terms: sqlServerTerms },
     { id: 'none', name: '不需要数据库', detail: '不生成数据库服务' }
   ]

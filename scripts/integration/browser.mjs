@@ -182,8 +182,17 @@ try {
   await contains('#file-tree', 'app/main.py', createPage);
   assert.equal(await databaseChoice('sqlite').isChecked(), true);
   await stackChoice('backend', 'aspnet').click();
+  assert.equal(await databaseChoice('sqlite').isChecked(), true);
+  assert.equal(await databaseChoice('postgres').isEnabled(), true);
+  assert.equal(await databaseChoice('mysql').isEnabled(), true);
+  await contains('#file-tree', 'Api/appsettings.json', createPage);
+  await stackChoice('backend', 'spring').click();
   assert.equal(await databaseChoice('sqlite').isDisabled(), true);
   assert.equal(await databaseChoice('none').isChecked(), true);
+  for (const backend of ['spring', 'express', 'nestjs', 'fastapi', 'aspnet']) {
+    await stackChoice('backend', backend).click();
+    assert.equal(await databaseChoice('sqlserver').isEnabled(), true);
+  }
   await stackChoice('database', 'sqlserver').click();
   await contains('#file-tree', 'StackForge.slnx', createPage);
   const terms = createPage.locator('#accept-sqlserver-terms');

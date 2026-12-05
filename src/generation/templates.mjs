@@ -35,6 +35,22 @@ test('renders the project heading and initial status', async () => {
 
 function nodeDatabase(database) {
   if (database === 'none') return;
+  if (database === 'sqlserver') return {
+    driver: 'mssql', types: '@types/mssql', source: "import sql from 'mssql';",
+    pool: `new sql.ConnectionPool({
+  server: '127.0.0.1',
+  port: Number(process.env.DB_PORT || 1433),
+  user: 'sa',
+  password: process.env.DB_PASSWORD,
+  database: 'app',
+  connectionTimeout: 4000,
+  requestTimeout: 3000,
+  options: { encrypt: true, trustServerCertificate: true },
+})`,
+    check: pool => `(await ${pool}.connect()).request().query('SELECT 1')`,
+    close: pool => `${pool}.close()`,
+    onError: pool => `${pool}.on('error', () => console.error('An idle SQL Server connection failed.'));`
+  };
   const mysql = database === 'mysql';
   const driver = mysql ? 'mysql2' : 'pg';
   const source = mysql ? "import mysql from 'mysql2/promise';" : "import pg from 'pg';";
@@ -46,17 +62,23 @@ function nodeDatabase(database) {
   password: process.env.DB_PASSWORD,
   database: process.env.DB_NAME || 'app',
 })`;
-  return { driver, source, pool };
+  return { driver, source, pool, ...(!mysql && { types: '@types/pg' }),
+    check: pool => `${pool}.query('SELECT 1')`, close: pool => `${pool}.end()` };
+}
+
+export function nodeDatabasePackages(database) {
+  const config = nodeDatabase(database);
+  return config ? [config.driver, ...(config.types ? [config.types] : [])] : [];
 }
 
 export function expressFiles(options, versions) {
   const db = options.database;
   const database = nodeDatabase(db);
-  const databaseCode = database ? `${database.source}\nconst pool = ${database.pool};\n` : '';
+  const databaseCode = database ? `${database.source}\nconst pool = ${database.pool};\n${database.onError ? database.onError('pool') + '\n' : ''}` : '';
   return {
-    'backend/package.json': json({ name: `${options.name}-api`, private: true, version: '0.1.0', type: 'module', scripts: { dev: 'tsx watch src/server.ts', build: 'tsc -p tsconfig.json', start: 'node dist/server.js', test: 'npm run build && node --test test/health.test.mjs' }, dependencies: { express: versions.express, ...(database && { [database.driver]: versions[database.driver] }) }, devDependencies: { typescript: versions.typescript, tsx: versions.tsx, '@types/node': versions['@types/node'], '@types/express': versions['@types/express'], ...(db === 'postgres' && { '@types/pg': versions['@types/pg'] }) } }),
+    'backend/package.json': json({ name: `${options.name}-api`, private: true, version: '0.1.0', type: 'module', scripts: { dev: 'tsx watch src/server.ts', build: 'tsc -p tsconfig.json', start: 'node dist/server.js', test: 'npm run build && node --test test/health.test.mjs' }, dependencies: { express: versions.express, ...(database && { [database.driver]: versions[database.driver] }) }, devDependencies: { typescript: versions.typescript, tsx: versions.tsx, '@types/node': versions['@types/node'], '@types/express': versions['@types/express'], ...(database?.types && { [database.types]: versions[database.types] }) } }),
     'backend/tsconfig.json': json({ compilerOptions: { target: 'ES2022', module: 'NodeNext', rootDir: 'src', outDir: 'dist', types: ['node'], strict: true, skipLibCheck: true, sourceMap: true }, include: ['src/**/*.ts'] }),
-    'backend/src/app.ts': `import express from 'express';\n${databaseCode}\nexport const app = express();\napp.use(express.json());\napp.get('/api/health', (_req, res) => res.json({ status: 'ok', message: 'Hello, ${options.name}! The frontend and backend are connected.' }));\n${db === 'none' ? '' : `app.get('/api/db', async (_req, res) => {\n  try { await pool.query('SELECT 1'); res.json({ status: 'ok', database: '${db}' }); }\n  catch { res.status(503).json({ status: 'unavailable', message: 'Check the database container and environment variables.' }); }\n});\nexport const closeDatabase = () => pool.end();\n`}`,
+    'backend/src/app.ts': `import express from 'express';\n${databaseCode}\nexport const app = express();\napp.use(express.json());\napp.get('/api/health', (_req, res) => res.json({ status: 'ok', message: 'Hello, ${options.name}! The frontend and backend are connected.' }));\n${database ? `app.get('/api/db', async (_req, res) => {\n  try { await ${database.check('pool')}; res.json({ status: 'ok', database: '${db}' }); }\n  catch { res.status(503).json({ status: 'unavailable', message: 'Check the database container and environment variables.' }); }\n});\nexport const closeDatabase = () => ${database.close('pool')};\n` : ''}`,
     'backend/src/server.ts': `import { app${database ? ', closeDatabase' : ''} } from './app.js';
 const port = Number(process.env.STACKFORGE_BACKEND_PORT || 8080);
 const server = app.listen(port, '127.0.0.1', () => console.log('API: http://127.0.0.1:' + port + '/api/health'));
@@ -96,7 +118,7 @@ export function nestFiles(options, versions) {
   const dependencies = ['@nestjs/common', '@nestjs/core', '@nestjs/platform-express', 'reflect-metadata', 'rxjs'];
   const devDependencies = ['@nestjs/cli', '@types/node', 'typescript'];
   if (database) dependencies.push(database.driver);
-  if (options.database === 'postgres') devDependencies.push('@types/pg');
+  if (database?.types) devDependencies.push(database.types);
   const resolved = names => Object.fromEntries(names.map(name => [name, versions[name]]));
 
   return {
@@ -170,18 +192,18 @@ ${database.source}
 @Injectable()
 export class DatabaseService implements OnApplicationShutdown {
   private readonly pool = ${database.pool.replaceAll('\n', '\n  ')};
-${options.database === 'postgres' ? `
+${options.database === 'postgres' || database.onError ? `
   constructor() {
-    this.pool.on('error', error => console.error('Idle database connection failed:', error.message));
+    ${database.onError?.('this.pool') ?? "this.pool.on('error', error => console.error('Idle database connection failed:', error.message));"}
   }
 ` : ''}
 
   async check() {
-    await this.pool.query('SELECT 1');
+    await ${database.check('this.pool')};
   }
 
   async onApplicationShutdown() {
-    await this.pool.end();
+    await ${database.close('this.pool')};
   }
 }
 ` })
@@ -317,6 +339,7 @@ export function generatedReadme(options) {
     ...(dotnet ? ['- .NET 10 SDK'] : []),
     ...(containerDatabase ? ['- Docker Desktop or Docker Engine with Compose v2'] : []), '',
     ...(options.database === 'sqlserver' ? [`- SQL Server 2022 Developer in Linux x64 containers. Review the [license terms](${sqlServerTerms}) before enabling the container.`, ''] : []),
+    ...(python && options.database === 'sqlserver' ? ['- On Linux or macOS, install the [system libraries required by mssql-python](https://learn.microsoft.com/en-us/sql/connect/python/mssql-python/installation#platform-specific-notes).', ''] : []),
     '## Start developing', '', 'Run these commands from the project root.', '', '```sh',
     ...(!python && !dotnet || frontend ? ['npm install'] : []), ...(python ? ['uv --directory backend sync'] : []),
     ...(dotnet ? ['dotnet restore backend/StackForge.slnx'] : []), 'npm run dev', '```', '',
@@ -340,8 +363,8 @@ export function generatedReadme(options) {
       options.frontend !== 'none' ? ['Run npm run build to check the frontend production build.', ''] : []),
     ...(options.frontend !== 'none' || hasNodeBackend(options.backend) ? ['Run npm test in the project root to test the JavaScript and TypeScript workspaces. These tests run without a database.', ''] : []),
     ...(options.backend === 'spring' ? ['Run ./mvnw test in backend/ (mvnw.cmd test on Windows) to test the backend.', ''] : []),
-    ...(python ? ['Run npm test to test the FastAPI HTTP endpoints. The tests run without a database. Dependencies are locked in backend/uv.lock when uv sync finishes.', ''] : []),
-    ...(dotnet ? ['Run npm run build or npm test to build the .NET solution and run its HTTP tests. These tests run without a database. NuGet records resolved packages in the generated lockfiles.', ''] : []),
+    ...(python ? [`Run npm test to test the FastAPI HTTP endpoints. ${options.database === 'sqlite' ? 'The tests use a temporary SQLite file.' : 'The tests run without a database.'} Dependencies are locked in backend/uv.lock when uv sync finishes.`, ''] : []),
+    ...(dotnet ? [`Run npm run build or npm test to build the .NET solution and run its HTTP tests. ${options.database === 'sqlite' ? 'The tests use a temporary SQLite file.' : 'The tests run without a database.'} NuGet records resolved packages in the generated lockfiles.`, ''] : []),
     'This is a development starter. Add business logic, authentication, and deployment configuration for your project.', ''
   ];
   return lines.join('\n');

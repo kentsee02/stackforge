@@ -68,6 +68,7 @@ test('all supported stack combinations produce connected, parseable projects', a
       assert.match(pyproject, /\[tool\.fastapi\][\s\S]*app\.main:app/);
       assert.equal(pyproject.includes('psycopg[binary]'), database === 'postgres');
       assert.equal(pyproject.includes('PyMySQL[rsa]'), database === 'mysql');
+      assert.equal(pyproject.includes('mssql-python'), database === 'sqlserver');
       if (database === 'postgres' || database === 'mysql') {
         const driver = await readFile(join(result.path, 'backend/app/database.py'), 'utf8');
         const databaseArgument = database === 'postgres' ? 'dbname' : 'database';
@@ -82,17 +83,25 @@ test('all supported stack combinations produce connected, parseable projects', a
       const csproj = await readFile(join(result.path, 'backend/Api/Api.csproj'), 'utf8');
       assert.match(csproj, /<TargetFramework>net10\.0<\/TargetFramework>/);
       assert.equal(csproj.includes('Microsoft.Data.SqlClient'), database === 'sqlserver');
+      assert.equal(csproj.includes('Npgsql'), database === 'postgres');
+      assert.equal(csproj.includes('MySqlConnector'), database === 'mysql');
+      assert.equal(csproj.includes('Microsoft.Data.Sqlite'), database === 'sqlite');
       assert.match(pkg.scripts.test, /dotnet test backend\/StackForge\.slnx/);
       assert.ok(result.commands.includes('dotnet restore backend/StackForge.slnx'));
       assert.equal(result.commands.includes('npm install'), frontend !== 'none');
     }
-    if (backend === 'spring') assert.equal(manifest.versions.springBoot, '3.5.0');
+    if (backend === 'spring') {
+      assert.equal(manifest.versions.springBoot, '3.5.0');
+      const settings = await readFile(join(result.path, 'backend/src/main/resources/application.properties'), 'utf8');
+      assert.equal(settings.includes('jdbc:sqlserver://127.0.0.1:${DB_PORT:1433};databaseName=app'), database === 'sqlserver');
+    }
     if (backend === 'express') {
       const express = JSON.parse(await readFile(join(result.path, 'backend/package.json'), 'utf8'));
       assert.match(express.scripts.dev, /tsx watch src\/server\.ts/);
       assert.match(express.scripts.test, /node --test/);
       assert.equal(express.devDependencies.typescript, manifest.versions.typescript);
       assert.equal(Boolean(express.devDependencies['@types/pg']), database === 'postgres');
+      assert.equal(Boolean(express.dependencies.mssql && express.devDependencies['@types/mssql']), database === 'sqlserver');
       assert.match(await readFile(join(result.path, 'backend/src/app.ts'), 'utf8'), /\/api\/health/);
       assert.match(await readFile(join(result.path, 'backend/test/health.test.mjs'), 'utf8'), /\/api\/health/);
     }
@@ -106,6 +115,7 @@ test('all supported stack combinations produce connected, parseable projects', a
       assert.match(nest.scripts.test, /node --test/);
       assert.equal(Boolean(nest.dependencies.pg), database === 'postgres');
       assert.equal(Boolean(nest.dependencies.mysql2), database === 'mysql');
+      assert.equal(Boolean(nest.dependencies.mssql && nest.devDependencies['@types/mssql']), database === 'sqlserver');
       assert.equal(Boolean(nest.devDependencies['@types/pg']), database === 'postgres');
       assert.match(await readFile(join(result.path, 'scripts/dev.mjs'), 'utf8'), /launch\(npmExecutable, npmArgs, join\(root, 'backend'\)\)/);
       const controller = await readFile(join(result.path, 'backend/src/health.controller.ts'), 'utf8');
@@ -139,8 +149,8 @@ test('all supported stack combinations produce connected, parseable projects', a
       assert.match(await readFile(join(result.path, '.gitignore'), 'utf8'), /^\/backend\/data\/\*\.sqlite$/m);
     }
   }
-  assert.equal(count, 47);
-  assert.equal(nestOnlyInstalls, 3);
+  assert.equal(count, 68);
+  assert.equal(nestOnlyInstalls, 4);
 });
 
 test('rejects unsafe project inputs and invalid combinations', () => {

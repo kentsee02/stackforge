@@ -197,7 +197,7 @@ export async function discoverDatabases(project, { includeConnections = false, i
   for (const { folder, directory, manifest, pom, files, filesLimited } of folders) {
     truncated ||= filesLimited;
     const dotnet = providers.forFolder(folder);
-    for (const { file, engine } of dotnet.declarations) add(directory, file, engine, { engine, orm: 'EF Core', status: 'declared' });
+    for (const { file, engine, orm } of dotnet.declarations) add(directory, file, engine, { engine, ...(orm && { orm }), status: 'declared' });
     const alembic = includeMigrations && await alembicConfig(folder, files);
     if (alembic) {
       const source = pathLabel(directory, alembic.file);
@@ -231,12 +231,12 @@ export async function discoverDatabases(project, { includeConnections = false, i
     }
     const dependencies = { ...manifest?.devDependencies, ...manifest?.dependencies };
     const declared = [
-      ['postgres', ['pg', 'postgres']], ['mysql', ['mysql', 'mysql2', 'mariadb']],
+      ['postgres', ['pg', 'postgres']], ['mysql', ['mysql', 'mysql2', 'mariadb']], ['sqlserver', ['mssql', 'tedious']],
       ['sqlite', ['sqlite3', 'better-sqlite3', '@libsql/client']], ['mongodb', ['mongodb', 'mongoose']],
       ['redis', ['redis', '@redis/client', 'ioredis', 'bullmq', 'bull']]
     ];
     for (const [engine, packages] of declared) if (packages.some(name => Object.hasOwn(dependencies, name))) add(directory, 'package.json', engine, { engine, status: 'declared' });
-    for (const [engine, artifact] of [['postgres', 'postgresql'], ['mysql', 'mysql-connector-j']]) {
+    for (const [engine, artifact] of [['postgres', 'postgresql'], ['mysql', 'mysql-connector-j'], ['sqlserver', 'mssql-jdbc']]) {
       if (pom?.includes(`<artifactId>${artifact}</artifactId>`)) add(directory, 'pom.xml', artifact, { engine, status: 'declared' });
     }
     for (const [file, envValues] of env) {
@@ -365,6 +365,10 @@ export async function discoverDatabases(project, { includeConnections = false, i
             if (!fields) continue;
             const endpoint = fields.host ?? fields.server ?? fields['data source'] ?? fields.address;
             const name = fields.database ?? fields['initial catalog'];
+            if (dotnet.engines.has('sqlite') && endpoint === fields['data source'] && !name && /\.(?:db|sqlite3?)$/i.test(endpoint ?? '')) {
+              add(directory, file, key, { engine: 'sqlite', path: endpoint, status: 'configured' });
+              continue;
+            }
             if (!endpoint || !section && !name) continue;
             const localdb = /^\(localdb\)\\[\w.-]+$/i.test(endpoint);
             const sqlServer = localdb || !fields.host && (fields['integrated security'] || fields['initial catalog'] || fields.trusted_connection);
@@ -397,7 +401,8 @@ export async function discoverDatabases(project, { includeConnections = false, i
         const references = [...text.matchAll(/\$\{((?:[A-Z_]+_)?(?:DATABASE_URL|DB_URL))\}/g)];
         for (const [index, match] of references.entries()) add(directory, file, `reference-${index + 1}`, connection(runtimeEnv[match[1]]));
         for (const [engine, pattern] of [['postgres', /django\.db\.backends\.postgresql|\b(?:psycopg2?|asyncpg|Npgsql)\b/i],
-          ['mysql', /django\.db\.backends\.mysql|\b(?:pymysql|mysqlclient)\b/i], ['sqlite', /django\.db\.backends\.sqlite3|\baiosqlite\b/i]]) {
+          ['mysql', /django\.db\.backends\.mysql|\b(?:pymysql|mysqlclient)\b/i], ['sqlite', /django\.db\.backends\.sqlite3|\baiosqlite\b/i],
+          ['sqlserver', /\bmssql-python\b/i]]) {
           if (pattern.test(text)) add(directory, file, engine, { engine, status: 'declared' });
         }
       }

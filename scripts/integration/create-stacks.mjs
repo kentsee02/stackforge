@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, readFile, realpath, rename } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rename, stat } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createApp } from '../../src/http/server.mjs';
-import { npm, run } from '../../src/platform/process.mjs';
+import { maven, npm, run } from '../../src/platform/process.mjs';
 import { composeDatabase } from '../../src/generation/catalog.mjs';
 
 const cases = {
@@ -13,8 +13,15 @@ const cases = {
   'fastapi-postgres': { frontend: 'react', backend: 'fastapi', database: 'postgres' },
   'fastapi-mysql': { frontend: 'vue', backend: 'fastapi', database: 'mysql' },
   'fastapi-sqlite': { frontend: 'vue', backend: 'fastapi', database: 'sqlite' },
+  'fastapi-sqlserver': { frontend: 'vue', backend: 'fastapi', database: 'sqlserver' },
   'aspnet-api': { frontend: 'none', backend: 'aspnet', database: 'none' },
-  'aspnet-sqlserver': { frontend: 'react', backend: 'aspnet', database: 'sqlserver', acceptSqlServerTerms: true }
+  'aspnet-sqlserver': { frontend: 'react', backend: 'aspnet', database: 'sqlserver' },
+  'aspnet-postgres': { frontend: 'react', backend: 'aspnet', database: 'postgres' },
+  'aspnet-mysql': { frontend: 'none', backend: 'aspnet', database: 'mysql' },
+  'aspnet-sqlite': { frontend: 'vue', backend: 'aspnet', database: 'sqlite' },
+  'spring-sqlserver': { frontend: 'react', backend: 'spring', database: 'sqlserver' },
+  'express-sqlserver': { frontend: 'none', backend: 'express', database: 'sqlserver' },
+  'nestjs-sqlserver': { frontend: 'vue', backend: 'nestjs', database: 'sqlserver' }
 };
 const requested = process.argv.slice(2);
 if (!requested.length || requested.some(name => !Object.hasOwn(cases, name))) {
@@ -69,10 +76,12 @@ async function until(callback, label, timeout = 240000) {
   throw new Error(label);
 }
 
-async function exerciseSqlite(route, path) {
+async function exerciseSqlite(route, path, backend) {
+  const source = backend === 'aspnet' ? 'backend/Api/appsettings.json' : 'backend/app/database.py';
   const { bindings, requirements } = await get(route + '/database-discovery');
-  const declared = requirements.find(item => item.path === 'backend/data/app.sqlite' && item.source === 'backend/app/database.py');
-  const file = bindings.find(item => item.requirementId === declared?.id);
+  const declared = requirements.find(item => item.path === 'backend/data/app.sqlite' && item.source === source);
+  assert.ok(declared, 'SQLite configuration discovered in ' + source);
+  const file = bindings.find(item => item.requirementId === declared.id);
   assert.ok(file);
   const inspection = await post(route + '/database-sqlite-inspect', { bindingId: file.id }, 200);
   assert.ok(inspection.details.objects.some(object => object.name === 'notes'));
@@ -101,10 +110,11 @@ try {
     const withDatabase = options.database !== 'none';
     const withCompose = Boolean(composeDatabase(options.database));
     const { id: jobId } = await post('projects', { ...options, name, parentDir: root, install: true,
+      ...(options.database === 'sqlserver' && { acceptSqlServerTerms: true }),
       git: true, commit: true, authorName: 'StackForge QA', authorEmail: 'stackforge-qa@example.invalid' }, 202);
     const result = await until(async () => {
       const job = await get('jobs/' + jobId);
-      if (job.status === 'failed') throw new Error(job.error ?? JSON.stringify(job.logs).slice(-2000));
+      if (job.status === 'failed') throw new Error([job.error, JSON.stringify(job.logs ?? []).slice(-3500)].join('\n'));
       return job.status === 'complete' && job.result;
     }, 'Creation timed out: ' + name);
     const project = (await get('projects')).projects.find(item => item.name === name);
@@ -124,6 +134,8 @@ try {
     else assert.equal(Boolean(project.hasComposeDatabase), false);
     await npm(['run', 'build'], { cwd: result.path });
     await npm(['test'], { cwd: result.path });
+    if (options.backend === 'spring') await maven(['-B', 'verify'], { cwd: join(result.path, 'backend'), timeout: 240000 });
+    if (options.database === 'sqlite') await assert.rejects(stat(join(result.path, 'backend/data/app.sqlite')), { code: 'ENOENT' });
     const { checks } = await get(route + '/checks');
     assert.ok(checks.some(check => check.name === 'test'));
     const readProject = async () => (await get('projects?logs=' + project.id)).projects.find(item => item.id === project.id);
@@ -137,10 +149,12 @@ try {
       const api = 'http://127.0.0.1:' + ports.backend;
       const rootUrl = withFrontend ? 'http://127.0.0.1:' + ports.frontend : api;
       assert.equal((await (await fetch(rootUrl + '/api/health')).json()).status, 'ok');
-      const docs = await fetch(ready.services.backend.docsUrl);
-      assert.equal(docs.status, 200);
-      if (options.backend === 'fastapi') assert.match(await docs.text(), /swagger-ui/i);
-      else assert.ok((await docs.json()).paths['/api/health']);
+      if (['fastapi', 'aspnet'].includes(options.backend)) {
+        const docs = await fetch(ready.services.backend.docsUrl);
+        assert.equal(docs.status, 200);
+        if (options.backend === 'fastapi') assert.match(await docs.text(), /swagger-ui/i);
+        else assert.ok((await docs.json()).paths['/api/health']);
+      }
       if (withDatabase) {
         const result = await until(async () => {
           const response = await fetch(rootUrl + '/api/db', { signal: AbortSignal.timeout(6000) });
@@ -171,7 +185,7 @@ try {
         assert.equal((await get(route + '/database?logs=1')).status, 'running');
       }
       if (options.database === 'sqlite') {
-        await exerciseSqlite(route, result.path);
+        await exerciseSqlite(route, result.path, options.backend);
         assert.match(await run('git', ['check-ignore', 'backend/data/app.sqlite'], { cwd: result.path }), /app\.sqlite/);
       }
     } finally {
