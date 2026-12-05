@@ -187,7 +187,15 @@ try {
   const systemDirectory = await settingsDirectory.inputValue();
   assert.equal(noticeRequests, 0);
   assert.ok(await settingsPage.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
-  await settingsPage.locator('#theme').selectOption('dark');
+  const themeControl = settingsPage.getByLabel('Theme', { exact: true });
+  if (await themeControl.evaluate(control => getComputedStyle(control).appearance === 'base-select')) {
+    await themeControl.press('Space');
+    await settingsPage.locator('#theme:open').waitFor();
+    await settingsPage.keyboard.press('ArrowDown');
+    await settingsPage.keyboard.press('Enter');
+  } else {
+    await themeControl.selectOption('dark');
+  }
   await settingsPage.waitForFunction(() => getComputedStyle(document.documentElement).colorScheme === 'dark');
   await settingsPage.locator('#language').selectOption('zh-CN');
   await contains('h1', '设置', settingsPage);

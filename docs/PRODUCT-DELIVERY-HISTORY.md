@@ -2,6 +2,11 @@
 
 This archive preserves release work and regression notes. Current priorities are in the [product backlog](PRODUCT-BACKLOG.md). Reproducible adapter cases are in the [migration test matrix](MIGRATION-TEST-CASES.md).
 
+## v0.73.1 Workspace controls
+
+- Unify dropdowns across language, settings, filters, project startup, and database forms. Style supported menus in both themes and retain native keyboard and form behavior.
+- Clarify the active preset on the Create page and group related controls in Settings.
+
 ## v0.73.0 Self-managed remote SQL Server recovery
 
 - Save a verified TLS SQL Server 2022 profile and separate credentials for a private, versioned S3-compatible bucket. Confirm the bucket's policy and ACL before any recovery transfer.

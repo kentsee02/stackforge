@@ -57,7 +57,7 @@
 .startup-fields { display: grid; grid-template-columns: 1fr 1.2fr minmax(108px, .8fr); gap: 8px 10px; }
 .startup-fields .inline-field { display: block; min-width: 0; margin: 0; }
 .startup-fields input { width: 100%; max-width: none; margin-top: 4px; }
-.startup-fields select { display: block; width: 100%; margin-top: 4px; height: 34px; padding: 6px 8px; border: 1px solid var(--control); border-radius: 6px; background: var(--surface); color: var(--text); font: inherit; }
+.startup-fields select { --select-height: 34px; width: 100%; margin-top: 4px; }
 .startup-command { grid-column: 1 / -1; }
 .startup-path { grid-column: span 2; }
 .startup-command input, .startup-fields [name="directory"] { font-family: ui-monospace, Consolas, monospace; }
@@ -69,11 +69,11 @@
 .startup-suggestion-title strong, .startup-suggestion-command { font-size: 13px; }
 .startup-suggestion-command { display: block; margin-top: 5px; }
 .startup-suggestion-choice { display: block; margin-top: 6px; }
-.startup-suggestion-choice select { display: block; width: 100%; max-width: 300px; margin-top: 4px; padding: 6px 8px; min-height: 36px; border: 1px solid var(--control); border-radius: 6px; background: var(--sheet); color: var(--text); }
+.startup-suggestion-choice select { --select-height: 36px; width: 100%; max-width: 300px; }
 @media (max-width: 530px) {
   .startup-fields { grid-template-columns: minmax(0, 1fr); }
   .startup-path { grid-column: auto; }
-  .startup-fields input, .startup-fields select { min-height: 40px; }
+  .startup-fields input { min-height: 44px; }
 }
 .project-port-fields { display: flex; flex-wrap: wrap; gap: 8px 12px; margin-top: 8px; }
 .project-port-fields label { display: grid; gap: 4px; font-size: 12px; }
@@ -98,7 +98,8 @@
   width: 100%; max-width: none; min-width: 0; margin-top: 6px;
 }
 #database-restore-preview { overflow-wrap: anywhere; }
-#database-resource, #development-postgres-requirement, #development-postgres-choice { display: block; min-height: 40px; padding: 7px 11px; border: 1px solid var(--control); border-radius: 6px; color: var(--text); background: var(--surface); font: inherit; }
+.project-detail :where(.inline-field):has(> select) { display: grid; min-width: 0; gap: 4px; }
+.project-detail .inline-field > select { width: 100%; }
 #database-restore-preview, #database-resource-message, #database-resource-objects { overflow-wrap: anywhere; }
 #database-requirements .database-connection-action { margin-left: 7px; min-height: 28px; }
 .migration-preview { margin: 6px 0 10px; overflow-wrap: anywhere; }
@@ -109,7 +110,9 @@
 .migration-preview .check-list strong { display: inline; }
 .migration-history-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; min-width: 0; margin: 10px 0; padding: 0; border: 0; }
 .migration-history-controls label { display: grid; flex: 1 1 18rem; gap: 4px; min-width: 0; }
-.migration-history-controls :is(select, input) { width: 100%; min-height: 36px; }
+.migration-history-controls :is(select, input) { width: 100%; }
+.migration-history-controls input { min-height: 36px; }
+.migration-history-controls select { --select-height: 36px; }
 .native-migration pre, .drizzle-sql-review { max-width: 100%; max-height: 14rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 .migration-history-location { flex-basis: 100%; }
 .migration-history-location label { margin-block: 6px; max-inline-size: 22rem; }
@@ -137,7 +140,7 @@
 .project-check-status[data-status="succeeded"] { color: var(--positive); }
 .project-check-form { display: flex; align-items: end; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .project-check-field { flex: 1 1 185px; min-width: 0; font-size: 13px; }
-.project-check-field select { display: block; width: 100%; min-height: 36px; margin-top: 4px; padding: 5px 8px; color: var(--text); background: var(--surface); border: 1px solid var(--control); border-radius: 6px; }
+.project-check-field select { --select-height: 36px; width: 100%; margin-top: 4px; }
 .project-check-form .secondary { margin: 0; }
 #check-schedule-time { width: 100%; max-width: none; margin-top: 6px; color: var(--text); }
 #check-schedule-review { margin-block: 12px; padding-block: 10px; border-block: 1px solid var(--border); overflow-wrap: anywhere; }
@@ -161,10 +164,9 @@
 #git-comparison { display: block; }
 @media (max-width: 600px) {
   .project-check-field { flex-basis: 100%; }
-  .project-check-field select, .project-check-form .secondary, #git-refresh, #project-activity-refresh { min-height: 44px; }
+  .project-check-form .secondary, #git-refresh, #project-activity-refresh { min-height: 44px; }
   #check-schedule-time { min-height: 44px; font-size: 16px; }
   #check-schedule-form .project-trash-actions button { min-height: 44px; }
-  .project-check-field select { font-size: 16px; }
 }
 #dependency-log { margin-top: 8px; }
 #dependency-log summary { cursor: pointer; }
