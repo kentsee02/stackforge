@@ -24,6 +24,9 @@ const descriptions = {
   'dependencies-installed': 'The last recorded dependency installation succeeded.',
   'dependencies-missing': 'The last startup attempt reported missing dependencies.',
   'dependencies-unverified': 'Installed dependencies could not be verified.',
+  'prepare-env-unsafe': 'The local .env file must be ignored by Git before StackForge can create it.',
+  'prepare-env-incomplete': 'Review the credentials and settings in the existing .env file.',
+  'prepare-compose-missing': 'The project is missing its compose.yaml file.',
   'database-missing': item => 'Missing database setting ' + item.variable + '.',
   'database-placeholder': item => 'Database setting ' + item.variable + ' contains a placeholder.',
   'database-configured': 'A database is configured. Its connection is unverified.',
@@ -31,12 +34,15 @@ const descriptions = {
   'database-scan-limited': 'The database scan was limited. Review the discovery results.'
 };
 
-export function createPreflightPanel({ $, request, selectedProject, followAction, start }) {
+export function createPreflightPanel({ $, request, selectedProject, followAction, start, prepare }) {
   const panel = $('project-preflight');
   const status = $('preflight-status');
   const results = $('preflight-results');
   const check = $('preflight-check');
   const startButton = $('preflight-start');
+  const terms = $('clone-preparation-terms');
+  const license = $('clone-preparation-license');
+  const summary = $('clone-preparation-summary');
   let view, rendered, shownMessage;
 
   function rows(items) {
@@ -55,7 +61,7 @@ export function createPreflightPanel({ $, request, selectedProject, followAction
       setText(description, typeof message === 'function' ? message(item) : message);
       body.append(description);
       const context = [
-        [item.service ?? { frontend: 'Frontend', backend: 'Backend' }[item.role], Boolean(item.role)],
+        [item.service ?? { frontend: 'Frontend', backend: 'Backend', database: 'Database' }[item.role], Boolean(item.role)],
         [item.directory === '.' ? 'Project root' : item.directory, item.directory === '.'],
         [item.source, false]
       ].filter(([text]) => text);
@@ -96,10 +102,17 @@ export function createPreflightPanel({ $, request, selectedProject, followAction
       results.replaceChildren(...rows(rendered ?? []));
     }
     results.hidden = !view.items;
-    check.disabled = view.locked || view.loading || view.opening;
+    check.disabled = view.locked || view.loading || view.opening || view.prepareClone && !view.canStart;
     for (const button of results.querySelectorAll('button')) button.disabled = view.locked || view.opening;
     $('preflight-start-actions').hidden = !view.canStart || !view.items || view.items.some(item => item.status === 'attention');
-    startButton.disabled = view.locked || view.opening;
+    summary.hidden = !view.plan;
+    if (view.plan) setText(summary, view.plan.createEnvironment
+      ? 'Creates a local .env with fresh database credentials, installs dependencies, and starts this clone.'
+      : 'Installs dependencies and starts this clone using the project’s current configuration.');
+    license.hidden = !view.plan?.terms || $('preflight-start-actions').hidden;
+    if (view.plan?.terms) $('clone-preparation-terms-link').href = view.plan.terms;
+    setText(startButton, view.plan ? 'Prepare and start' : 'Continue to start');
+    startButton.disabled = view.locked || view.opening || Boolean(view.plan?.terms && !terms.checked);
   }
 
   async function runAction(item) {
@@ -120,11 +133,15 @@ export function createPreflightPanel({ $, request, selectedProject, followAction
     const project = selectedProject();
     const current = view;
     if (!project?.imported || !current || check.disabled) return;
-    Object.assign(current, { loading: true, error: undefined, items: undefined, message: undefined });
+    terms.checked = false;
+    Object.assign(current, { loading: true, error: undefined, items: undefined, message: undefined, plan: undefined });
     update();
     try {
-      const { items } = await request('/api/projects/' + encodeURIComponent(project.id) + '/startup-preflight', { signal: AbortSignal.timeout(15000) });
+      const mode = current.prepareClone ? '/clone-prepare' : '/startup-preflight';
+      const result = await request('/api/projects/' + encodeURIComponent(project.id) + mode, { signal: AbortSignal.timeout(15000) });
+      const { items } = result;
       current.items = items;
+      if (current.prepareClone) current.plan = result;
       current.message = items.some(item => item.status === 'attention') ? 'Review the items that need attention.' : 'No blockers found in these checks.';
     } catch (error) {
       current.error = error.name === 'TimeoutError' ? 'Startup preflight timed out. Run it again.' : error.message;
@@ -133,9 +150,12 @@ export function createPreflightPanel({ $, request, selectedProject, followAction
       if (view === current) update();
     }
   });
+  terms.addEventListener('change', () => { if (view) update(); });
   startButton.addEventListener('click', () => {
     const project = selectedProject();
-    if (project && !startButton.disabled && !$('preflight-start-actions').hidden) void start(project.id);
+    if (!project || startButton.disabled || $('preflight-start-actions').hidden) return;
+    if (view.plan) void prepare(project.id, { planId: view.plan.planId, acceptSqlServerTerms: terms.checked });
+    else void start(project.id);
   });
 
   return {
@@ -147,9 +167,13 @@ export function createPreflightPanel({ $, request, selectedProject, followAction
       if (view?.key !== key) {
         const message = view?.id === project.id && view.items && canStart ? 'Project state changed. Run preflight again.' : undefined;
         view = { id: project.id, key, message };
+        terms.checked = false;
       }
       const hasSelectedDetails = project.unmanaged ? Array.isArray(project.startupServices) : Boolean(project.ports);
-      Object.assign(view, { locked: locked || !hasSelectedDetails, canStart });
+      const prepareClone = Boolean(project.canPrepareClone);
+      Object.assign(view, { locked: locked || !hasSelectedDetails, prepareClone,
+        canStart: canStart && (!prepareClone || !['starting', 'running', 'stopping'].includes(project.status)) });
+      setText(check, prepareClone ? 'Review clone preparation' : 'Run preflight');
       update();
     }
   };

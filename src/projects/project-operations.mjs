@@ -45,12 +45,12 @@ export class ProjectOperations {
     if (task?.status === 'failed' && task.projectId === project.id && task.buildApproval) return task.installTarget;
   }
 
-  start(project, action, ports, { checkId, approval, taskId, installPlanId, confirmVolume, activity = action, chooseDatabase, record, verifyDeletion } = {}) {
+  start(project, action, ports, { checkId, approval, taskId, installPlanId, confirmVolume, activity = action, chooseDatabase, record, verifyDeletion, prepare } = {}) {
     if (this.closing) throw new Error('StackForge is shutting down.');
     const key = projectPathKey(project.path);
     const entry = this.projects.get(key) ?? {};
     if (entry.active) throw new Error('Wait for the current project operation to finish.');
-    const kind = action === 'install' ? 'dependencies' : action === 'run-check' ? 'checkTask' : 'databaseTask';
+    const kind = action === 'install' || action === 'prepare' ? 'dependencies' : action === 'run-check' ? 'checkTask' : 'databaseTask';
     if (kind === 'checkTask' && (typeof checkId !== 'string' || !projectCheckId.test(checkId))) {
       throw new Error('Choose an available project check.');
     }
@@ -65,9 +65,20 @@ export class ProjectOperations {
     const options = { signal: controller.signal, log: output.write,
       addDatabaseSecrets: redact.add, loadLogSecrets: directory => addProjectLogSecrets(redact, directory) };
     const work = {
-      dependencies: () => project.unmanaged
-        ? installPlanId ? this.installDetectedDependencies(project, task, options, installPlanId) : this.installConfiguredDependencies(project, task, options)
-        : this.installDependencies(project, task, options),
+      dependencies: async () => {
+        if (project.unmanaged) return installPlanId ? this.installDetectedDependencies(project, task, options, installPlanId) : this.installConfiguredDependencies(project, task, options);
+        if (prepare?.write) {
+          await prepare.write(options.signal);
+          await options.loadLogSecrets(project.path);
+          options.log('Created local database configuration.\n');
+        }
+        await this.installDependencies(project, task, options);
+        if (prepare) {
+          task.phase = 'prepare-start';
+          throwIfCancelled(options.signal);
+          await prepare.start(options);
+        }
+      },
       databaseTask: () => action === 'database-delete'
         ? this.removeDatabase(project, ports, confirmVolume, options.signal, verifyDeletion)
         : this.changeDatabase(project, action, ports, { ...options, chooseDatabase }),

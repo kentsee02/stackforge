@@ -7,6 +7,7 @@ import { commandDiagnostic } from './project-diagnostics.mjs';
 import { inspectRecordedProject } from './project-folder.mjs';
 import { resolveStartup, validateCustomChecks, validateStartup } from './project-startup.mjs';
 import { assertDirectoryIdentity } from '../platform/project-identity.mjs';
+import { previewClonePreparation, verifyPreparedClone, writeCloneEnvironment } from './clone-preparation.mjs';
 
 const externalActions = new Set(['start', 'stop', 'startup', 'install', 'install-cancel', 'run-check',
   'check-cancel', 'check-config', 'trash', 'remove', 'database-start', 'database-stop', 'install-terminal']);
@@ -123,6 +124,28 @@ export function createProjectWorkflows({ projectConfig, operations, runtime, rem
     }
   }
 
+  async function prepareClone(project, payload) {
+    if (active(runtime.status(project).status)) throw new ProjectActionError('Stop the project before preparing the clone.');
+    return saveSettings(project, async () => {
+      const ports = projectConfig.ports(project);
+      const plan = await previewClonePreparation(project, { runtime, operations, ports });
+      if (payload.planId !== plan.planId) throw new Error('The preparation plan changed. Review it again.');
+      if (plan.items.some(item => item.status === 'attention')) throw new Error('Resolve the preparation checks that need attention.');
+      if (plan.terms && payload.acceptSqlServerTerms !== true) throw new Error('Accept the SQL Server Developer license terms.');
+      operations.start(project, 'prepare', ports, {
+        record: recordActivity(project, 'install'),
+        prepare: {
+          ...(plan.createEnvironment && { write: signal => writeCloneEnvironment(project, signal) }),
+          async start(options) {
+            changeRuntime(project, 'start');
+            await verifyPreparedClone(project, runtime, options);
+          }
+        }
+      });
+      return operations.status(project, true);
+    });
+  }
+
   async function openBuildApprovalTerminal(project) {
     const target = operations.buildApprovalTarget(project);
     if (!target) throw new ProjectActionError('Run dependency installation to get the current build approval request.');
@@ -161,6 +184,7 @@ export function createProjectWorkflows({ projectConfig, operations, runtime, rem
       return operations.status(project, true);
     }
     if (action !== 'stop' && operations.active(project)) throw new ProjectActionError(busy);
+    if (action === 'prepare') return prepareClone(project, payload);
     if (action === 'install-terminal') return openBuildApprovalTerminal(project);
     if (action === 'install' || action === 'run-check' || action.startsWith('database-')) return startOperation(project, action, payload, detectedInstall, scheduled);
     if (action === 'ports') return changePorts(project, payload.ports);

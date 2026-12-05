@@ -272,13 +272,21 @@ ${options.database === 'postgres' || database.onError ? `
   };
 }
 
+export function generatedDatabaseEnvironment(options, password, rootPassword, namespace) {
+  const mysql = options.database === 'mysql';
+  const port = composeDatabase(options.database).port;
+  const composeName = `${options.name.slice(0, 35)}-${namespace}`;
+  if (options.database === 'sqlserver') return `COMPOSE_PROJECT_NAME=${composeName}\nDB_PORT=${port}\nDB_PASSWORD=Sf1!${password}\nSQL_SERVER_ACCEPT_EULA=Y\n`;
+  return `COMPOSE_PROJECT_NAME=${composeName}\nDB_HOST=127.0.0.1\nDB_PORT=${port}\nDB_NAME=app\nDB_USER=app\nDB_PASSWORD=${password}\n${mysql ? `DB_ROOT_PASSWORD=${rootPassword}\n` : ''}`;
+}
+
 export function databaseFiles(options, password, rootPassword, databaseId) {
   const mysql = options.database === 'mysql';
   const port = composeDatabase(options.database).port;
-  const composeName = `${options.name.slice(0, 35)}-${databaseId}`;
+  const env = generatedDatabaseEnvironment(options, password, rootPassword, databaseId);
   const volume = `\nvolumes:\n  db_data:\n    labels:\n      io.stackforge.database-id: "${databaseId}"\n`;
   if (options.database === 'sqlserver') return {
-    '.env': `COMPOSE_PROJECT_NAME=${composeName}\nDB_PORT=${port}\nDB_PASSWORD=Sf1!${password}\nSQL_SERVER_ACCEPT_EULA=Y\n`,
+    '.env': env,
     '.env.example': `# COMPOSE_PROJECT_NAME=unique-local-project-name\nDB_PORT=${port}\nDB_PASSWORD=replace-with-a-strong-local-password\nSQL_SERVER_ACCEPT_EULA=N\n`,
     'compose.yaml': `services:
   db:
@@ -298,7 +306,7 @@ export function databaseFiles(options, password, rootPassword, databaseId) {
       retries: 36${volume}`
   };
   return {
-    '.env': `COMPOSE_PROJECT_NAME=${composeName}\nDB_HOST=127.0.0.1\nDB_PORT=${port}\nDB_NAME=app\nDB_USER=app\nDB_PASSWORD=${password}\n${mysql ? `DB_ROOT_PASSWORD=${rootPassword}\n` : ''}`,
+    '.env': env,
     '.env.example': `# COMPOSE_PROJECT_NAME=unique-local-project-name\nDB_HOST=127.0.0.1\nDB_PORT=${port}\nDB_NAME=app\nDB_USER=app\nDB_PASSWORD=replace-with-a-local-password\n${mysql ? 'DB_ROOT_PASSWORD=replace-with-a-root-password\n' : ''}`,
     'compose.yaml': mysql ? `services:\n  db:\n    image: mysql:8.4\n    command: ["--log-bin-trust-function-creators=ON"]\n    environment:\n      MYSQL_DATABASE: \${DB_NAME:?DB_NAME required}\n      MYSQL_USER: \${DB_USER:?DB_USER required}\n      MYSQL_PASSWORD: \${DB_PASSWORD:?DB_PASSWORD required}\n      MYSQL_ROOT_PASSWORD: \${DB_ROOT_PASSWORD:?DB_ROOT_PASSWORD required}\n    ports:\n      - "127.0.0.1:\${DB_PORT:-3306}:3306"\n    volumes:\n      - db_data:/var/lib/mysql\n    healthcheck:\n      test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_ROOT_PASSWORD mysqladmin ping -h 127.0.0.1 -u root --silent"]\n      interval: 5s\n      timeout: 5s\n      retries: 30${volume}` : `services:\n  db:\n    image: postgres:17\n    environment:\n      POSTGRES_DB: \${DB_NAME:?DB_NAME required}\n      POSTGRES_USER: \${DB_USER:?DB_USER required}\n      POSTGRES_PASSWORD: \${DB_PASSWORD:?DB_PASSWORD required}\n    ports:\n      - "127.0.0.1:\${DB_PORT:-5432}:5432"\n    volumes:\n      - db_data:/var/lib/postgresql/data\n    healthcheck:\n      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]\n      interval: 5s\n      timeout: 5s\n      retries: 20${volume}`
   };

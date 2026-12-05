@@ -9,10 +9,12 @@ import { detectStartupSuggestions } from './detection/startup-suggestions.mjs';
 import { startupPreflight } from './project-preflight.mjs';
 import { recentOperationLimit } from '../platform/operation-journal.mjs';
 import { projectSupportReport } from './project-support-report.mjs';
+import { canPrepareClone, previewClonePreparation } from './clone-preparation.mjs';
 
 function projectDetails(project) {
   const { cloneId, cloneIdentity, folderIdentity, startup, ...details } = project;
   return { ...details, ...(cloneId && { cloned: true }), ...(removeOnly(project) && { removeOnly: true }),
+    ...(canPrepareClone(project) && { canPrepareClone: true }),
     ...(composeDatabase(project.database) && { hasComposeDatabase: true }),
     ...(project.imported && project.unmanaged && folderIdentity && { canDevelopPostgres: true }),
     ...(project.unmanaged && { external: !project.frameworks.length,
@@ -85,6 +87,7 @@ export function createProjectQueries({ projects, projectConfig, runtime, operati
       if (!project.imported) throw new Error('Startup preflight is available for imported and cloned projects.');
       return startupPreflight(project, { runtime, operations, ports: projectConfig.ports(project) });
     }
+    if (view === 'clone-prepare') return previewClonePreparation(project, { runtime, operations, ports: projectConfig.ports(project) });
     if (view === 'checks') {
       const customChecks = projectConfig.checks(project);
       return { checks: await operations.checks({ ...project, customChecks }), customChecks: customChecks?.commands ?? [] };

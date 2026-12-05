@@ -18,7 +18,7 @@ const readStat = file => lstat(file, { bigint: true }).catch(error => {
 });
 const sameFile = (a, b) => a && b && a.ino !== 0n && a.ino === b.ino && a.dev === b.dev && a.birthtimeNs === b.birthtimeNs;
 
-async function verifyGit(folder, file) {
+export async function verifyGit(folder, file) {
   let parent = folder;
   while (!await readStat(join(parent, '.git'))) {
     const next = dirname(parent);

@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, readFile, realpath, rename, stat } from 'node:fs/promises';
+import { appendFile, mkdir, mkdtemp, readFile, realpath, rename, stat } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createApp } from '../../src/http/server.mjs';
 import { maven, npm, run } from '../../src/platform/process.mjs';
 import { composeDatabase } from '../../src/generation/catalog.mjs';
+import { cloneGithub } from '../../src/projects/project-clone.mjs';
 
 const cases = {
   'fastapi-api': { frontend: 'none', backend: 'fastapi', database: 'none' },
@@ -24,7 +25,8 @@ const cases = {
   'nestjs-sqlite': { frontend: 'vue', backend: 'nestjs', database: 'sqlite' },
   'spring-sqlserver': { frontend: 'react', backend: 'spring', database: 'sqlserver' },
   'express-sqlserver': { frontend: 'none', backend: 'express', database: 'sqlserver' },
-  'nestjs-sqlserver': { frontend: 'vue', backend: 'nestjs', database: 'sqlserver' }
+  'nestjs-sqlserver': { frontend: 'vue', backend: 'nestjs', database: 'sqlserver' },
+  'prepare-clone': { frontend: 'none', backend: 'express', database: 'postgres' }
 };
 const requested = process.argv.slice(2);
 if (!requested.length || requested.some(name => !Object.hasOwn(cases, name))) {
@@ -33,7 +35,14 @@ if (!requested.length || requested.some(name => !Object.hasOwn(cases, name))) {
 const fixtures = resolve('work', 'create-stacks');
 await mkdir(fixtures, { recursive: true });
 const root = await realpath(await mkdtemp(join(fixtures, 'Run with spaces ')));
-const app = createApp({ stateDir: join(root, 'workspace', 'jobs') });
+let sourceRepo;
+const app = createApp({ stateDir: join(root, 'workspace', 'jobs'),
+  clone: (repository, parent, options) => cloneGithub(repository, parent, { ...options,
+    command: (_, args, config) => {
+      assert.ok(sourceRepo);
+      return run('git', ['clone', '--', sourceRepo, args.at(-1)], config);
+    }
+  }) });
 app.listen(0, '127.0.0.1');
 await once(app, 'listening');
 const origin = 'http://127.0.0.1:' + app.address().port;
@@ -129,6 +138,60 @@ async function exerciseSqlite(route, path, backend) {
   assert.equal(row.trim(), 'archive test');
 }
 
+async function exerciseClone(path) {
+  sourceRepo = path;
+  const clone = await post('projects/clone', { repository: 'https://github.com/fixture/copied-project', parentDir: root }, 201);
+  assert.equal(clone.canPrepareClone, true);
+  const route = 'projects/' + clone.id;
+  const envFile = join(clone.path, '.env');
+  const readClone = async () => (await get('projects?logs=' + clone.id)).projects.find(item => item.id === clone.id);
+  let env;
+  try {
+    await assert.rejects(stat(envFile), { code: 'ENOENT' });
+    const ports = await freePorts(['backend', 'database']);
+    const taken = createServer().listen(ports.backend, '127.0.0.1');
+    await once(taken, 'listening');
+    try {
+      await post(route + '/ports', { ports }, 200);
+      assert.ok((await get(route + '/clone-prepare')).items.some(item => item.code === 'port-in-use'));
+    } finally { await new Promise(done => taken.close(done)); }
+    const preview = await get(route + '/clone-prepare');
+    assert.equal(preview.createEnvironment, true);
+    assert.ok(!preview.items.some(item => item.status === 'attention'));
+    const launcher = join(clone.path, 'scripts/dev.mjs');
+    await appendFile(launcher, '\n// Updated after the first preparation review.\n');
+    await post(route + '/prepare', { planId: preview.planId }, 400);
+    await assert.rejects(stat(envFile), { code: 'ENOENT' });
+    for (const attempt of [1, 2]) {
+      const plan = await get(route + '/clone-prepare');
+      assert.equal(plan.createEnvironment, attempt === 1);
+      await post(route + '/prepare', { planId: plan.planId }, 202);
+      await until(async () => {
+        const project = await readClone();
+        if (project.dependencies?.status === 'failed') throw new Error(project.dependencies.error + '\n' + project.log);
+        return project.dependencies?.status === 'succeeded' && project.ready;
+      }, 'Clone preparation did not finish.');
+      assert.deepEqual(await (await fetch('http://127.0.0.1:' + ports.backend + '/api/db')).json(), { status: 'ok', database: 'postgres' });
+      const current = await readFile(envFile, 'utf8');
+      if (env) assert.equal(current, env);
+      else {
+        env = current;
+        const original = await readFile(join(path, '.env'), 'utf8');
+        for (const key of ['COMPOSE_PROJECT_NAME', 'DB_PASSWORD']) {
+          const extract = contents => contents.match(new RegExp('^' + key + '=(.+)$', 'm'))?.[1];
+          assert.ok(extract(current) && extract(current) !== extract(original));
+        }
+      }
+      await post(route + '/stop', {}, 202);
+      await until(async () => (await readClone()).status === 'stopped', 'Clone did not stop.');
+    }
+    console.log('Verified fresh clone preparation, stale approval rejection, port conflicts, PostgreSQL, and unchanged configuration on retry.');
+  } finally {
+    if ((await readClone()).status === 'running') await post(route + '/stop', {}, 202);
+    if (await stat(envFile).catch(() => null)) await run('docker', ['compose', 'down', '--volumes'], { cwd: clone.path, timeout: 120000 });
+  }
+}
+
 try {
   for (const name of requested) {
     const options = cases[name];
@@ -145,6 +208,10 @@ try {
     }, 'Creation timed out: ' + name);
     const project = (await get('projects')).projects.find(item => item.name === name);
     assert.ok(project);
+    if (name === 'prepare-clone') {
+      await exerciseClone(result.path);
+      continue;
+    }
     const route = 'projects/' + project.id;
     const ports = await freePorts(['backend', ...(withFrontend ? ['frontend'] : []), ...(withCompose ? ['database'] : [])]);
     await post(route + '/ports', { ports }, 200);

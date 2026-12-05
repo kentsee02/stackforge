@@ -37,3 +37,7 @@ All SQLite cases verify that build and tests leave the development file absent, 
 ## SQL Server
 
 SQL Server generation requires explicit acceptance of the [Developer license terms](https://www.microsoft.com/content/dam/microsoft/usetm/documents/sql-server/sql-server-2022-developer-express-evaluation/retail-packaged/SQLServer2022_SQLServer2022DeveloperExpressEvaluation_English.pdf). Acceptance is specific to the creation task, so reusable templates require a fresh choice. Each SQL Server case checks independent database stop, restart and log access. The verified SQL Server archive workflows for dedicated development instances and native or remote servers are available through their corresponding providers.
+
+## Clone preparation
+
+`prepare-clone` takes a real Git checkout of a generated Express and PostgreSQL project. It checks that the checkout lacks `.env`, a held port is reported, an edited launcher invalidates the preview, and approval creates independent credentials and verifies the live database. It stops the application, reruns preparation, and verifies that the existing `.env` stays byte-for-byte identical. The browser case also checks the mobile view, language switching, and confirmation for a new SQL Server configuration.

@@ -641,6 +641,37 @@ try {
   const { projects: [cloned] } = await (await fetch(origin + '/api/projects')).json();
   assert.equal(cloned.cloned, true);
   assert.equal(cloned.path, join(checkoutParent, 'cloned-portal'));
+  const preparePage = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  try {
+    await preparePage.route(/\/api\/projects(?:\?|$)/, async route => {
+      const response = await route.fetch();
+      const result = await response.json();
+      result.projects = result.projects.filter(item => item.id === cloned.id).map(item => ({ ...item, unmanaged: false,
+        backend: 'express', database: 'sqlserver', canPrepareClone: true, ports: {} }));
+      await route.fulfill({ response, json: result });
+    });
+    await preparePage.route('**/clone-prepare', route => route.fulfill({ json: {
+      items: [{ code: 'folder-verified', status: 'passed' }], planId: 'reviewed-plan', createEnvironment: true,
+      terms: 'https://www.microsoft.com/'
+    } }));
+    let submitted;
+    await preparePage.route('**/prepare', route => {
+      submitted = route.request().postDataJSON();
+      return route.fulfill({ status: 202, json: { operation: 'dependencies', dependencies: { status: 'running', phase: 'prepare' } } });
+    });
+    await preparePage.goto(origin + '/projects');
+    await contains('#preflight-check', 'Review clone preparation', preparePage);
+    await preparePage.locator('#preflight-check').click();
+    await contains('#clone-preparation-summary', 'Creates a local .env', preparePage);
+    assert.equal(await preparePage.locator('#preflight-start').isDisabled(), true);
+    await preparePage.locator('#language').selectOption('zh-CN');
+    await contains('#preflight-start', '准备并启动', preparePage);
+    await preparePage.locator('#clone-preparation-terms').check();
+    const done = preparePage.waitForResponse(response => response.url().endsWith('/prepare'));
+    await preparePage.locator('#preflight-start').click();
+    await done;
+    assert.deepEqual(submitted, { planId: 'reviewed-plan', acceptSqlServerTerms: true });
+  } finally { await preparePage.close(); }
   await page.getByRole('button', { name: 'Install detected dependencies' }).click();
   await page.locator('#dependency-approval').waitFor();
   await contains('#dependency-approval', 'pnpm build scripts need review');

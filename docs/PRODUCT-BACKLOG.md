@@ -4,9 +4,15 @@ The [architecture specification](../ARCHITECTURE.md) defines the product boundar
 
 ## Current priority
 
-1. [ ] **Prepare a freshly cloned StackForge project.** Reuse startup preflight to preview missing local configuration, dependency installation, and port conflicts. After approval, create any missing Git-ignored environment file with fresh local credentials, preserve existing settings, and verify the ready API and database. Test a fresh clone without `.env` and a repeat run with existing configuration.
+1. [x] **Prepare a freshly cloned StackForge project.** Preview missing local configuration and port conflicts, create a missing Git-ignored environment file with fresh local credentials, and install, start, and verify the project. The acceptance case checks a fresh clone, stale approval, a port conflict, and reuse of existing configuration. [Clone preparation acceptance](CREATED-STACK-TESTS.md#clone-preparation)
 2. [ ] **Add backup and restore for generated SQL Server Compose databases.** Verify the project, container, dedicated volume, and SQL Server catalog before backup or restore. Reuse isolated archive verification, preview the exact empty restore target, and recheck ownership before writing. Test real data recovery and rejection of shared or replaced targets with disposable local containers. [Generated stack acceptance](CREATED-STACK-TESTS.md)
 3. [ ] **Add an opt-in CRUD starter.** Let users choose a task-list starter with listing, creation, editing, and deletion. Verify data persists after a restart and add API and browser tests for one end-to-end combination before expanding coverage.
+
+## AI product candidates
+
+- [ ] **Explain project failures.** Use the existing redacted diagnostic report to explain affected services, evidence, and open questions in the workspace language. Link to existing remediation panels. Preview the diagnostic summary before analysis and evaluate an optional local model first. [Diagnostic report](DIAGNOSTIC-REPORT.md)
+- [ ] **Suggest a stack from a brief.** Recommend choices from the live creation catalog and explain their prerequisites. Fill the creation form once the user chooses an option.
+- [ ] **Draft configuration for imported projects.** Explain ambiguous startup candidates using detected directories, commands, and ports. Show the evidence and let users edit and review the draft before saving.
 
 ## Completed free-service and self-managed acceptance
 

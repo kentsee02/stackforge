@@ -210,7 +210,7 @@ function render() {
   action.disabled = Boolean(state.pending) || deleting || project.status === 'stopping' || (!running && (Boolean(project.operation) || startupDirty));
   setText(action.firstElementChild, project.status === 'stopping' ? 'Stopping…' : running ? 'Stop project' : 'Start project');
   preflight.render(project, unavailable, !busy && !project.offline && !action.hidden && !action.disabled);
-  const devError = state.actionError?.id === project.id && ['start', 'stop'].includes(state.actionError.action) ? state.actionError : undefined;
+  const devError = state.actionError?.id === project.id && ['start', 'stop', 'prepare'].includes(state.actionError.action) ? state.actionError : undefined;
   const error = devError?.message ?? project.error;
   $('runtime-error').hidden = !error;
   showMessage($('runtime-error'), error);
@@ -300,7 +300,7 @@ async function act(id, action, body = {}) {
       startup.setMessage({ id, message: 'Startup configuration saved.' });
     } else if (action === 'check-config') {
       tools.saveChecks(id, runtime.commands);
-    } else if (['install', 'install-cancel', 'database-start', 'database-stop', 'database-delete', 'run-check', 'check-cancel'].includes(action)) {
+    } else if (['prepare', 'install', 'install-cancel', 'database-start', 'database-stop', 'database-delete', 'run-check', 'check-cancel'].includes(action)) {
       const project = projects.find(item => item.id === id);
       if (project) Object.assign(project, runtime);
     } else {
@@ -481,6 +481,9 @@ const database = createDatabasePanel({ $, request, post, showMessage, renderOutp
 const preflight = createPreflightPanel({ $, request, selectedProject, start: async id => {
   await act(id, 'start');
   if (selected === id && !$('runtime-action').disabled) $('runtime-action').focus({ preventScroll: true });
+}, prepare: async (id, plan) => {
+  await act(id, 'prepare', plan);
+  if (selected === id && selectedProject()?.operation === 'dependencies') openProjectSection('project-dependencies');
 }, followAction(item) {
   if (item.action === 'import') return showImport(true);
   if (item.action === 'postgres') return database.openDetectedSetup(item.requirementId);
