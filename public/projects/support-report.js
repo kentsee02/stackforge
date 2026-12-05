@@ -9,8 +9,7 @@ export function createSupportReportPanel({ $, request, post, selectedProject, fo
   const startupButton = $('startup-diagnostic-report');
   const installButton = $('install-diagnostic-report');
   let active;
-  const aiPanel = $('diagnostic-ai');
-  const ai = localAi(aiPanel, 'diagnosis', () => active?.reviewId && { reviewId: active.reviewId }, (result, advice) => {
+  const ai = localAi($('diagnostic-ai'), 'diagnosis', () => active?.reviewId && { reviewId: active.reviewId }, (result, advice) => {
     const summary = aiElement('p');
     summary.textContent = advice.summary;
     result.append(summary);
@@ -40,8 +39,7 @@ export function createSupportReportPanel({ $, request, post, selectedProject, fo
     active = { id: project.id, controller };
     preview.textContent = '';
     preview.hidden = download.disabled = true;
-    ai.reset();
-    aiPanel.hidden = true;
+    ai.setVisible(false);
     setText(status, 'Preparing diagnostic report…');
     dialog.showModal();
     try {
@@ -51,7 +49,7 @@ export function createSupportReportPanel({ $, request, post, selectedProject, fo
       if (controller.signal.aborted || !dialog.open) return;
       preview.textContent = report;
       active.reviewId = aiReview;
-      aiPanel.hidden = !aiReview;
+      ai.setVisible(Boolean(aiReview));
       preview.hidden = download.disabled = false;
       setText(status, '');
     } catch {
@@ -65,7 +63,7 @@ export function createSupportReportPanel({ $, request, post, selectedProject, fo
     if (dialog.open) return;
     active?.controller.abort();
     active = undefined;
-    ai.reset();
+    ai.setVisible(false);
     preview.textContent = '';
   });
   download.addEventListener('click', () => {

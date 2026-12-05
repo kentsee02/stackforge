@@ -2,6 +2,10 @@
 
 This archive preserves release work and regression notes. Current priorities are in the [product backlog](PRODUCT-BACKLOG.md). Reproducible adapter cases are in the [migration test matrix](MIGRATION-TEST-CASES.md).
 
+## v0.79.2 Visible local AI controls
+
+- Show the AI controls directly in creation, detected startup options, and diagnostic reports. [AI setup and workflows](LOCAL-AI.md)
+
 ## v0.79.1 Windows native database test cleanup
 
 - Retry transient filesystem errors when removing native database test directories after shutdown. The Windows regression test holds a real directory handle until the first deletion attempt fails, then verifies that cleanup completes after the handle is released.

@@ -29,11 +29,14 @@ export function localAi(panel, kind, readInput, render) {
   const result = aiElement('div', undefined, 'ai-result');
   panel.append(controls, status, result);
   let pending;
+  let disabled = false;
+  let modelStatus;
 
   function renderControls() {
-    select.disabled = Boolean(pending) || !select.options.length;
-    refresh.disabled = Boolean(pending);
-    submit.disabled = Boolean(pending) || !select.value;
+    const busy = disabled || Boolean(pending);
+    select.disabled = busy || !select.options.length;
+    refresh.disabled = busy;
+    submit.disabled = busy || !select.value;
     cancel.hidden = !pending;
   }
 
@@ -41,12 +44,17 @@ export function localAi(panel, kind, readInput, render) {
     if (!pending) return;
     pending.abort();
     pending = undefined;
-    setText(status, 'AI request cancelled.');
     renderControls();
   }
 
+  function reset() {
+    cancelRequest();
+    result.replaceChildren();
+    setText(status, modelStatus ?? '');
+  }
+
   async function loadModels() {
-    if (pending) return;
+    if (disabled || pending) return;
     const controller = pending = new AbortController();
     setText(status, 'Looking for local models…');
     renderControls();
@@ -56,25 +64,28 @@ export function localAi(panel, kind, readInput, render) {
       const previous = select.value;
       select.replaceChildren(...models.map(name => new Option(name, name)));
       if (models.includes(previous)) select.value = previous;
-      setText(status, models.length ? '' : 'Install a local model in Ollama, then refresh models.');
+      modelStatus = models.length ? '' : 'Install a local model in Ollama, then refresh models.';
     } catch (error) {
       if (pending === controller) {
         select.replaceChildren();
-        setText(status, error.message);
+        modelStatus = error.message;
       }
     } finally {
-      if (pending === controller) { pending = undefined; renderControls(); }
+      if (pending === controller) {
+        pending = undefined;
+        setText(status, modelStatus);
+        renderControls();
+      }
     }
   }
 
-  panel.addEventListener('toggle', () => {
-    if (panel.open) void loadModels();
-    else cancelRequest();
-  });
   refresh.addEventListener('click', loadModels);
-  cancel.addEventListener('click', cancelRequest);
+  cancel.addEventListener('click', () => {
+    cancelRequest();
+    setText(status, 'AI request cancelled.');
+  });
   submit.addEventListener('click', async () => {
-    if (pending || !select.value) return;
+    if (disabled || pending || !select.value) return;
     const input = readInput();
     if (!input) { setText(status, panel.dataset.aiMissing); return; }
     const controller = pending = new AbortController();
@@ -96,12 +107,19 @@ export function localAi(panel, kind, readInput, render) {
     }
   });
   renderControls();
+  if (!panel.hidden) void loadModels();
   return {
-    reset() {
-      cancelRequest();
-      panel.open = false;
-      result.replaceChildren();
-      setText(status, '');
+    reset,
+    setVisible(visible) {
+      if (panel.hidden === !visible) return;
+      panel.hidden = !visible;
+      if (visible) void loadModels();
+      else reset();
+    },
+    setDisabled(value) {
+      disabled = value;
+      renderControls();
+      if (!disabled && modelStatus === undefined) void loadModels();
     }
   };
 }

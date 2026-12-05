@@ -204,8 +204,8 @@ legend { padding: 0; margin-bottom: 10px; font-size: 13px; font-weight: 500; }
 .choice:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 3px; }
 .inline-field { display: flex; align-items: center; gap: 12px; margin-top: 10px; color: var(--muted); font-size: 12px; }
 .inline-field input { width: auto; flex: 1; max-width: 250px; margin: 0; height: 34px; }
-.ai-panel { padding: 10px 0; border-top: 1px solid var(--border); }
-.ai-panel summary { min-height: 36px; padding-block: 7px; font-size: 14px; font-weight: 600; cursor: pointer; }
+.ai-panel { padding: 14px 0; border-top: 1px solid var(--border); }
+.ai-panel-title { margin: 0 0 8px; font-size: 15px; font-weight: 600; }
 .ai-brief { display: grid; gap: 5px; }
 .ai-brief textarea { box-sizing: border-box; width: 100%; min-height: 72px; padding: 8px; border: 1px solid var(--control); border-radius: 6px; background: var(--surface); color: inherit; font: inherit; resize: vertical; }
 .ai-controls { display: flex; align-items: end; flex-wrap: wrap; gap: 8px; margin-block: 8px; }

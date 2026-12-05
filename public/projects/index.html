@@ -125,10 +125,10 @@
               <button id="detect-startup" type="button" class="secondary" data-i18n="检测启动配置">Detect startup configuration</button>
               <p id="startup-detection-status" class="hint" role="status" hidden></p>
               <ul id="startup-suggestions" class="startup-suggestions" hidden></ul>
-              <details id="startup-ai" class="ai-panel" data-ai-submit="Suggest a startup draft" data-ai-missing="Detect startup options first." hidden>
-                <summary data-i18n="AI 导入配置助手">AI startup assistant</summary>
+              <section id="startup-ai" class="ai-panel" aria-labelledby="startup-ai-title" data-ai-submit="Suggest a startup draft" data-ai-missing="Detect startup options first." hidden>
+                <h3 id="startup-ai-title" class="ai-panel-title" data-i18n="AI 导入配置助手">AI startup assistant</h3>
                 <p class="hint" data-i18n="使用上方候选的相对目录、脚本名称、服务类型和端口。">Uses the relative folders, script labels, service types, and ports for the options above.</p>
-              </details>
+              </section>
               <div id="project-startup-services"></div>
               <p id="project-startup-empty" class="hint" data-i18n="还没有服务。Monorepo 可以分别配置前端和后端。">No services yet. For a monorepo, add separate frontend and backend commands.</p>
               <p id="project-startup-hint" class="hint" data-i18n="用 . 表示项目根目录。填写 HTTP 端口后，StackForge 会把它传给 PORT，并在服务响应后显示访问链接。">Use . for the project root. An HTTP port is passed as PORT and gets a link once the service responds.</p>
@@ -397,10 +397,10 @@
     <p id="diagnostic-report-help" data-i18n="分享前可先查看工具版本、检查结果和识别到的错误。报告会省略原始日志、命令和配置值。">Review tool versions, check results, and recognized errors before sharing. The report omits raw logs, commands, and configuration values.</p>
     <p id="diagnostic-report-status" role="status"></p>
     <pre id="diagnostic-report-content" aria-labelledby="diagnostic-report-title" tabindex="0" hidden></pre>
-    <details id="diagnostic-ai" class="ai-panel" data-ai-submit="Explain failure" data-ai-missing="Preview the diagnostic report first." hidden>
-      <summary data-i18n="AI 故障诊断">AI failure explanation</summary>
+    <section id="diagnostic-ai" class="ai-panel" aria-labelledby="diagnostic-ai-title" data-ai-submit="Explain failure" data-ai-missing="Preview the diagnostic report first." hidden>
+      <h3 id="diagnostic-ai-title" class="ai-panel-title" data-i18n="AI 故障诊断">AI failure explanation</h3>
       <p class="hint" data-i18n="分析上方的脱敏报告。">Analyzes the redacted report above.</p>
-    </details>
+    </section>
     <form method="dialog" class="project-trash-actions diagnostic-report-actions">
       <button type="submit" class="secondary" data-i18n="关闭" autofocus>Close</button>
       <button id="diagnostic-report-download" type="button" class="primary" data-i18n="下载报告" disabled>Download report</button>

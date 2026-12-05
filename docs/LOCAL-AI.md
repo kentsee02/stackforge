@@ -1,12 +1,12 @@
 # Local AI assistance
 
-StackForge can use an installed GGUF text model in a local Ollama server. Run Ollama on the same computer and install a model first. Open an AI panel, select a model, and request a suggestion. The default API address is `127.0.0.1:11434`. If Ollama uses a different loopback port, set `STACKFORGE_OLLAMA_PORT` when starting StackForge. [Ollama local setup](https://docs.ollama.com/quickstart)
+StackForge can use an installed GGUF text model in a local Ollama server. Run Ollama on the same computer and download a model with `ollama pull qwen2.5:1.5b`. Each AI panel shows its controls when the workflow is available. Select a model and request a suggestion. Use **Refresh models** after installing a model while the page is open. The default API address is `127.0.0.1:11434`. If Ollama uses a different loopback port, set `STACKFORGE_OLLAMA_PORT` when starting StackForge. [Ollama local setup](https://docs.ollama.com/quickstart)
 
 ## Workflows
 
-- **AI failure explanation** opens inside the diagnostic report dialog after an installation or startup failure. Review the report above the button. StackForge sends the same report, including known diagnostic signals and anonymized service roles. The response separates evidence and open questions, and StackForge supplies links to relevant workspace panels.
-- **AI stack guide** takes a short project brief in Create. It offers up to two combinations from the live catalog. **Use this stack** updates the form and runs preflight. Generation starts when you submit the form.
-- **AI startup assistant** opens after detecting startup options for an imported or cloned project. It uses relative service folders, script labels, roles, and ports. Select **Add to draft**, review the exact command and fields already identified by StackForge, then save the startup configuration.
+- **AI stack guide** appears below the presets on **Create project**. Describe what you want to build, select a model, and click **Suggest a stack**. **Use this stack** updates the form and runs preflight. Generation starts when you submit the form.
+- **AI startup assistant** appears after **Projects → Startup configuration → Detect startup configuration** finds options for an imported or cloned project. Select a model and click **Suggest a startup draft**. Use **Add to draft** on the options you want, review each service's working directory, command, and port, then click **Save startup configuration**.
+- **AI failure explanation** appears after a report loads in **Preview diagnostic report** following an installation or startup failure. Review the redacted report, select a model, and click **Explain failure**. Read the evidence and open questions, then use the suggested links to open the relevant workspace panels.
 
 ## Data used for inference
 

@@ -212,7 +212,8 @@ function lockForm(value) {
   document.body.classList.toggle('is-running', value);
   clearTimeout(checkTimer);
   ++checkSerial;
-  for (const input of form.querySelectorAll('input, select, button')) input.disabled = value;
+  for (const input of form.querySelectorAll('input, select, textarea, button')) input.disabled = value;
+  stackAi.setDisabled(value);
   for (const button of document.querySelectorAll('[data-preset], #check-environment, #retry-publish, #resume-job, #job-history')) button.disabled = value;
   createButton.disabled = value || pickingDirectory;
   $('#browse-directory').disabled = value || pickingDirectory || !state.desktop?.picker;

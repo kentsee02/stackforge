@@ -5,8 +5,7 @@ export function createStartupPanel({ $, request, showMessage, state, selectedId,
   let startupMessage;
   let startupDetection;
   let displayedStartupSuggestions;
-  const aiPanel = $('startup-ai');
-  const ai = localAi(aiPanel, 'startup', () => {
+  const ai = localAi($('startup-ai'), 'startup', () => {
     const view = startupDetection?.id === selectedId() ? startupDetection.data : undefined;
     return view?.aiReview && { reviewId: view.aiReview };
   }, (result, { suggestions }) => {
@@ -141,12 +140,12 @@ export function createStartupPanel({ $, request, showMessage, state, selectedId,
       : data.groups.length ? 'Choose a command and add it to the draft. Review and save before starting.'
       : 'No reliable startup commands were detected. Add a service manually.'));
     if (displayedStartupSuggestions !== data) {
-      ai.reset();
+      ai.setVisible(false);
       displayedStartupSuggestions = data;
       list.replaceChildren(...(data?.groups ?? []).map(group => suggestionRow(group, project.id)));
     }
     list.hidden = !data?.groups.length;
-    aiPanel.hidden = !data?.aiReview;
+    ai.setVisible(Boolean(data?.aiReview));
     for (const [index, row] of [...list.children].entries()) {
       const group = data.groups[index];
       const select = row.querySelector('select');
@@ -189,7 +188,7 @@ export function createStartupPanel({ $, request, showMessage, state, selectedId,
     const form = $('project-startup-form');
     const rows = $('project-startup-services');
     panel.hidden = !project.unmanaged;
-    if (panel.hidden) { if (aiPanel.open) ai.reset(); return false; }
+    if (panel.hidden) { ai.setVisible(false); return false; }
     if (form.dataset.project !== project.id) {
       panel.open = !project.hasStartup;
       form.dataset.project = project.id;
