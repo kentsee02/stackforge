@@ -1,5 +1,6 @@
 import { composeDatabase, hasNodeBackend } from './catalog.mjs';
 import { sqlServerHealthcheck, sqlServerImage, sqlServerQueryShell, sqlServerTerms } from '../database/docker/sql-server-development.mjs';
+import { taskListApiTest, taskListFrontend, taskListRoutes } from './task-list-template.mjs';
 
 export const json = value => JSON.stringify(value, null, 2) + '\n';
 
@@ -29,7 +30,8 @@ test('renders the project heading and initial status', async () => {
 `,
     'frontend/src/vite-env.d.ts': '/// <reference types="vite/client" />\n',
     'frontend/tsconfig.json': json({ compilerOptions: { target: 'ES2022', lib: ['ES2022', 'DOM', 'DOM.Iterable'], module: 'ESNext', moduleResolution: 'Bundler', jsx: 'react-jsx', strict: true, skipLibCheck: true, isolatedModules: true, noEmit: true }, include: ['src', 'vite.config.ts'] }),
-    'frontend/src/style.css': 'body{margin:0;background:#f5f8f9;color:#16262b;font-family:system-ui,sans-serif}main{max-width:720px;margin:15vh auto;padding:32px}h1{font-size:clamp(32px,6vw,64px);letter-spacing:-.04em;overflow-wrap:anywhere}p{line-height:1.7}::selection{background:#c5e3e9}\n'
+    'frontend/src/style.css': 'body{margin:0;background:#f5f8f9;color:#16262b;font-family:system-ui,sans-serif}main{max-width:720px;margin:15vh auto;padding:32px}h1{font-size:clamp(32px,6vw,64px);letter-spacing:-.04em;overflow-wrap:anywhere}p{line-height:1.7}::selection{background:#c5e3e9}\n',
+    ...(options.starter === 'task-list' && taskListFrontend(options.name))
   };
 }
 
@@ -71,32 +73,32 @@ export function nodeDatabasePackages(database) {
   return config ? [config.driver, ...(config.types ? [config.types] : [])] : [];
 }
 
-const nodeSqliteSource = `import { mkdirSync } from 'node:fs';
+const nodeSqliteSource = (tasks = false) => `import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 
-const databasePath = fileURLToPath(new URL('../data/app.sqlite', import.meta.url));
+${tasks ? 'export ' : ''}const databasePath = fileURLToPath(new URL('../data/app.sqlite', import.meta.url));
 
-export function initializeDatabase(file = databasePath) {
-  mkdirSync(dirname(file), { recursive: true });
-  const database = new DatabaseSync(file);
+${tasks ? 'export ' : ''}function withDatabase<T>(file: string, readOnly: boolean, operation: (database: DatabaseSync) => T) {
+  const database = new DatabaseSync(file, { readOnly });
   try {
     database.exec('PRAGMA busy_timeout = 3000');
-    database.exec('CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY, body TEXT NOT NULL)');
+    return operation(database);
   } finally {
     database.close();
   }
 }
 
+export function initializeDatabase(file = databasePath) {
+  mkdirSync(dirname(file), { recursive: true });
+  withDatabase(file, false, database => database.exec('${tasks
+    ? 'CREATE TABLE IF NOT EXISTS tasks (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, completed INTEGER NOT NULL DEFAULT 0 CHECK (completed IN (0, 1)))'
+    : 'CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY, body TEXT NOT NULL)'}'));
+}
+
 export function checkDatabase(file = databasePath) {
-  const database = new DatabaseSync(file, { readOnly: true });
-  try {
-    database.exec('PRAGMA busy_timeout = 3000');
-    database.prepare('SELECT COUNT(*) FROM notes').get();
-  } finally {
-    database.close();
-  }
+  withDatabase(file, true, database => database.prepare('SELECT COUNT(*) FROM ${tasks ? 'tasks' : 'notes'}').get());
 }
 `;
 
@@ -104,13 +106,15 @@ export function expressFiles(options, versions) {
   const db = options.database;
   const database = nodeDatabase(db);
   const sqlite = db === 'sqlite';
+  const tasks = options.starter === 'task-list';
   const databaseCode = sqlite ? "import { checkDatabase } from './sqlite.js';\n" : database ? `${database.source}\nconst pool = ${database.pool};\n${database.onError ? database.onError('pool') + '\n' : ''}` : '';
   const node = sqlite ? 'node --experimental-sqlite' : 'node';
   return {
-    'backend/package.json': json({ name: `${options.name}-api`, private: true, version: '0.1.0', type: 'module', scripts: { dev: sqlite ? `${node} --watch --import tsx src/server.ts` : 'tsx watch src/server.ts', build: 'tsc -p tsconfig.json', start: `${node} dist/server.js`, test: `npm run build && ${node} --test test/health.test.mjs` }, dependencies: { express: versions.express, ...(database && { [database.driver]: versions[database.driver] }) }, devDependencies: { typescript: versions.typescript, tsx: versions.tsx, '@types/node': versions['@types/node'], '@types/express': versions['@types/express'], ...(database?.types && { [database.types]: versions[database.types] }) } }),
+    'backend/package.json': json({ name: `${options.name}-api`, private: true, version: '0.1.0', type: 'module', scripts: { dev: sqlite ? `${node} --watch --import tsx src/server.ts` : 'tsx watch src/server.ts', build: 'tsc -p tsconfig.json', start: `${node} dist/server.js`, test: `npm run build && ${node} --test test/health.test.mjs${tasks ? ' test/tasks.test.mjs' : ''}` }, dependencies: { express: versions.express, ...(database && { [database.driver]: versions[database.driver] }) }, devDependencies: { typescript: versions.typescript, tsx: versions.tsx, '@types/node': versions['@types/node'], '@types/express': versions['@types/express'], ...(database?.types && { [database.types]: versions[database.types] }) } }),
     'backend/tsconfig.json': json({ compilerOptions: { target: 'ES2022', module: 'NodeNext', rootDir: 'src', outDir: 'dist', types: ['node'], strict: true, skipLibCheck: true, sourceMap: true }, include: ['src/**/*.ts'] }),
-    ...(sqlite && { 'backend/src/sqlite.ts': nodeSqliteSource }),
-    'backend/src/app.ts': `import express from 'express';\n${databaseCode}\nexport const app = express();\napp.use(express.json());\napp.get('/api/health', (_req, res) => res.json({ status: 'ok', message: 'Hello, ${options.name}! The frontend and backend are connected.' }));\n${db === 'none' ? '' : `app.get('/api/db', async (_req, res) => {\n  try { ${sqlite ? 'checkDatabase()' : 'await ' + database.check('pool')}; res.json({ status: 'ok', database: '${db}' }); }\n  catch { res.status(503).json({ status: 'unavailable', message: '${sqlite ? 'Check the SQLite file and its permissions.' : 'Check the database container and environment variables.'}' }); }\n});\n${database ? `export const closeDatabase = () => ${database.close('pool')};\n` : ''}`}`,
+    ...(sqlite && { 'backend/src/sqlite.ts': nodeSqliteSource(tasks) }),
+    ...(tasks && { 'backend/src/tasks.ts': taskListRoutes, 'backend/test/tasks.test.mjs': taskListApiTest }),
+    'backend/src/app.ts': `import express from 'express';\n${databaseCode}${tasks ? "import { taskRouter } from './tasks.js';\n" : ''}\nexport const app = express();\napp.use(express.json());\n${tasks ? "app.use('/api/tasks', taskRouter());\n" : ''}app.get('/api/health', (_req, res) => res.json({ status: 'ok', message: 'Hello, ${options.name}! The frontend and backend are connected.' }));\n${db === 'none' ? '' : `app.get('/api/db', async (_req, res) => {\n  try { ${sqlite ? 'checkDatabase()' : 'await ' + database.check('pool')}; res.json({ status: 'ok', database: '${db}' }); }\n  catch { res.status(503).json({ status: 'unavailable', message: '${sqlite ? 'Check the SQLite file and its permissions.' : 'Check the database container and environment variables.'}' }); }\n});\n${database ? `export const closeDatabase = () => ${database.close('pool')};\n` : ''}`}`,
     'backend/src/server.ts': `import { app${database ? ', closeDatabase' : ''} } from './app.js';
 ${sqlite ? "import { initializeDatabase } from './sqlite.js';\n\ninitializeDatabase();\n" : ''}const port = Number(process.env.STACKFORGE_BACKEND_PORT || 8080);
 const server = app.listen(port, '127.0.0.1', () => console.log('API: http://127.0.0.1:' + port + '/api/health'));
@@ -236,7 +240,7 @@ ${withDatabase ? '  constructor(private readonly database: DatabaseService) {}\n
 }
 `,
     ...(sqlite && {
-      'backend/src/sqlite.ts': nodeSqliteSource,
+      'backend/src/sqlite.ts': nodeSqliteSource(),
       'backend/src/database.service.ts': `import { Injectable } from '@nestjs/common';
 import { checkDatabase } from './sqlite.js';
 
@@ -415,6 +419,7 @@ export function generatedReadme(options) {
     ...(dotnet ? ['dotnet restore backend/StackForge.slnx'] : []), 'npm run dev', '```', '',
     ...(containerDatabase ? ['The launcher reads .env, starts the database container, and waits for it to become ready. The first run downloads the database image.', ''] : []),
     ...(options.database === 'sqlite' ? ['The API initializes the SQLite file at backend/data/app.sqlite on its first start. The file and its sidecars are ignored by Git.', ''] : []),
+    ...(options.starter === 'task-list' ? ['Open the frontend to add, edit, complete, and delete tasks. The app stores them in SQLite and exposes its JSON API at /api/tasks.', ''] : []),
     ...(options.frontend !== 'none' ? ['- Frontend: http://127.0.0.1:5173'] : []),
     ...(options.backend !== 'none' ? ['- Health endpoint: http://127.0.0.1:8080/api/health'] : []),
     ...(python ? ['- Interactive API documentation: http://127.0.0.1:8080/docs'] : []),

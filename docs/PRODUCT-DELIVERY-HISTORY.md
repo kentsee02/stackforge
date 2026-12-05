@@ -2,6 +2,12 @@
 
 This archive preserves release work and regression notes. Current priorities are in the [product backlog](PRODUCT-BACKLOG.md). Reproducible adapter cases are in the [migration test matrix](MIGRATION-TEST-CASES.md).
 
+## v0.78.0 Clone preparation, SQL Server recovery, and task-list starter
+
+- Review and prepare a freshly cloned StackForge project, including missing local environment configuration, dependencies, and startup verification.
+- Back up generated SQL Server Compose databases and restore to a verified empty catalog.
+- Generate an optional Vue, Express, and SQLite task list with an API and browser-verified persistence. [Generated stack acceptance](CREATED-STACK-TESTS.md)
+
 ## v0.77.0 SQLite for all generated backends
 
 - Add SQLite to Spring Boot, Express, and NestJS. The templates initialize the same project-relative database file as FastAPI and ASP.NET Core.

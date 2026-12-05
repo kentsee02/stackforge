@@ -183,7 +183,13 @@ try {
   await contains(sqliteDetail, '本地数据库文件', createPage);
   await createPage.locator('#language').selectOption('en');
   await contains(sqliteDetail, 'Local database file', createPage);
+  const taskStarter = createPage.getByRole('checkbox', { name: /Include a task list/ });
+  await taskStarter.check();
+  await contains('#file-tree', 'src/tasks.ts', createPage);
+  assert.equal(await createPage.locator('input[name="backend"][value="express"]').isChecked(), true);
+  assert.equal(await databaseChoice('sqlite').isChecked(), true);
   await stackChoice('backend', 'fastapi').click();
+  assert.equal(await taskStarter.isChecked(), false);
   await stackChoice('database', 'sqlite').click();
   await contains('#file-tree', 'app/main.py', createPage);
   assert.equal(await databaseChoice('sqlite').isChecked(), true);

@@ -174,6 +174,7 @@ For a detected project-relative SQLite path, select **Inspect SQLite file** to s
 - ASP.NET Core Web API with .NET 10, OpenAPI, and HTTP tests.
 - All five backends support PostgreSQL, MySQL, SQL Server, SQLite, or no database. SQL Server generation requires accepting the Developer license terms and a Linux x64 container engine. For a generated SQL Server container, the Compose database panel also offers verified backups and recovery into an empty project catalog. FastAPI with SQL Server also requires the [driver's system libraries](https://learn.microsoft.com/en-us/sql/connect/python/mssql-python/installation#platform-specific-notes) on Linux and macOS.
 - SQLite initializes `backend/data/app.sqlite` on the first start without Docker. Manage the file and its backups from **Database discovery**. Express and NestJS use Node.js's bundled SQLite library. Spring Boot restores its SQLite JDBC driver through Maven Wrapper.
+- Choose **Include a task list** in **Example starter** to generate Vue, Express, and SQLite with an editable task list and a JSON API at `/api/tasks`.
 - MySQL 8.4 or PostgreSQL 17 with Docker Compose, health checks, persistent volumes, and random local credentials.
 - npm workspaces for the frontend and Node backend, plus a development launcher that starts the database when needed.
 - `npm test` runs Vue and React render tests and Express and NestJS HTTP health tests without a database. Spring Boot keeps its Maven test entry.

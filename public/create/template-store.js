@@ -11,6 +11,11 @@ export function normalizeTemplate(input, catalog) {
   }
   if (output.frontend === 'none' && output.backend === 'none' ||
       !catalog.backend.find(item => item.id === output.backend).databases.includes(output.database)) throw new Error('模板的技术栈组合无效。');
+  if (config.starter !== undefined) {
+    const starter = catalog.starter?.find(item => item.id === config.starter);
+    if (!starter || !Object.entries(starter.stack).every(([key, value]) => output[key] === value)) throw new Error('所选示例模板需要匹配的技术栈。');
+    output.starter = starter.id;
+  }
   for (const key of ['install', 'git', 'commit']) { if (typeof config[key] !== 'boolean') throw new Error('模板中的初始化选项无效。'); output[key] = config[key]; }
   if (output.commit && !output.git) throw new Error('首次提交需要先初始化 Git。');
   if (typeof config.groupId !== 'string' || config.groupId.length > 150 || !/^[a-z][a-z0-9]*(\.[a-z][a-z0-9]*)+$/.test(config.groupId)) throw new Error('模板的 Group ID 无效。');

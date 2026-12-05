@@ -168,6 +168,8 @@ test('rejects unsafe project inputs and invalid combinations', () => {
   for (const name of ['../escape', 'con', 'nul', 'hello;whoami', 'Hello', 'a', 'a/b']) assert.throws(() => validateOptions({ ...base, name, parentDir: tmpdir() }));
   assert.throws(() => validateOptions({ ...base, parentDir: tmpdir(), backend: 'none' }), /数据库/);
   assert.throws(() => validateOptions({ ...base, parentDir: tmpdir(), backend: 'none', database: 'sqlite' }), /数据库/);
+  assert.throws(() => validateOptions({ ...base, parentDir: tmpdir(), starter: 'task-list' }), /示例模板/);
+  assert.equal(validateOptions({ ...base, parentDir: tmpdir(), backend: 'express', database: 'sqlite', starter: 'task-list' }).starter, 'task-list');
   assert.throws(() => validateOptions({ ...base, parentDir: tmpdir(), groupId: 'com.class' }), /包名/);
   assert.throws(() => validateOptions({ ...base, parentDir: tmpdir(), install: 'true' }), /布尔/);
 });

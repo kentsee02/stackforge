@@ -43,3 +43,7 @@ SQL Server generation requires explicit acceptance of the [Developer license ter
 ## Clone preparation
 
 `prepare-clone` takes a real Git checkout of a generated Express and PostgreSQL project. It checks that the checkout lacks `.env`, a held port is reported, an edited launcher invalidates the preview, and approval creates independent credentials and verifies the live database. It stops the application, reruns preparation, and verifies that the existing `.env` stays byte-for-byte identical. The browser case also checks the mobile view, language switching, and confirmation for a new SQL Server configuration.
+
+## Task-list starter
+
+`task-list` creates a Vue, Express, and SQLite project using the opt-in starter. The generated API tests check valid and invalid requests on a separate SQLite file. The browser test adds, renames, completes, and deletes a task through the frontend and verifies that the task survives an application restart before deletion.

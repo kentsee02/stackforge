@@ -22,7 +22,8 @@ export const catalog = {
     { id: 'sqlite', name: 'SQLite', detail: '本地数据库文件' },
     { id: 'sqlserver', name: 'SQL Server', detail: 'Docker Compose · SQL Server 2022 Developer', port: 1433, terms: sqlServerTerms },
     { id: 'none', name: '不需要数据库', detail: '不生成数据库服务' }
-  ]
+  ],
+  starter: [{ id: 'task-list', name: '待办清单', detail: 'Vue + Express + SQLite', stack: { frontend: 'vue', backend: 'express', database: 'sqlite' } }]
 };
 
 export const hasNodeBackend = backend => backend === 'express' || backend === 'nestjs';
@@ -38,6 +39,13 @@ export function validateOptions(input) {
   if (options.backend === 'none' && options.database !== 'none') throw new Error('数据库需要搭配后端，请选择后端或取消数据库。');
   if (!catalog.backend.find(item => item.id === options.backend).databases.includes(options.database)) {
     throw new Error('所选后端不支持这个数据库，请调整技术栈。');
+  }
+  if (input.starter !== undefined) {
+    const starter = catalog.starter.find(item => item.id === input.starter);
+    if (!starter || !Object.entries(starter.stack).every(([key, value]) => options[key] === value)) {
+      throw new Error('所选示例模板需要匹配的技术栈。');
+    }
+    options.starter = starter.id;
   }
   if (options.database === 'sqlserver') options.acceptSqlServerTerms = input.acceptSqlServerTerms === true;
   if (typeof options.groupId !== 'string' || !/^[a-z][a-z0-9]*(\.[a-z][a-z0-9]*)+$/.test(options.groupId) || options.groupId.split('.').some(p => ['class', 'package', 'import', 'int', 'public', 'private', 'static', 'void', 'new', 'if', 'else', 'for', 'while', 'return', 'var', 'record', 'enum', 'interface', 'default', 'switch', 'case', 'break', 'null', 'true', 'false', 'try', 'catch', 'finally', 'throw', 'throws', 'extends', 'implements', 'super', 'this', 'instanceof', 'abstract', 'boolean', 'byte', 'char', 'double', 'float', 'long', 'short', 'native', 'protected', 'final', 'synchronized', 'transient', 'volatile', 'assert', 'const', 'goto', 'do', 'continue', 'strictfp'].includes(p))) throw new Error('Java Group ID 需为合法包名，例如 com.example。');

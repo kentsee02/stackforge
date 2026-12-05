@@ -1,5 +1,10 @@
 // [Chinese source, English translation]. {name} slots preserve runtime values.
 export const messages = [
+  ['示例模板', 'Example starter'],
+  ['待办清单', 'Task list'],
+  ['加入待办清单示例', 'Include a task list'],
+  ['将使用 Vue、Express 和 SQLite，可新增、编辑、完成和删除待办。', 'Uses Vue, Express, and SQLite to add, edit, complete, and delete tasks.'],
+  ['所选示例模板需要匹配的技术栈。', 'The example starter requires its matching stack.'],
   ['查看克隆准备计划', 'Review clone preparation'],
   ['准备并启动', 'Prepare and start'],
   ['生成带有新数据库密码的本机 .env，安装依赖，然后启动克隆的项目。', 'Creates a local .env with fresh database credentials, installs dependencies, and starts this clone.'],

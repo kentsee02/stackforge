@@ -225,6 +225,8 @@ jobs:
             os: ubuntu-latest
           - case: compose-sqlserver-archive
             os: ubuntu-latest
+          - case: task-list
+            os: ubuntu-latest
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
@@ -251,6 +253,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - if: matrix.case == 'task-list'
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
       - run: node scripts/integration/create-stacks.mjs ${{ matrix.case }}
   stack-integration:
     strategy:

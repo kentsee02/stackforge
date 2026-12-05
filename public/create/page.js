@@ -37,7 +37,8 @@ const choiceIcons = {
 function readOptions() {
   const values = new FormData(form);
   return { name: values.get('name').trim(), parentDir: values.get('parentDir').trim(), groupId: $('#group-id').value || 'com.example', frontend: values.get('frontend'), backend: values.get('backend'), database: values.get('database'), install: $('#install').checked, git: $('#git').checked, commit: $('#commit').checked, publish: $('#publish').checked, authorName: $('#author-name').value.trim(), authorEmail: $('#author-email').value.trim(), repoName: $('#repo-name').value.trim() || values.get('name').trim(), visibility: $('#visibility').value,
-    ...(values.get('database') === 'sqlserver' && { acceptSqlServerTerms: $('#accept-sqlserver-terms').checked }) };
+    ...(values.get('database') === 'sqlserver' && { acceptSqlServerTerms: $('#accept-sqlserver-terms').checked }),
+    ...($('#task-list-starter').checked && { starter: 'task-list' }) };
 }
 
 function choices(key) {
@@ -63,6 +64,9 @@ function updatePreview() {
   const supported = state.catalog.backend.find(choice => choice.id === backend).databases;
   for (const input of document.querySelectorAll('input[name=database]')) input.disabled = !supported.includes(input.value);
   if (!supported.includes(form.elements.database.value)) form.elements.database.value = 'none';
+  const taskList = state.catalog.starter?.find(item => item.id === 'task-list');
+  $('#starter-options').hidden = !taskList;
+  if (!taskList || Object.entries(taskList.stack).some(([key, value]) => form.elements[key].value !== value)) $('#task-list-starter').checked = false;
   $('#group-field').hidden = backend !== 'spring';
   $('#group-id').disabled = backend !== 'spring';
   $('#identity-fields').hidden = !$('#commit').checked;
@@ -91,7 +95,7 @@ function updatePreview() {
   const nodes = [];
   if (options.frontend !== 'none') nodes.push(['frontend/', [`src/App.${options.frontend === 'vue' ? 'vue' : 'tsx'}`, `src/main.${options.frontend === 'vue' ? 'ts' : 'tsx'}`, 'vite.config.ts', 'package.json']]);
   if (backend === 'spring') nodes.push(['backend/', ['src/main/java/', 'src/main/resources/', 'pom.xml', 'mvnw · mvnw.cmd']]);
-  if (backend === 'express') nodes.push(['backend/', ['src/server.ts', 'package.json']]);
+  if (backend === 'express') nodes.push(['backend/', ['src/server.ts', ...(options.starter ? ['src/tasks.ts'] : []), 'package.json']]);
   if (backend === 'nestjs') nodes.push(['backend/', ['src/main.ts', 'src/app.module.ts', 'src/health.controller.ts', ...(options.database !== 'none' ? ['src/database.service.ts'] : []), 'nest-cli.json', 'tsconfig.json', 'package.json']]);
   if (backend === 'fastapi') nodes.push(['backend/', ['app/main.py', ...(options.database !== 'none' ? ['app/database.py'] : []), 'tests/test_health.py', 'pyproject.toml', ...(options.install ? ['uv.lock'] : [])]]);
   if (backend === 'aspnet') nodes.push(['backend/', ['Api/Program.cs', ...(options.database !== 'none' ? ['Api/ProjectDatabase.cs'] : []), ...(options.database === 'sqlite' ? ['Api/appsettings.json'] : []), 'Tests/HealthTests.cs', 'StackForge.slnx', 'global.json']]);
@@ -112,7 +116,7 @@ function updatePreview() {
   if (containerDatabase) requirements.push('Docker Desktop / Docker Compose v2');
   if (options.git) requirements.push('Git');
   $('#requirements').replaceChildren(...requirements.map(text => { const li = document.createElement('li'); setText(li, text); return li; }));
-  try { localStorage.setItem('stackforge.preferences', JSON.stringify({ frontend: options.frontend, backend, database: options.database, groupId: options.groupId, install: options.install, git: options.git, commit: options.commit })); } catch {}
+  try { localStorage.setItem('stackforge.preferences', JSON.stringify({ frontend: options.frontend, backend, database: options.database, starter: options.starter, groupId: options.groupId, install: options.install, git: options.git, commit: options.commit })); } catch {}
 }
 
 function syncGit(source) {
@@ -194,6 +198,7 @@ function persistTemplates(next, selected = '') {
 function applyTemplate(config) {
   resetActivity();
   for (const key of ['frontend', 'backend', 'database']) form.elements[key].value = config[key];
+  $('#task-list-starter').checked = config.starter === 'task-list';
   $('#group-id').value = config.groupId;
   for (const key of ['install', 'git', 'commit']) $(`#${key}`).checked = config[key];
   $('#publish').checked = false;
@@ -224,6 +229,7 @@ function restoreOptions(options) {
   $('#check-environment').disabled = running;
   for (const key of ['frontend', 'backend', 'database', 'name', 'parentDir', 'groupId']) if (options[key]) form.elements[key].value = options[key];
   $('#accept-sqlserver-terms').checked = options.acceptSqlServerTerms === true;
+  $('#task-list-starter').checked = options.starter === 'task-list';
   for (const key of ['install', 'git', 'commit', 'publish']) $(`#${key}`).checked = Boolean(options[key]);
   for (const [id, key] of [['author-name', 'authorName'], ['author-email', 'authorEmail'], ['repo-name', 'repoName'], ['visibility', 'visibility']]) $(`#${id}`).value = options[key] || (key === 'visibility' ? 'private' : '');
   updatePreview();
@@ -336,6 +342,10 @@ form.addEventListener('input', event => {
   resetActivity();
   if (event.target.id === 'repo-name') repoNameEdited = true;
   if (event.target.id === 'project-name' && !repoNameEdited) $('#repo-name').value = event.target.value;
+  if (event.target.id === 'task-list-starter' && event.target.checked) {
+    const starter = state.catalog.starter?.find(item => item.id === 'task-list');
+    for (const [key, value] of Object.entries(starter?.stack ?? {})) form.elements[key].value = value;
+  }
   syncGit(event.target.id); updatePreview(); scheduleChecks();
 });
 form.addEventListener('change', event => {
@@ -384,6 +394,7 @@ document.addEventListener('click', event => {
   resetActivity();
   const values = presets[preset.dataset.preset];
   ['frontend', 'backend', 'database'].forEach((key, i) => { form.elements[key].value = values[i]; });
+  $('#task-list-starter').checked = false;
   $('#publish').checked = false;
   updatePreview(); scheduleChecks();
 });
@@ -592,6 +603,7 @@ async function init() {
     try { preferences = JSON.parse(localStorage.getItem('stackforge.preferences') || 'null'); } catch {}
     if (preferences) {
       for (const key of ['frontend', 'backend', 'database']) if (state.catalog[key].some(item => item.id === preferences[key])) form.elements[key].value = preferences[key];
+      $('#task-list-starter').checked = preferences.starter === 'task-list';
       for (const key of ['install', 'git', 'commit']) if (typeof preferences[key] === 'boolean') $(`#${key}`).checked = preferences[key];
       if (typeof preferences.groupId === 'string') $('#group-id').value = preferences.groupId;
     }

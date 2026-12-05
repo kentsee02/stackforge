@@ -29,6 +29,7 @@ const cases = {
   'express-sqlserver': { frontend: 'none', backend: 'express', database: 'sqlserver' },
   'nestjs-sqlserver': { frontend: 'vue', backend: 'nestjs', database: 'sqlserver' },
   'compose-sqlserver-archive': { frontend: 'none', backend: 'express', database: 'sqlserver' },
+  'task-list': { frontend: 'vue', backend: 'express', database: 'sqlite', starter: 'task-list' },
   'prepare-clone': { frontend: 'none', backend: 'express', database: 'postgres' }
 };
 const requested = process.argv.slice(2);
@@ -273,6 +274,35 @@ async function exerciseSqlServerArchive(source, sourcePath) {
   } finally { await cli(['compose', 'down', '--volumes'], { cwd: path, timeout: 120000 }); }
 }
 
+async function exerciseTaskList(route, frontend, readProject) {
+  const { chromium } = await import('playwright');
+  const browser = await chromium.launch({ channel: process.env.STACKFORGE_BROWSER_CHANNEL || undefined });
+  try {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await page.goto(frontend);
+    await page.getByRole('heading', { name: 'Task list' }).waitFor();
+    await page.getByLabel('New task').fill('Write acceptance tests');
+    await page.getByRole('button', { name: 'Add task' }).click();
+    await page.getByRole('button', { name: 'Edit Write acceptance tests' }).click();
+    await page.getByLabel('Edit task').fill('Run acceptance tests');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await page.getByRole('checkbox', { name: 'Run acceptance tests' }).click();
+    await page.locator('input[type="checkbox"]:checked').waitFor();
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
+    await page.screenshot({ path: join(root, 'task-list-mobile.png') });
+    await post(route + '/stop', {}, 202);
+    await until(async () => (await readProject()).status === 'stopped', 'Task list did not stop.');
+    await post(route + '/start', {}, 202);
+    await until(async () => (await readProject()).ready, 'Task list did not restart.');
+    await page.reload();
+    await page.locator('input[type="checkbox"]:checked').waitFor();
+    await page.getByRole('button', { name: 'Delete Run acceptance tests' }).click();
+    await page.getByText('No tasks yet.').waitFor();
+    assert.deepEqual(await (await fetch(frontend + '/api/tasks')).json(), []);
+    console.log('Verified task creation, editing, completion, persistence after restart, and deletion from the generated frontend.');
+  } finally { await browser.close(); }
+}
+
 try {
   for (const name of requested) {
     const options = cases[name];
@@ -341,6 +371,7 @@ try {
       } else {
         assert.equal((await fetch(api + '/api/db')).status, 404);
       }
+      if (options.starter === 'task-list') await exerciseTaskList(route, rootUrl, readProject);
       await post(route + '/stop', {}, 202);
       await until(async () => (await readProject()).status === 'stopped', 'Stop timed out: ' + name, 20000);
       if (options.database === 'sqlserver') {
@@ -360,7 +391,7 @@ try {
         if (name === 'compose-sqlserver-archive') await exerciseSqlServerArchive(route, result.path);
       }
       if (options.database === 'sqlite') {
-        await exerciseSqlite(route, result.path, options.backend);
+        if (!options.starter) await exerciseSqlite(route, result.path, options.backend);
         assert.match(await run('git', ['check-ignore', 'backend/data/app.sqlite'], { cwd: result.path }), /app\.sqlite/);
       }
     } finally {

@@ -85,6 +85,9 @@ test('portable templates whitelist configuration and strip paths, identities and
   assert.throws(() => parseTemplateFile(' '.repeat(65537)), /64 KB/);
   assert.throws(() => normalizeTemplate({ name: 'bad', config: { ...item.config, backend: 'none', database: 'mysql' } }, catalog));
   assert.equal(normalizeTemplate({ name: 'SQLite', config: { ...item.config, database: 'sqlite' } }, catalog).config.database, 'sqlite');
+  const taskList = { ...item.config, frontend: 'vue', backend: 'express', database: 'sqlite', starter: 'task-list' };
+  assert.equal(normalizeTemplate({ name: 'Task list', config: taskList }, catalog).config.starter, 'task-list');
+  assert.throws(() => normalizeTemplate({ name: 'Wrong stack', config: { ...taskList, database: 'mysql' } }, catalog));
 });
 
 test('real first commit records the provided local identity and excludes .env', async t => {

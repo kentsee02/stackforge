@@ -6,7 +6,7 @@ The [architecture specification](../ARCHITECTURE.md) defines the product boundar
 
 1. [x] **Prepare a freshly cloned StackForge project.** Preview missing local configuration and port conflicts, create a missing Git-ignored environment file with fresh local credentials, and install, start, and verify the project. The acceptance case checks a fresh clone, stale approval, a port conflict, and reuse of existing configuration. [Clone preparation acceptance](CREATED-STACK-TESTS.md#clone-preparation)
 2. [x] **Add backup and restore for generated SQL Server Compose databases.** Verify the project, container, dedicated volume, and SQL Server catalog before backup or restore. The acceptance case recovers real data and rejects shared volumes and replaced catalogs. [Generated stack acceptance](CREATED-STACK-TESTS.md#sql-server)
-3. [ ] **Add an opt-in CRUD starter.** Let users choose a task-list starter with listing, creation, editing, and deletion. Verify data persists after a restart and add API and browser tests for one end-to-end combination before expanding coverage.
+3. [x] **Add an opt-in CRUD starter.** The Vue, Express, and SQLite task-list starter supports listing, creation, editing, completion, and deletion. API and browser tests verify persistence after a restart. [Task-list acceptance](CREATED-STACK-TESTS.md#task-list-starter)
 
 ## AI product candidates
 
