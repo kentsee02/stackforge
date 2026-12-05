@@ -160,7 +160,7 @@ try {
         assert.equal(before.status, 'running');
         await post(route + '/database-stop', {}, 202);
         await until(async () => (await get(route + '/database')).status === 'stopped', 'SQL Server did not stop.');
-        const stopped = await get(route + '/database');
+        const stopped = await get(route + '/database?capabilities=1');
         assert.equal(stopped.capabilities?.start, true, stopped.startHint);
         await post(route + '/database-start', {}, 202);
         await until(async () => {

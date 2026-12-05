@@ -9,7 +9,7 @@ def check_database():
     connection = ${postgres ? 'psycopg' : 'pymysql'}.connect(
         host=os.getenv("DB_HOST", "127.0.0.1"),
         port=int(os.getenv("DB_PORT", "${postgres ? 5432 : 3306}")),
-        database=os.getenv("DB_NAME", "app"),
+        ${postgres ? 'dbname' : 'database'}=os.getenv("DB_NAME", "app"),
         user=os.getenv("DB_USER", "app"),
         password=os.getenv("DB_PASSWORD"),
         connect_timeout=3,

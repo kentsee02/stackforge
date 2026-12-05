@@ -68,6 +68,11 @@ test('all supported stack combinations produce connected, parseable projects', a
       assert.match(pyproject, /\[tool\.fastapi\][\s\S]*app\.main:app/);
       assert.equal(pyproject.includes('psycopg[binary]'), database === 'postgres');
       assert.equal(pyproject.includes('PyMySQL[rsa]'), database === 'mysql');
+      if (database === 'postgres' || database === 'mysql') {
+        const driver = await readFile(join(result.path, 'backend/app/database.py'), 'utf8');
+        const databaseArgument = database === 'postgres' ? 'dbname' : 'database';
+        assert.ok(driver.includes(databaseArgument + '=os.getenv("DB_NAME"'));
+      }
       assert.match(pkg.scripts.test, /unittest discover/);
       assert.ok(result.commands.includes('uv --directory backend sync'));
       assert.equal(result.commands.includes('npm install'), frontend !== 'none');
