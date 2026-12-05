@@ -333,14 +333,16 @@ async function exerciseTaskList(route, frontend, readProject) {
     await page.locator('input[type="checkbox"]:checked').waitFor();
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
     await page.screenshot({ path: join(root, 'task-list-mobile.png') });
+    await page.close();
     await post(route + '/stop', {}, 202);
     await until(async () => (await readProject()).status === 'stopped', 'Task list did not stop.');
     await post(route + '/start', {}, 202);
     await until(async () => (await readProject()).ready, 'Task list did not restart.');
-    await page.reload();
-    await page.locator('input[type="checkbox"]:checked').waitFor();
-    await page.getByRole('button', { name: 'Delete Run acceptance tests' }).click();
-    await page.getByText('No tasks yet.').waitFor();
+    const reopened = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await reopened.goto(frontend);
+    await reopened.locator('input[type="checkbox"]:checked').waitFor();
+    await reopened.getByRole('button', { name: 'Delete Run acceptance tests' }).click();
+    await reopened.getByText('No tasks yet.').waitFor();
     assert.deepEqual(await (await fetch(frontend + '/api/tasks')).json(), []);
     console.log('Verified task creation, editing, completion, persistence after restart, and deletion from the generated frontend.');
   } finally { await browser.close(); }

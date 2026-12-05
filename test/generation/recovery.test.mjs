@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cp, lstat, mkdtemp, readFile, writeFile, appendFile, stat, rm, mkdir, realpath, rename } from 'node:fs/promises';
+import { cp, lstat, mkdtemp, readFile, writeFile, appendFile, stat, rm, mkdir, realpath, rename, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer, request } from 'node:http';
@@ -10,7 +10,7 @@ import { generateProject } from '../../src/generation/generator.mjs';
 import { createApp, identity } from '../../src/http/server.mjs';
 import { Jobs } from '../../src/generation/jobs.mjs';
 import { JobStore } from '../../src/generation/job-store.mjs';
-import { run, cancelled } from '../../src/platform/process.mjs';
+import { run, cancelled, installNodeDependencies } from '../../src/platform/process.mjs';
 import { directoryIdentity } from '../../src/platform/project-identity.mjs';
 import { launch } from '../../scripts/launcher.mjs';
 
@@ -27,6 +27,30 @@ async function temp(t, prefix) {
   t.after(() => rm(path, { recursive: true, force: true }));
   return path;
 }
+
+test('dependency repair resolves parent path aliases and rejects linked dependency folders', async t => {
+  const root = await temp(t, 'stackforge-install-paths-');
+  const target = join(root, 'actual');
+  const path = join(target, 'project');
+  const outside = join(root, 'other');
+  const alias = join(root, 'alias');
+  const linkType = process.platform === 'win32' ? 'junction' : 'dir';
+  await mkdir(path, { recursive: true });
+  await mkdir(outside);
+  await writeFile(join(path, 'package.json'), '{}');
+  await writeFile(join(outside, 'keep.txt'), 'untouched');
+  await symlink(target, alias, linkType);
+  const options = { cwd: join(alias, 'project') };
+  const expected = await realpath(path);
+  await installNodeDependencies(options, async (args, { cwd }) => {
+    assert.equal(args[0], 'install');
+    assert.equal(cwd, expected);
+  });
+  await symlink(outside, join(path, 'node_modules'), linkType);
+  await assert.rejects(installNodeDependencies(options, async () => assert.fail('Started installation in a linked dependency folder')),
+    /dependency folder has moved or points outside the project/);
+  assert.equal(await readFile(join(outside, 'keep.txt'), 'utf8'), 'untouched');
+});
 
 test('retry skips completed generation and retains passwords, file edits and partial install data', async t => {
   const parent = await temp(t, 'stackforge-resume-');

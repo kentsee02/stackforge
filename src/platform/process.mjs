@@ -164,13 +164,14 @@ async function dependencyDirectory(path) {
 }
 
 export async function installNodeDependencies(options, command = npm) {
-  const { cwd, signal } = options;
+  const cwd = await realpath(options.cwd);
+  const config = { ...options, cwd };
   const manifestPath = join(cwd, 'package.json');
   const manifest = await readFile(manifestPath, 'utf8');
   const { workspaces = [] } = JSON.parse(manifest);
   // Clean installation is scoped to the root and the literal workspaces used by our generators.
   if (!Array.isArray(workspaces) || workspaces.some(folder => folder !== 'frontend' && folder !== 'backend')) {
-    return command(['install', ...installFlags], options);
+    return command(['install', ...installFlags], config);
   }
   const rootIdentity = directoryIdentity(await lstat(cwd, { bigint: true }));
   const verifyFolders = async () => {
@@ -182,13 +183,13 @@ export async function installNodeDependencies(options, command = npm) {
     }));
     return installed.some(Boolean);
   };
-  if (!await verifyFolders()) return command(['install', ...installFlags], options);
+  if (!await verifyFolders()) return command(['install', ...installFlags], config);
   // An interrupted npm install can leave a package manifest behind without its entry files.
-  await command(['install', '--package-lock-only', '--ignore-scripts', ...installFlags], options);
+  await command(['install', '--package-lock-only', '--ignore-scripts', ...installFlags], config);
   await verifyFolders();
   if (await readFile(manifestPath, 'utf8') !== manifest) throw new Error('The project dependency manifest changed during installation. Retry installation.');
-  throwIfCancelled(signal);
-  return command(['ci', ...installFlags], options);
+  throwIfCancelled(options.signal);
+  return command(['ci', ...installFlags], config);
 }
 
 export function maven(args, options, command = run, wrapper = process.platform === 'win32' ? 'mvnw.cmd' : './mvnw') {
@@ -213,8 +214,9 @@ export async function installMavenDependencies(options, command = run) {
 }
 
 export async function installUvDependencies(options, command = run) {
-  const existing = await dependencyDirectory(join(options.cwd, '.venv'));
-  return command('uv', ['sync', '--project', options.cwd, ...(existing ? ['--reinstall'] : [])], { ...options,
+  const cwd = await realpath(options.cwd);
+  const existing = await dependencyDirectory(join(cwd, '.venv'));
+  return command('uv', ['sync', '--project', cwd, ...(existing ? ['--reinstall'] : [])], { ...options, cwd,
     env: { ...process.env, ...options.env, UV_PROJECT_ENVIRONMENT: '.venv', UV_VENV_RELOCATABLE: '1' } });
 }
 
