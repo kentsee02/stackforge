@@ -467,7 +467,20 @@ $('project-trash-form').addEventListener('submit', event => {
 document.addEventListener('visibilitychange', () => { if (document.hidden) clearTimeout(timer); else refresh(); });
 const selectedId = () => selected;
 const selectedProject = () => projects.find(project => project.id === selected);
-const supportReport = createSupportReportPanel({ $, request, post, selectedProject });
+const supportReport = createSupportReportPanel({ $, request, post, selectedProject, async followAction(action) {
+  if (action === 'environment') { location.assign('/environment'); return; }
+  const project = selectedProject();
+  if (project && action === 'database' && project.imported) {
+    try {
+      const { items } = await request(`/api/projects/${project.id}/startup-preflight`, { signal: AbortSignal.timeout(12000) });
+      const guided = items.find(item => item.action === 'postgres');
+      if (guided && selectedId() === project.id) return database.openDetectedSetup(guided.requirementId);
+    } catch { /* The discovery panel can still show the project's database configuration. */ }
+  }
+  const panel = { startup: 'project-startup', dependencies: 'project-dependencies', database: 'project-database-discovery',
+    ports: 'project-ports', preflight: 'project-preflight' }[action];
+  if (panel && !$(panel).hidden) openProjectSection(panel);
+} });
 const startup = createStartupPanel({ $, request, showMessage, state, selectedId, selectedProject, renderPage: render, act });
 const dependencies = createDependenciesPanel({ $, request, showMessage, renderOutput, diagnosticMessages, state, selectedId, selectedProject, renderPage: render, act });
 const tools = createProjectToolsPanel({ $, request, post, showMessage, renderOutput, state, selectedId, renderPage: render, act });

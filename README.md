@@ -225,6 +225,10 @@ UI labels, preflight results, task status, and StackForge messages support both 
 
 StackForge listens only on `127.0.0.1`. Do not deploy it as a public service. Write requests validate Host, Origin, and a random per-start request token. Commands use fixed argument lists. Projects are built in staging directories and moved into place after success; existing destinations are never merged or overwritten.
 
+## Local AI assistance
+
+With Ollama and a local model running, preview a diagnostic report and ask for a failure explanation, describe a project to get a stack suggestion, or use detected startup options to draft configuration. [Set up and verify local AI](docs/LOCAL-AI.md)
+
 ## Development and validation
 
 ```sh

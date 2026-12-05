@@ -59,7 +59,12 @@ export async function projectSupportReport(project, source, { version, runtime, 
   });
   // Check codes and statuses come from the preflight implementation. Its user data
   // (service names, directories, ports, and database sources) stays in the workspace.
-  const checks = [...new Set(preflight.items.map(item => `- ${item.code} (${item.status})`))];
+  const services = new Map();
+  const checks = [...new Set(preflight.items.map(item => {
+    if (item.service && !services.has(item.service)) services.set(item.service, services.size + 1);
+    const role = ['frontend', 'backend', 'database'].includes(item.role) ? item.role : item.service ? `service ${services.get(item.service)}` : '';
+    return `- ${item.code} (${item.status})${role ? ' · ' + role : ''}`;
+  }))];
   const signals = logSignals(task);
   return [
     '# StackForge diagnostic report',

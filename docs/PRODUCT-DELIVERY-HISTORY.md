@@ -2,6 +2,10 @@
 
 This archive preserves release work and regression notes. Current priorities are in the [product backlog](PRODUCT-BACKLOG.md). Reproducible adapter cases are in the [migration test matrix](MIGRATION-TEST-CASES.md).
 
+## v0.79.0 Local AI assistance
+
+- Explain a reviewed diagnostic report, suggest a supported creation stack, and draft startup settings from detected options with a local Ollama model. [Local AI setup and verification](LOCAL-AI.md)
+
 ## v0.78.0 Clone preparation, SQL Server recovery, and task-list starter
 
 - Review and prepare a freshly cloned StackForge project, including missing local environment configuration, dependencies, and startup verification.

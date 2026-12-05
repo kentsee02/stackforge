@@ -39,6 +39,12 @@
       <button type="button" data-preset="web"><span><span data-i18n="纯前端">Frontend only</span></span><small>Vue + Vite + TypeScript</small></button>
     </section>
 
+          <details id="stack-ai" class="ai-panel" data-ai-submit="Suggest a stack" data-ai-missing="Describe your project first.">
+            <summary data-i18n="AI 技术栈向导">AI stack guide</summary>
+            <label class="ai-brief"><span data-i18n="你想做什么项目？">What are you building?</span>
+              <textarea id="stack-ai-brief" maxlength="1200" rows="3" data-i18n-placeholder="例如：用 SQLite 做一个本机预约系统。" placeholder="For example, a local booking app with SQLite."></textarea>
+            </label>
+          </details>
           <section aria-labelledby="project-title"><h2 id="project-title"><span data-i18n="项目信息">Project details</span></h2><div class="project-fields">
             <label for="project-name"><span data-i18n="项目名称">Project name</span><input id="project-name" name="name" value="my-awesome-app" pattern="[a-z][a-z0-9\-]{1,47}" minlength="2" maxlength="48" required autocomplete="off" spellcheck="false" aria-describedby="name-hint"></label><p id="name-hint" class="hint"><span data-i18n="小写字母、数字或短横线，以字母开头。">Lowercase letters, numbers, and hyphens. Start with a letter.</span></p>
             <div class="directory-field"><label for="parent-dir"><span data-i18n="保存到">Save to</span></label><div class="directory-input"><input id="parent-dir" list="recent-directories" name="parentDir" required readonly autocomplete="off" spellcheck="false" placeholder="Loading the default directory…" data-i18n-placeholder="正在读取默认目录…"><button type="button" id="browse-directory" class="secondary" data-i18n="选择文件夹…" disabled>Browse…</button></div><datalist id="recent-directories"></datalist></div><div class="directory-preferences"><label><input type="checkbox" id="remember-directory" checked disabled><span data-i18n="记住这个位置">Remember this location</span></label><button type="button" id="default-directory" class="text-button" data-i18n="使用默认位置" disabled>Use default</button><p id="directory-message" role="status" aria-live="polite"></p></div>

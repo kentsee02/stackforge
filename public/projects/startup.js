@@ -1,9 +1,45 @@
 import { setText, translate } from '/i18n.js';
+import { aiElement, localAi } from '/local-ai.js';
 
 export function createStartupPanel({ $, request, showMessage, state, selectedId, selectedProject, renderPage: render, act }) {
   let startupMessage;
   let startupDetection;
   let displayedStartupSuggestions;
+  const aiPanel = $('startup-ai');
+  const ai = localAi(aiPanel, 'startup', () => {
+    const view = startupDetection?.id === selectedId() ? startupDetection.data : undefined;
+    return view?.aiReview && { reviewId: view.aiReview };
+  }, (result, { suggestions }) => {
+    const reviewed = displayedStartupSuggestions;
+    for (const { groupIndex, choiceIndex, reason } of suggestions) {
+      const group = reviewed?.groups[groupIndex];
+      const choice = group?.choices[choiceIndex];
+      if (!choice) continue;
+      const item = aiElement('section', undefined, 'ai-suggestion');
+      const title = aiElement('h4');
+      title.textContent = group.name + ' · ' + choice.script;
+      const explanation = aiElement('p');
+      explanation.textContent = reason;
+      const button = aiElement('button', 'Add to draft', 'secondary');
+      const note = aiElement('p', undefined, 'hint');
+      button.type = 'button';
+      button.addEventListener('click', () => {
+        if (reviewed !== displayedStartupSuggestions) return;
+        const row = $('startup-suggestions').children[groupIndex];
+        const select = row.querySelector('select');
+        if (select.disabled) { setText(note, 'Wait for the current project operation to finish.'); return; }
+        select.value = String(choiceIndex);
+        select.dispatchEvent(new Event('change'));
+        const add = row.querySelector('button');
+        if (add.disabled) { setText(note, startupSuggestionConflict(group, choice, startupDraft())); return; }
+        add.click();
+        button.disabled = true;
+        setText(note, 'Review the startup draft before saving.');
+      });
+      item.append(title, explanation, button, note);
+      result.append(item);
+    }
+  });
 
   function startupDraft() {
     return [...$('project-startup-services').children].map(row => {
@@ -105,10 +141,12 @@ export function createStartupPanel({ $, request, showMessage, state, selectedId,
       : data.groups.length ? 'Choose a command and add it to the draft. Review and save before starting.'
       : 'No reliable startup commands were detected. Add a service manually.'));
     if (displayedStartupSuggestions !== data) {
+      ai.reset();
       displayedStartupSuggestions = data;
       list.replaceChildren(...(data?.groups ?? []).map(group => suggestionRow(group, project.id)));
     }
     list.hidden = !data?.groups.length;
+    aiPanel.hidden = !data?.aiReview;
     for (const [index, row] of [...list.children].entries()) {
       const group = data.groups[index];
       const select = row.querySelector('select');
@@ -138,7 +176,7 @@ export function createStartupPanel({ $, request, showMessage, state, selectedId,
     startupDetection = view;
     render();
     try {
-      view.data = await request(`/api/projects/${project.id}/startup-suggestions`, { signal: AbortSignal.timeout(12000) });
+      view.data = await request(`/api/projects/${project.id}/startup-suggestions?ai=1`, { signal: AbortSignal.timeout(12000) });
     } catch (error) { view.error = error.message; }
     finally {
       view.loading = false;
@@ -151,7 +189,7 @@ export function createStartupPanel({ $, request, showMessage, state, selectedId,
     const form = $('project-startup-form');
     const rows = $('project-startup-services');
     panel.hidden = !project.unmanaged;
-    if (panel.hidden) return false;
+    if (panel.hidden) { if (aiPanel.open) ai.reset(); return false; }
     if (form.dataset.project !== project.id) {
       panel.open = !project.hasStartup;
       form.dataset.project = project.id;

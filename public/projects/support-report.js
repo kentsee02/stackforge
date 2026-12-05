@@ -1,6 +1,7 @@
 import { setText } from '/i18n.js';
+import { aiElement, localAi } from '/local-ai.js';
 
-export function createSupportReportPanel({ $, request, post, selectedProject }) {
+export function createSupportReportPanel({ $, request, post, selectedProject, followAction }) {
   const dialog = $('diagnostic-report-dialog');
   const status = $('diagnostic-report-status');
   const preview = $('diagnostic-report-content');
@@ -8,6 +9,28 @@ export function createSupportReportPanel({ $, request, post, selectedProject }) 
   const startupButton = $('startup-diagnostic-report');
   const installButton = $('install-diagnostic-report');
   let active;
+  const aiPanel = $('diagnostic-ai');
+  const ai = localAi(aiPanel, 'diagnosis', () => active?.reviewId && { reviewId: active.reviewId }, (result, advice) => {
+    const summary = aiElement('p');
+    summary.textContent = advice.summary;
+    result.append(summary);
+    for (const [title, items] of [['Evidence', advice.evidence], ['Still to check', advice.questions]]) {
+      if (!items.length) continue;
+      const list = aiElement('ul');
+      for (const item of items) { const row = aiElement('li'); row.textContent = item; list.append(row); }
+      result.append(aiElement('h4', title), list);
+    }
+    const labels = { database: 'Review database configuration', ports: 'Review development ports',
+      environment: 'Open environment', startup: 'Review startup configuration', dependencies: 'Review dependency plan', preflight: 'Review startup checks' };
+    const actions = aiElement('div', undefined, 'ai-controls');
+    for (const id of advice.actions) {
+      const button = aiElement('button', labels[id], 'text-button');
+      button.type = 'button';
+      button.addEventListener('click', () => { dialog.close(); void followAction(id); });
+      actions.append(button);
+    }
+    result.append(actions);
+  });
 
   async function open(source) {
     const project = selectedProject();
@@ -17,14 +40,18 @@ export function createSupportReportPanel({ $, request, post, selectedProject }) 
     active = { id: project.id, controller };
     preview.textContent = '';
     preview.hidden = download.disabled = true;
+    ai.reset();
+    aiPanel.hidden = true;
     setText(status, 'Preparing diagnostic report…');
     dialog.showModal();
     try {
       const { token } = await request('/api/state', { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]) });
-      const { report } = await post('/api/projects/' + encodeURIComponent(project.id) + '/diagnostic-report',
+      const { report, aiReview } = await post('/api/projects/' + encodeURIComponent(project.id) + '/diagnostic-report',
         token, { source }, 30000, controller.signal);
       if (controller.signal.aborted || !dialog.open) return;
       preview.textContent = report;
+      active.reviewId = aiReview;
+      aiPanel.hidden = !aiReview;
       preview.hidden = download.disabled = false;
       setText(status, '');
     } catch {
@@ -38,6 +65,7 @@ export function createSupportReportPanel({ $, request, post, selectedProject }) 
     if (dialog.open) return;
     active?.controller.abort();
     active = undefined;
+    ai.reset();
     preview.textContent = '';
   });
   download.addEventListener('click', () => {

@@ -10,9 +10,9 @@ The [architecture specification](../ARCHITECTURE.md) defines the product boundar
 
 ## AI product candidates
 
-- [ ] **Explain project failures.** Use the existing redacted diagnostic report to explain affected services, evidence, and open questions in the workspace language. Link to existing remediation panels. Preview the diagnostic summary before analysis and evaluate an optional local model first. [Diagnostic report](DIAGNOSTIC-REPORT.md)
-- [ ] **Suggest a stack from a brief.** Recommend choices from the live creation catalog and explain their prerequisites. Fill the creation form once the user chooses an option.
-- [ ] **Draft configuration for imported projects.** Explain ambiguous startup candidates using detected directories, commands, and ports. Show the evidence and let users edit and review the draft before saving.
+- [x] **Explain project failures.** Use the reviewed, redacted diagnostic report with an optional Ollama model and link to relevant workspace panels.
+- [x] **Suggest a stack from a brief.** Offer compatible choices from the live creation catalog and fill the form after the user chooses one.
+- [x] **Draft configuration for imported projects.** Explain detected startup candidates and let users add them to the editable startup draft. [Local AI acceptance](LOCAL-AI.md#verification)
 
 ## Completed free-service and self-managed acceptance
 

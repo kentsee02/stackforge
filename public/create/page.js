@@ -1,6 +1,7 @@
 import { setText, setupI18n } from '/i18n.js';
 setupI18n();
 import { normalizeTemplate, parseTemplateFile } from './template-store.js';
+import { aiElement, localAi } from '/local-ai.js';
 
 const $ = selector => document.querySelector(selector);
 const form = $('#project-form');
@@ -207,6 +208,7 @@ function applyTemplate(config) {
 
 function lockForm(value) {
   running = value;
+  if (value) stackAi.reset();
   document.body.classList.toggle('is-running', value);
   clearTimeout(checkTimer);
   ++checkSerial;
@@ -397,6 +399,37 @@ document.addEventListener('click', event => {
   $('#task-list-starter').checked = false;
   $('#publish').checked = false;
   updatePreview(); scheduleChecks();
+});
+
+const stackAi = localAi($('#stack-ai'), 'stack', () => {
+  const brief = $('#stack-ai-brief').value.trim();
+  return brief && state && !running && { brief };
+}, (result, { suggestions }) => {
+  for (const choice of suggestions) {
+    const row = aiElement('section', undefined, 'ai-suggestion');
+    const keys = ['frontend', 'backend', 'database'];
+    const labels = keys.map(key => state.catalog[key].find(item => item.id === choice[key])?.name);
+    const headline = aiElement('h4');
+    setText(headline, labels);
+    const reason = aiElement('p');
+    reason.textContent = choice.reason;
+    const requirements = aiElement('p', undefined, 'hint');
+    setText(requirements, choice.requirements);
+    const apply = aiElement('button', 'Use this stack', 'secondary');
+    apply.type = 'button';
+    apply.addEventListener('click', () => {
+      if (running) return;
+      resetActivity();
+      for (const key of keys) form.elements[key].value = choice[key];
+      $('#task-list-starter').checked = false;
+      $('#accept-sqlserver-terms').checked = false;
+      $('#publish').checked = false;
+      syncGit(); updatePreview(); scheduleChecks();
+      $('#project-name').focus();
+    });
+    row.append(headline, reason, requirements, apply);
+    result.append(row);
+  }
 });
 
 $('#check-environment').addEventListener('click', runChecks);

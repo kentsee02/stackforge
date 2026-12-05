@@ -148,7 +148,15 @@ try {
       return ++githubVerifications === 1 ? { status: 'sign-in-required' } : { status: 'verified', account: 'octocat' };
     }
   };
-  app = createApp({ stateDir: join(root, 'state', 'jobs'), clone: cloneFixture, operations, desktop, localDatabase, integrations });
+  const localModel = {
+    async models() { return ['browser-model:local']; },
+    async ask(_, system, input) {
+      if (input.report) return { summary: 'Review dependency build scripts.', evidence: ['pnpm needs approval.'], questions: [] };
+      if (input.brief) return { suggestions: [{ frontend: 'vue', backend: 'express', database: 'sqlite', reason: 'SQLite uses a local file.' }] };
+      return { suggestions: [{ id: 0, reason: 'Starts the detected development server.' }] };
+    }
+  };
+  app = createApp({ stateDir: join(root, 'state', 'jobs'), clone: cloneFixture, operations, desktop, localDatabase, integrations, localModel });
   app.listen(0, '127.0.0.1');
   await once(app, 'listening');
   const origin = 'http://127.0.0.1:' + app.address().port;
@@ -181,6 +189,15 @@ try {
   await contains(sqliteDetail, 'Local database file', createPage);
   await createPage.locator('#language').selectOption('zh-CN');
   await contains(sqliteDetail, '本地数据库文件', createPage);
+  await createPage.getByText('AI 技术栈向导', { exact: true }).click();
+  await createPage.locator('#stack-ai-brief').fill('A local booking tool');
+  await createPage.getByRole('button', { name: '推荐技术栈' }).click();
+  await contains('#stack-ai .ai-result', 'SQLite uses a local file.', createPage);
+  await createPage.getByRole('button', { name: '使用此组合' }).click();
+  assert.ok(await databaseChoice('sqlite').isChecked());
+  assert.ok(await createPage.locator('input[name="backend"][value="express"]').isChecked());
+  assert.ok(await createPage.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
+  await createPage.getByText('AI 技术栈向导', { exact: true }).click();
   await createPage.locator('#language').selectOption('en');
   await contains(sqliteDetail, 'Local database file', createPage);
   const taskStarter = createPage.getByRole('checkbox', { name: /Include a task list/ });
@@ -477,8 +494,13 @@ try {
   assert.match(await page.locator('#database-requirements').innerText(), /PostgreSQL · package\.json · Declared dependency/);
   await contains('#dependency-steps', 'npm install');
   await page.locator('#detect-startup').click();
-  await page.locator('#startup-suggestions button:not([disabled])').first().click();
+  await page.getByText('AI startup assistant', { exact: true }).click();
+  await page.getByRole('button', { name: 'Suggest a startup draft' }).click();
+  const startupAi = page.locator('#startup-ai');
+  await contains('#startup-ai .ai-result', 'Starts the detected development server.');
+  await startupAi.getByRole('button', { name: 'Add to draft' }).click();
   assert.equal(await page.locator('#project-startup-services input[name="command"]').inputValue(), 'npm run dev');
+  assert.equal((await fetch(origin + '/api/projects').then(response => response.json())).projects[0].hasStartup, false);
   await page.locator('#project-startup-save').click();
   await contains('#project-startup-message', 'Startup configuration saved.');
   await page.locator('#project-checks summary').first().click();
@@ -687,6 +709,10 @@ try {
   await page.getByRole('button', { name: 'Preview diagnostic report', exact: true }).click();
   await supportDialog.waitFor();
   await contains('#diagnostic-report-content', 'pnpm blocked dependency build scripts pending approval');
+  await supportDialog.getByText('AI failure explanation', { exact: true }).click();
+  await supportDialog.getByRole('button', { name: 'Explain failure' }).click();
+  await contains('#diagnostic-ai .ai-result', 'Review dependency build scripts.');
+  await supportDialog.getByRole('button', { name: 'Review dependency plan' }).waitFor();
   const reportPreview = await page.locator('#diagnostic-report-content').textContent();
   assert.doesNotMatch(reportPreview, /esbuild|tailwindcss|cloned-portal|INVALID URL/);
   const [diagnosticDownload] = await Promise.all([

@@ -40,6 +40,7 @@ const assets = new Map([
   ['/projects/development-postgres.js', 'projects/development-postgres.js'],
   ['/projects/cloud-database.js', 'projects/cloud-database.js'],
   ['/i18n.js', 'shared/i18n.js'],
+  ['/local-ai.js', 'shared/local-ai.js'],
   ['/appearance.js', 'shared/appearance.js'],
   ['/task-notices.js', 'shared/task-notices.js'],
   ['/messages.js', 'shared/messages.js'],

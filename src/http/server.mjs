@@ -34,6 +34,8 @@ import { createGenerationRoutes } from './generation-routes.mjs';
 import { createTaskRoutes } from './task-routes.mjs';
 import { dashboardSnapshot } from './dashboard.mjs';
 import { send } from './response.mjs';
+import { aiAdvice } from '../ai/advice.mjs';
+import { localOllama } from '../ai/local-model.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 export const identity = { application: 'stackforge-local', version: metadata.version, project: createHash('sha256').update(process.platform === 'win32' ? root.toLowerCase() : root).digest('hex') };
@@ -43,7 +45,7 @@ function retryPublication(path, options, report, { signal, verifyProject }) {
   return publishProject(path, options, report, command, verifyProject);
 }
 
-export function createApp({ generate = generateProject, check = checkEnvironment, inspectEnvironment = localEnvironmentInventory(), publish = retryPublication, clone = cloneGithub, defaultDir = defaultProjectsDirectory(), stateDir = resolve(root, '.stackforge/jobs'), settingsFile = stateDir ? join(dirname(stateDir), 'settings.json') : false, desktop = createDesktop(), integrations = createIntegrationChecks({ desktop }), runtime = new ProjectRuntime(), operations = new ProjectOperations(), localDatabase = {}, databaseAdapters = {}, scheduledCheckOptions = {} } = {}) {
+export function createApp({ generate = generateProject, check = checkEnvironment, inspectEnvironment = localEnvironmentInventory(), publish = retryPublication, clone = cloneGithub, defaultDir = defaultProjectsDirectory(), stateDir = resolve(root, '.stackforge/jobs'), settingsFile = stateDir ? join(dirname(stateDir), 'settings.json') : false, desktop = createDesktop(), integrations = createIntegrationChecks({ desktop }), runtime = new ProjectRuntime(), operations = new ProjectOperations(), localDatabase = {}, databaseAdapters = {}, scheduledCheckOptions = {}, localModel = localOllama() } = {}) {
   const token = randomBytes(32).toString('hex');
   const settings = new Settings(settingsFile);
   const projectConfig = new ProjectConfig(stateDir ? join(dirname(stateDir), 'projects.json') : false);
@@ -54,6 +56,7 @@ export function createApp({ generate = generateProject, check = checkEnvironment
   const configWrites = new Map();
   let closing = false;
   const managedProjects = () => projects.list();
+  const ai = aiAdvice(localModel, managedProjects);
   const database = createDatabaseWorkflows({ stateDir, operations, databaseAdapters, projectConfig, managedProjects,
     runtime, removals, configWrites, localDatabase, isClosing: () => closing });
   const databaseRoutes = createDatabaseRoutes({ database, managedProjects, runtime });
@@ -87,7 +90,7 @@ export function createApp({ generate = generateProject, check = checkEnvironment
   const queries = createProjectQueries({ projects, projectConfig, operations, runtime, removals, databaseOperation: database.operation,
     activity: activity.recent, databaseActivity: database.activity, inspectEnvironment, version: identity.version,
     scheduledActivity: async project => ({ entries: (await scheduledChecks.snapshot(project.id)).history }) });
-  const projectRoutes = createProjectRoutes({ projects, queries, databaseRoutes, removals,
+  const projectRoutes = createProjectRoutes({ projects, queries, databaseRoutes, removals, ai,
     isCreatingProject: () => jobs.busy, clone, execute });
   const generationRoutes = createGenerationRoutes({ jobs, check, desktop });
   const taskRoutes = createTaskRoutes({ projects: managedProjects, jobs, operations, database, activity, scheduledChecks });
@@ -111,6 +114,10 @@ export function createApp({ generate = generateProject, check = checkEnvironment
       if (req.method === 'GET' && url.pathname === '/api/tasks') return await taskRoutes.list(res);
       if (req.method === 'GET' && url.pathname === '/api/environment') return send(res, 200, await inspectEnvironment());
       if (req.method === 'GET' && url.pathname === '/api/integrations') return send(res, 200, await integrations.inspect());
+      if (req.method === 'GET' && url.pathname === '/api/ai/models') {
+        try { return send(res, 200, { models: await ai.models() }); }
+        catch (error) { return send(res, 409, { error: error.message }); }
+      }
       if (req.method === 'GET' && url.pathname === '/api/dashboard') {
         return send(res, 200, await dashboardSnapshot({ projects: queries.overview, databases: database.overview, tasks: taskRoutes.snapshot }));
       }
@@ -118,7 +125,8 @@ export function createApp({ generate = generateProject, check = checkEnvironment
       if (req.method === 'POST' && await databaseRoutes.archive(req, res, url.pathname, authorized)) return;
       if (req.method === 'GET' && generationRoutes.get(res, url)) return;
       const projectAction = matchProjectAction(url.pathname);
-      if (req.method === 'POST' && (projectAction || ['/api/tasks/cancel', '/api/tasks/schedule', '/api/projects', '/api/projects/import', '/api/projects/clone', '/api/projects/clone-cancel', '/api/checks', '/api/preferences', '/api/desktop/pick-directory', '/api/integrations/github'].includes(url.pathname) || /^\/api\/jobs\/[^/]+\/(publish|retry|cancel|open)$/.test(url.pathname))) {
+      const aiAction = /^\/api\/ai\/(diagnosis|stack|startup)$/.exec(url.pathname)?.[1];
+      if (req.method === 'POST' && (projectAction || aiAction || ['/api/tasks/cancel', '/api/tasks/schedule', '/api/projects', '/api/projects/import', '/api/projects/clone', '/api/projects/clone-cancel', '/api/checks', '/api/preferences', '/api/desktop/pick-directory', '/api/integrations/github'].includes(url.pathname) || /^\/api\/jobs\/[^/]+\/(publish|retry|cancel|open)$/.test(url.pathname))) {
         if (!authorized(req, 'application/json')) return send(res, 403, { error: '请求来源无效，请刷新本机页面后重试。' });
         if (jobs.busy && (['/api/projects', '/api/desktop/pick-directory'].includes(url.pathname) || /\/(publish|retry)$/.test(url.pathname))) return send(res, 409, { error: '已有任务正在执行，请等待或取消。' });
         const chunks = []; let size = 0;
@@ -128,6 +136,17 @@ export function createApp({ generate = generateProject, check = checkEnvironment
         let payload;
         try { payload = JSON.parse(body); if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new Error(); }
         catch { return send(res, 400, { error: 'Invalid JSON request.' }); }
+        if (aiAction) {
+          const controller = new AbortController();
+          res.once('close', () => { if (!res.writableFinished) controller.abort(); });
+          try {
+            const result = await ai.analyze(aiAction, payload, controller.signal);
+            if (!res.destroyed) return send(res, 200, result);
+          } catch (error) {
+            if (!res.destroyed) return send(res, 409, { error: error.message });
+          }
+          return;
+        }
         if (url.pathname === '/api/tasks/cancel') return await taskRoutes.cancel(res, payload);
         if (url.pathname === '/api/tasks/schedule') return await taskRoutes.schedule(res, payload);
         if (url.pathname === '/api/integrations/github') return send(res, 200, await integrations.verifyGithub());
