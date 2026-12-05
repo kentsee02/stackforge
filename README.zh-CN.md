@@ -4,7 +4,7 @@
 
 一个本地运行的全栈项目生成器。选择前端、后端和数据库，一键创建可以继续开发的项目。
 
-支持 **Vue / React + Spring Boot / Express / NestJS + MySQL / PostgreSQL**，也可以只创建前端或后端。英文 / 华文界面（默认英文）、真实目录预览、依赖自动安装、执行日志和 Git 初始化。
+支持 **Vue / React + Spring Boot / Express / NestJS / FastAPI + MySQL / PostgreSQL**，也可以只创建前端或后端。英文 / 华文界面（默认英文）、真实目录预览、依赖自动安装、执行日志和 Git 初始化。
 
 在项目管理页可以启停本地项目、管理数据库、运行构建和测试，以及查看 Git 状态。
 
@@ -151,6 +151,7 @@ MySQL 完整备份需要全局 `SELECT` 权限才能导出存储例程，还需�
 - Spring Boot：从官方 Spring Initializr 下载稳定版本，包含 Java 21、Maven Wrapper、健康检查 API 和可选 JDBC 驱动。
 - Express：TypeScript、健康检查 API，可选 mysql2 / pg 连接池和数据库检查接口。
 - NestJS 提供 TypeScript 模块、健康检查控制器、开发热重载和可选的 MySQL 或 PostgreSQL 连接。NestJS 全栈预设搭配 React 和 PostgreSQL。
+- FastAPI 提供 Python 3.12、uv 依赖管理、健康检查测试、Swagger API 文档，以及可选的 MySQL 或 PostgreSQL。API 就绪后可在项目管理页打开文档。[创建技术栈测试用例](docs/CREATED-STACK-TESTS.md)
 - MySQL 8.4 或 PostgreSQL 17：Compose、持久化数据卷、健康检查，以及随机生成的本地密码。
 - npm workspaces 管理前端与 Node 后端；统一开发脚本在需要时自动启动数据库。
 - 根目录的 `npm test` 会运行 Vue 和 React 的渲染测试，以及 Express 和 NestJS 的 HTTP 健康检查测试，无需连接数据库。Spring Boot 使用 Maven 测试入口。

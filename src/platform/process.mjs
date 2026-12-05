@@ -176,3 +176,8 @@ export async function installMavenDependencies(options, command = run) {
     }
   }
 }
+
+export function installUvDependencies(options, command = run) {
+  return command('uv', ['sync', '--project', options.cwd], { ...options,
+    env: { ...process.env, ...options.env, UV_PROJECT_ENVIRONMENT: '.venv', UV_VENV_RELOCATABLE: '1' } });
+}

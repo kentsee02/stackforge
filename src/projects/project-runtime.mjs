@@ -75,7 +75,8 @@ export class ProjectRuntime {
       services[index] = { name, url, ready: false, ...(kind && { kind }), ...(openPath && { openUrl: new URL(openPath, url).href }) };
     }
     if (effective.frontend) services.frontend = { url: `http://127.0.0.1:${effective.frontend}/`, ready: false };
-    if (effective.backend) services.backend = { url: `http://127.0.0.1:${effective.backend}/api/health`, ready: false };
+    if (effective.backend) services.backend = { url: `http://127.0.0.1:${effective.backend}/api/health`, ready: false,
+      ...(project.backend === 'fastapi' && { docsUrl: `http://127.0.0.1:${effective.backend}/docs` }) };
     const entry = { status: 'starting', ports, services, readiness: new AbortController(), log: '', truncated: false,
       redact: databaseRedactor(process.env) };
     this.runs.set(key, entry);

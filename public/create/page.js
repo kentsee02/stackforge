@@ -25,6 +25,7 @@ const choiceIcons = {
   spring: '<path d="M20 3c2 10-3 18-10 17C3 19 2 12 7 8c4-3 8-1 13-5ZM5 21l12-12"/>',
   express: '<path d="m8 7-5 5 5 5m8-10 5 5-5 5M14 4l-4 16"/>',
   nestjs: '<path d="M12 3 4 7.5v9L12 21l8-4.5v-9L12 3Zm0 9 8-4.5M12 12 4 7.5M12 12v9"/>',
+  fastapi: '<circle cx="12" cy="12" r="9"/><path d="m13 5-5 8h4l-1 6 5-8h-4z"/>',
   mysql: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/>',
   postgres: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/>',
   none: '<path d="M5 5l14 14M19 5 5 19"/>'
@@ -78,17 +79,20 @@ function updatePreview() {
   const nodes = [];
   if (options.frontend !== 'none') nodes.push(['frontend/', [`src/App.${options.frontend === 'vue' ? 'vue' : 'tsx'}`, `src/main.${options.frontend === 'vue' ? 'ts' : 'tsx'}`, 'vite.config.ts', 'package.json']]);
   if (backend === 'spring') nodes.push(['backend/', ['src/main/java/', 'src/main/resources/', 'pom.xml', 'mvnw · mvnw.cmd']]);
-  if (backend === 'express') nodes.push(['backend/', ['src/server.js', 'package.json']]);
+  if (backend === 'express') nodes.push(['backend/', ['src/server.ts', 'package.json']]);
   if (backend === 'nestjs') nodes.push(['backend/', ['src/main.ts', 'src/app.module.ts', 'src/health.controller.ts', ...(options.database !== 'none' ? ['src/database.service.ts'] : []), 'nest-cli.json', 'tsconfig.json', 'package.json']]);
+  if (backend === 'fastapi') nodes.push(['backend/', ['app/main.py', ...(options.database !== 'none' ? ['app/database.py'] : []), 'tests/test_health.py', 'pyproject.toml', ...(options.install ? ['uv.lock'] : [])]]);
   if (options.database !== 'none') nodes.push(['compose.yaml'], ['.env · .env.example']);
   nodes.push(['scripts/dev.mjs'], ['package.json'], ['README.md'], ['stackforge.json']);
   if (options.git) nodes.push(['.git/']);
   $('#file-tree').textContent = nodes.map(([name, children], index) => `${index === nodes.length - 1 ? '└' : '├'}─ ${name}${children ? '\n' + children.map((child, ci) => `${index === nodes.length - 1 ? ' ' : '│'}  ${ci === children.length - 1 ? '└' : '├'}─ ${child}`).join('\n') : ''}`).join('\n');
-  $('#start-command').textContent = options.install ? 'npm run dev' : 'npm install\nnpm run dev';
+  const setup = backend === 'fastapi' ? [...(options.frontend !== 'none' ? ['npm install'] : []), 'uv --directory backend sync'] : ['npm install'];
+  $('#start-command').textContent = [...(!options.install ? setup : []), 'npm run dev'].join('\n');
   setText($('#launch-description'), options.database !== 'none' ? '自动启动数据库，并运行前后端服务。数据库数据保存在 Docker 数据卷中。' : backend === 'none' ? '启动 Vite 开发服务器，直接开始编写页面。' : options.frontend === 'none' ? '启动后端服务，健康检查接口开箱即用。' : '同时启动前后端，/api 请求自动代理到本机后端。');
   setText($('#database-hint'), options.database === 'none' ? '不生成数据库服务，后续可按需要添加。' : '生成 Compose 配置与连接驱动，开发启动时自动启动数据库。');
   const requirements = ['Node.js 22.12+'];
   if (backend === 'spring') requirements.push('Java 21+ · 自动提供 Maven Wrapper');
+  if (backend === 'fastapi') requirements.push('Python 3.12 · uv 0.10.8+');
   if (options.database !== 'none') requirements.push('Docker Desktop / Docker Compose v2');
   if (options.git) requirements.push('Git');
   $('#requirements').replaceChildren(...requirements.map(text => { const li = document.createElement('li'); setText(li, text); return li; }));

@@ -2,7 +2,7 @@ import { lstat, realpath } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { hasNodeBackend } from '../generation/catalog.mjs';
-import { installMavenDependencies, installNodeDependencies, maven, npm, run, throwIfCancelled } from '../platform/process.mjs';
+import { installMavenDependencies, installNodeDependencies, installUvDependencies, maven, npm, run, throwIfCancelled } from '../platform/process.mjs';
 import { projectPathKey } from './project-config.mjs';
 import { commandDiagnostic, pnpmBuildPackages } from './project-diagnostics.mjs';
 import { directoryIdentity } from '../platform/project-identity.mjs';
@@ -170,6 +170,18 @@ export class ProjectOperations {
       if (!wrapper?.isFile() || projectPathKey(await realpath(backend)) !== projectPathKey(backend)) throw new Error('The project is missing its Maven Wrapper.');
       await options.loadLogSecrets(backend);
       await installMavenDependencies({ ...options, cwd: backend }, this.command);
+    }
+    if (project.backend === 'fastapi') {
+      task.phase = 'uv';
+      const backend = join(directory, 'backend');
+      const manifest = await lstat(join(backend, 'pyproject.toml')).catch(() => null);
+      const environment = await lstat(join(backend, '.venv')).catch(error => {
+        if (error.code !== 'ENOENT') throw error;
+      });
+      if (!manifest?.isFile() || projectPathKey(await realpath(backend)) !== projectPathKey(backend) ||
+          environment && !environment.isDirectory()) throw new Error('The Python project or its virtual environment has moved or been replaced.');
+      await options.loadLogSecrets(backend);
+      await installUvDependencies({ ...options, cwd: backend }, this.command);
     }
   }
 

@@ -8,6 +8,7 @@ export const catalog = {
     { id: 'spring', name: 'Spring Boot', detail: 'Java 21 · Maven Wrapper' },
     { id: 'express', name: 'Express', detail: 'Node.js · TypeScript · REST API' },
     { id: 'nestjs', name: 'NestJS', detail: 'Node.js · TypeScript · Modules' },
+    { id: 'fastapi', name: 'FastAPI', detail: 'Python 3.12 · uv · OpenAPI' },
     { id: 'none', name: '不需要后端', detail: '仅生成前端应用' }
   ],
   database: [

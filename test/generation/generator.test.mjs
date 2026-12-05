@@ -45,13 +45,13 @@ const services = {
 };
 const base = { name: 'sample-app', frontend: 'vue', backend: 'spring', database: 'mysql', install: false, git: false };
 
-test('all 29 supported stack combinations produce connected, parseable projects', async t => {
+test('all supported stack combinations produce connected, parseable projects', async t => {
   const parent = await mkdtemp(join(tmpdir(), 'stackforge-test-'));
   t.after(() => rm(parent, { recursive: true, force: true }));
   let count = 0;
   let nestOnlyInstalls = 0;
   const databaseIds = new Set();
-  for (const frontend of ['vue', 'react', 'none']) for (const backend of ['spring', 'express', 'nestjs', 'none']) for (const database of ['mysql', 'postgres', 'none']) {
+  for (const frontend of ['vue', 'react', 'none']) for (const backend of ['spring', 'express', 'nestjs', 'fastapi', 'none']) for (const database of ['mysql', 'postgres', 'none']) {
     if (frontend === 'none' && backend === 'none' || backend === 'none' && database !== 'none') continue;
     const name = `project-${count++}`;
     const install = frontend === 'none' && backend === 'nestjs';
@@ -62,6 +62,16 @@ test('all 29 supported stack combinations produce connected, parseable projects'
     assert.equal(pkg.name, name);
     const manifest = JSON.parse(await readFile(join(result.path, 'stackforge.json'), 'utf8'));
     assert.equal(manifest.options.parentDir, undefined);
+    if (backend === 'fastapi') {
+      const pyproject = await readFile(join(result.path, 'backend/pyproject.toml'), 'utf8');
+      assert.match(pyproject, /\[tool\.fastapi\][\s\S]*app\.main:app/);
+      assert.equal(pyproject.includes('psycopg[binary]'), database === 'postgres');
+      assert.equal(pyproject.includes('PyMySQL[rsa]'), database === 'mysql');
+      assert.match(pkg.scripts.test, /unittest discover/);
+      assert.ok(result.commands.includes('uv --directory backend sync'));
+      assert.equal(result.commands.includes('npm install'), frontend !== 'none');
+      assert.match(await readFile(join(result.path, 'backend/app/main.py'), 'utf8'), /\/api\/health/);
+    }
     if (backend === 'spring') assert.equal(manifest.versions.springBoot, '3.5.0');
     if (backend === 'express') {
       const express = JSON.parse(await readFile(join(result.path, 'backend/package.json'), 'utf8'));
@@ -109,7 +119,7 @@ test('all 29 supported stack combinations produce connected, parseable projects'
     }
     if (pkg.workspaces) assert.match(pkg.scripts.test, /--workspaces/);
   }
-  assert.equal(count, 29);
+  assert.equal(count, 38);
   assert.equal(nestOnlyInstalls, 3);
 });
 

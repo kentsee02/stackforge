@@ -10,6 +10,7 @@ import { meetsToolMinimum } from '../platform/tool-versions.mjs';
 const help = {
   node: 'https://nodejs.org/en/download', git: 'https://git-scm.com/downloads',
   java: 'https://adoptium.net/temurin/releases/?version=21', docker: 'https://docs.docker.com/desktop/',
+  uv: 'https://docs.astral.sh/uv/getting-started/installation/',
   github: 'https://cli.github.com/'
 };
 
@@ -37,6 +38,8 @@ export async function checkEnvironment(input, services = {}) {
   const usesNpm = options.frontend !== 'none' || hasNodeBackend(options.backend);
   if (usesNpm) tasks.push(executable('npm', 'npm', () => npm(['--version'], { timeout: 8000 }), options.install, '重新安装含 npm 的官方 Node.js。'));
   if (options.backend === 'spring') tasks.push(executable('java', 'Java JDK 21+', () => command('javac', ['-version'], { timeout: 8000 }), options.install, '安装 JDK 21+，并将 JAVA_HOME 和 JDK bin 加入环境变量。'));
+  if (options.backend === 'fastapi') tasks.push(executable('uv', 'uv 0.10.8+', () => command('uv', ['--version'], { timeout: 8000 }),
+    options.install, '安装 uv 0.10.8 或更新版本，并将它加入 PATH。'));
   if (options.git) tasks.push(executable('git', 'Git 2.28+', () => command('git', ['--version'], { timeout: 8000 }), true, '安装 Git 2.28+，然后重启工具；初始化本地仓库不需要登录。'));
   if (options.commit) tasks.push((async () => {
     const identity = await gitIdentity(options, command);
@@ -51,6 +54,7 @@ export async function checkEnvironment(input, services = {}) {
   }
   const urls = [
     ...(usesNpm ? [['npm-network', 'npm 下载源', 'https://registry.npmjs.org/vite/latest']] : []),
+    ...(options.backend === 'fastapi' && options.install ? [['pypi-network', 'PyPI 下载源', 'https://pypi.org/simple/fastapi/']] : []),
     ...(options.backend === 'spring' ? [['spring-network', 'Spring Initializr', 'https://start.spring.io/metadata/client'], ...(options.install ? [['maven-network', 'Maven Central', 'https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-starter-parent/maven-metadata.xml']] : [])] : [])
   ];
   for (const [id, label, url] of urls) tasks.push((async () => {

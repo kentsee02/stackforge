@@ -93,6 +93,7 @@ export async function startupPreflight(project, { runtime, operations, ports, fi
     const requirements = ['node'];
     if (project.frontend !== 'none' || hasNodeBackend(project.backend)) requirements.push('npm');
     if (project.backend === 'spring') requirements.push('java');
+    if (project.backend === 'fastapi') requirements.push('uv');
     if (project.database !== 'none') requirements.push('docker');
     items.push(...await Promise.all(requirements.map(tool => checkTool(tool, directory))));
     const effective = { ...defaultPorts(project), ...ports };

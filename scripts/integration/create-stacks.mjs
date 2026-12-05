@@ -1,0 +1,125 @@
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { mkdir, mkdtemp, readFile, realpath } from 'node:fs/promises';
+import { createServer } from 'node:net';
+import { join, resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { createApp } from '../../src/http/server.mjs';
+import { npm, run } from '../../src/platform/process.mjs';
+
+const cases = {
+  'fastapi-api': { frontend: 'none', backend: 'fastapi', database: 'none' },
+  'fastapi-postgres': { frontend: 'react', backend: 'fastapi', database: 'postgres' },
+  'fastapi-mysql': { frontend: 'vue', backend: 'fastapi', database: 'mysql' }
+};
+const requested = process.argv.slice(2);
+if (!requested.length || requested.some(name => !Object.hasOwn(cases, name))) {
+  throw new Error('Choose one or more cases: ' + Object.keys(cases).join(', '));
+}
+const fixtures = resolve('work', 'create-stacks');
+await mkdir(fixtures, { recursive: true });
+const root = await realpath(await mkdtemp(join(fixtures, 'Run with spaces ')));
+const app = createApp({ stateDir: join(root, 'workspace', 'jobs') });
+app.listen(0, '127.0.0.1');
+await once(app, 'listening');
+const origin = 'http://127.0.0.1:' + app.address().port;
+
+async function get(path) {
+  const response = await fetch(origin + '/api/' + path);
+  assert.equal(response.status, 200, path);
+  return response.json();
+}
+const { token } = await get('state');
+async function post(path, body, status) {
+  const response = await fetch(origin + '/api/' + path, { method: 'POST', headers: {
+    'Content-Type': 'application/json', 'X-StackForge-Token': token
+  }, body: JSON.stringify(body), signal: AbortSignal.timeout(30000) });
+  const data = await response.json();
+  assert.equal(response.status, status, path + ' ' + (data.error ?? ''));
+  return data;
+}
+
+async function freePorts(names) {
+  const listeners = [];
+  try {
+    const ports = {};
+    for (const name of names) {
+      const listener = createServer().listen(0, '127.0.0.1');
+      await once(listener, 'listening');
+      listeners.push(listener);
+      ports[name] = listener.address().port;
+    }
+    return ports;
+  } finally {
+    await Promise.all(listeners.map(listener => new Promise(done => listener.close(done))));
+  }
+}
+
+async function until(callback, label, timeout = 240000) {
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    const outcome = await callback();
+    if (outcome) return outcome;
+    await delay(400);
+  }
+  throw new Error(label);
+}
+
+try {
+  for (const name of requested) {
+    const options = cases[name];
+    const withFrontend = options.frontend !== 'none';
+    const withDatabase = options.database !== 'none';
+    const { id: jobId } = await post('projects', { ...options, name, parentDir: root, install: true,
+      git: true, commit: true, authorName: 'StackForge QA', authorEmail: 'stackforge-qa@example.invalid' }, 202);
+    const result = await until(async () => {
+      const job = await get('jobs/' + jobId);
+      if (job.status === 'failed') throw new Error(job.error ?? JSON.stringify(job.logs).slice(-2000));
+      return job.status === 'complete' && job.result;
+    }, 'Creation timed out: ' + name);
+    const project = (await get('projects')).projects.find(item => item.name === name);
+    assert.ok(project);
+    const route = 'projects/' + project.id;
+    const ports = await freePorts(['backend', ...(withFrontend ? ['frontend'] : []), ...(withDatabase ? ['database'] : [])]);
+    await post(route + '/ports', { ports }, 200);
+    const tracked = (await run('git', ['ls-files'], { cwd: result.path, stdoutOnly: true })).split(/\r?\n/);
+    assert.ok(tracked.every(path => !/^\.env$|(?:^|\/)\.venv\/|(?:^|\/)__pycache__\//.test(path)));
+    assert.ok(tracked.includes('backend/uv.lock'));
+    if (withDatabase) assert.match(await readFile(join(result.path, 'compose.yaml'), 'utf8'), /127\.0\.0\.1:/);
+    await npm(['run', 'build'], { cwd: result.path });
+    await npm(['test'], { cwd: result.path });
+    const { checks } = await get(route + '/checks');
+    assert.ok(checks.some(check => check.name === 'test'));
+    const readProject = async () => (await get('projects?logs=' + project.id)).projects.find(item => item.id === project.id);
+    try {
+      await post(route + '/start', {}, 202);
+      const ready = await until(async () => {
+        const current = await readProject();
+        if (current.status === 'failed') throw new Error(current.error + '\n' + current.log);
+        return current.ready && current;
+      }, 'Startup timed out: ' + name);
+      const api = 'http://127.0.0.1:' + ports.backend;
+      const rootUrl = withFrontend ? 'http://127.0.0.1:' + ports.frontend : api;
+      assert.equal((await (await fetch(rootUrl + '/api/health')).json()).status, 'ok');
+      const docs = await fetch(ready.services.backend.docsUrl);
+      assert.equal(docs.status, 200);
+      assert.match(await docs.text(), /swagger-ui/i);
+      if (withDatabase) {
+        const response = await fetch(rootUrl + '/api/db');
+        assert.equal(response.status, 200);
+        assert.deepEqual(await response.json(), { status: 'ok', database: options.database });
+      } else {
+        assert.equal((await fetch(api + '/api/db')).status, 404);
+      }
+      await post(route + '/stop', {}, 202);
+      await until(async () => (await readProject()).status === 'stopped', 'Stop timed out: ' + name, 20000);
+    } finally {
+      // The fixture owns a unique generated Compose namespace and runs in an isolated directory.
+      if (withDatabase) await run('docker', ['compose', 'down', '--volumes'], { cwd: result.path, timeout: 120000 });
+    }
+    console.log(name + ': creation, dependency lock, build, tests, API, docs and managed start/stop passed.');
+  }
+} finally {
+  await app.shutdownTasks();
+  await new Promise(done => app.close(done));
+}
