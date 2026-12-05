@@ -4,7 +4,7 @@
 
 一个本地运行的全栈项目生成器。选择前端、后端和数据库，一键创建可以继续开发的项目。
 
-支持 **Vue / React + Spring Boot / Express / NestJS / FastAPI + MySQL / PostgreSQL**，也可以只创建前端或后端。英文 / 华文界面（默认英文）、真实目录预览、依赖自动安装、执行日志和 Git 初始化。
+可选择 **Vue 或 React**，搭配 **Spring Boot、Express、NestJS、FastAPI 或 ASP.NET Core**，也可以只创建前端或 API。数据库选项随所选后端调整。英文 / 华文界面（默认英文）、真实目录预览、依赖自动安装、执行日志和 Git 初始化。
 
 在项目管理页可以启停本地项目、管理数据库、运行构建和测试，以及查看 Git 状态。
 
@@ -153,6 +153,7 @@ MySQL 完整备份需要全局 `SELECT` 权限才能导出存储例程，还需�
 - NestJS 提供 TypeScript 模块、健康检查控制器、开发热重载和可选的 MySQL 或 PostgreSQL 连接。NestJS 全栈预设搭配 React 和 PostgreSQL。
 - FastAPI 提供 Python 3.12、uv 依赖管理、健康检查测试、Swagger API 文档，以及可选的 MySQL 或 PostgreSQL。API 就绪后可在项目管理页打开文档。[创建技术栈测试用例](docs/CREATED-STACK-TESTS.md)
 - FastAPI 也可选 SQLite，搭配 Vue、React 或纯 API。首次启动会初始化 `backend/data/app.sqlite`，可在「数据库发现」检查和备份此文件。
+- ASP.NET Core Web API 使用 .NET 10，包含 OpenAPI 和 HTTP 测试。可选择无数据库或专属 SQL Server 2022 Developer 容器。使用 SQL Server 时需接受许可，并使用 Linux x64 容器引擎。
 - MySQL 8.4 或 PostgreSQL 17：Compose、持久化数据卷、健康检查，以及随机生成的本地密码。
 - npm workspaces 管理前端与 Node 后端；统一开发脚本在需要时自动启动数据库。
 - 根目录的 `npm test` 会运行 Vue 和 React 的渲染测试，以及 Express 和 NestJS 的 HTTP 健康检查测试，无需连接数据库。Spring Boot 使用 Maven 测试入口。

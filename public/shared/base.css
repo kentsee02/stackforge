@@ -204,6 +204,8 @@ legend { padding: 0; margin-bottom: 10px; font-size: 13px; font-weight: 500; }
 .choice:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 3px; }
 .inline-field { display: flex; align-items: center; gap: 12px; margin-top: 10px; color: var(--muted); font-size: 12px; }
 .inline-field input { width: auto; flex: 1; max-width: 250px; margin: 0; height: 34px; }
+#sqlserver-terms .inline-field input { flex: none; width: 15px; height: 15px; }
+#sqlserver-terms-link { display: inline-flex; align-items: center; margin-inline-start: 27px; min-height: 32px; }
 .final-options { margin-bottom: 14px; padding: 14px 0 0; border-top: 1px solid var(--border); }
 .final-options legend { float: left; width: 100%; margin-bottom: 12px; font-size: 14px; font-weight: 600; }
 .final-options > label, .advanced-options > label { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 12px; font-size: 13px; cursor: pointer; clear: both; }

@@ -1,22 +1,26 @@
 import { lstat, realpath } from 'node:fs/promises';
 import { isAbsolute, relative, sep } from 'node:path';
 import { databaseSecretFiles } from '../security/secrets.mjs';
+import { composeDatabase } from '../../generation/catalog.mjs';
+import { sqlServerHealthcheck } from './sql-server-development.mjs';
 
 export const composeProjectLabel = 'com.docker.compose.project';
 export const composeServiceLabel = 'com.docker.compose.service';
 export const composeVolumeLabel = 'com.docker.compose.volume';
 
 export function databaseImageEngine(image) {
+  if (typeof image === 'string' && /^mcr\.microsoft\.com\/mssql\/server:2022-[\w.-]+(?:@sha256:[a-f0-9]{64})?$/.test(image)) return 'sqlserver';
   return typeof image === 'string' ? /^(?:(?:docker\.io\/)?library\/|docker\.io\/)?(mysql|postgres)(?::[\w.-]+)?(?:@sha256:[a-f0-9]{64})?$/.exec(image)?.[1] : undefined;
 }
 
 export function databaseDataDirectory(image, engine) {
+  if (engine === 'sqlserver') return '/var/opt/mssql';
   const major = /\bpostgres:(\d+)/.exec(image)?.[1];
   return engine === 'mysql' ? '/var/lib/mysql' : major && Number(major) < 18 ? '/var/lib/postgresql/data' : '/var/lib/postgresql';
 }
 
 export function databaseEndpoints(spec, container, engine) {
-  const published = (spec.ports ?? []).filter(item => Number(item.target) === (engine === 'mysql' ? 3306 : 5432) &&
+  const published = (spec.ports ?? []).filter(item => Number(item.target) === composeDatabase(engine)?.port &&
     (!item.protocol || item.protocol === 'tcp') && /^\d+$/.test(String(item.published ?? '')));
   const bound = Object.entries(container?.portBindings ?? {}).filter(([key]) => key.endsWith('/tcp')).flatMap(([, values]) => values ?? []);
   return [
@@ -67,6 +71,7 @@ const healthOptions = {
 function standardCommand(command, engine) {
   if (command == null) return true;
   if (!Array.isArray(command) || !command.length || !command.every(arg => typeof arg === 'string')) return false;
+  if (engine === 'sqlserver') return command.length === 1 && command[0] === '/opt/mssql/bin/sqlservr';
   const args = command[0] === serverExecutable[engine] ? command.slice(1) : command;
   for (let index = 0; index < args.length; index++) {
     const arg = args[index];
@@ -89,6 +94,7 @@ function standardHealth(test, engine) {
   if (!['CMD', 'CMD-SHELL'].includes(test[0])) return false;
   const command = test.slice(1).join(' ').trim();
   if (/\$(?!\$|\{?[\w])|[\r\n]/.test(command)) return false;
+  if (engine === 'sqlserver') return test[0] === 'CMD-SHELL' && command.replaceAll('$$', () => '$') === sqlServerHealthcheck;
   if (engine === 'postgres') return /^pg_isready(?:\s|$)/.test(command) && healthOptions.postgres.test(command.slice('pg_isready'.length));
   const mysql = /^(?:MYSQL_PWD=["']?\$+\{?MYSQL_(?:ROOT_)?PASSWORD\}?["']?\s+)?mysqladmin(?=\s|$)(.*)$/.exec(command)?.[1];
   if (mysql === undefined) return false;
@@ -134,7 +140,10 @@ export async function verifyExistingDatabaseStartup(docker, id, engine) {
   if (values.length !== fields.length) throw restrictedStartup();
   const [entrypoint, command, health, privileged, cap_add, devices, security_opt, network_mode, pid, ipc, env,
     tmpfs, runtime, device_cgroup_rules, gpus, volumes_from] = values;
-  if (!Array.isArray(entrypoint) || entrypoint.length !== 1 || !/^(?:\/usr\/local\/bin\/)?docker-entrypoint\.sh$/.test(entrypoint[0])) {
+  const officialEntrypoint = engine === 'sqlserver'
+    ? /^\/opt\/mssql\/bin\/(?:permissions_check\.sh|sqlservr)$/
+    : /^(?:\/usr\/local\/bin\/)?docker-entrypoint\.sh$/;
+  if (!Array.isArray(entrypoint) || entrypoint.length !== 1 || !officialEntrypoint.test(entrypoint[0])) {
     throw restrictedStartup();
   }
   const environment = Object.fromEntries((env ?? []).map(entry => {

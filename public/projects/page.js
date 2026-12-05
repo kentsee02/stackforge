@@ -13,7 +13,7 @@ setupI18n();
 
 const $ = id => document.getElementById(id);
 const stateLabels = { offline: '项目目录缺失', stopped: '已停止', starting: '正在启动…', running: '运行中', stopping: '正在停止…', failed: '启动失败或异常退出' };
-const stackNames = { vue: 'Vue', react: 'React', express: 'Express', nestjs: 'NestJS', spring: 'Spring Boot', fastapi: 'FastAPI', mysql: 'MySQL', postgres: 'PostgreSQL', sqlite: 'SQLite' };
+const stackNames = { vue: 'Vue', react: 'React', express: 'Express', nestjs: 'NestJS', spring: 'Spring Boot', fastapi: 'FastAPI', aspnet: 'ASP.NET Core', mysql: 'MySQL', postgres: 'PostgreSQL', sqlite: 'SQLite', sqlserver: 'SQL Server' };
 const removesFiles = project => !project.removeOnly;
 const diagnosticMessages = {
   port: 'Free the occupied port, or choose a different one under Development ports if this project supports it.',

@@ -2,6 +2,12 @@
 
 This archive preserves release work and regression notes. Current priorities are in the [product backlog](PRODUCT-BACKLOG.md). Reproducible adapter cases are in the [migration test matrix](MIGRATION-TEST-CASES.md).
 
+## v0.75.0 Additional project generators
+
+- Generate FastAPI projects with uv, Swagger, HTTP tests, and optional MySQL or PostgreSQL. Pair the API with either TypeScript frontend or generate it on its own.
+- Add SQLite for generated FastAPI projects. The file is created at startup and participates in the existing inspection, backup, and restore workflow.
+- Generate .NET 10 ASP.NET Core Web API projects with OpenAPI and HTTP tests. Offer an optional SQL Server 2022 Developer container with explicit license acceptance, application database initialization and managed lifecycle controls. [Generated stack acceptance](CREATED-STACK-TESTS.md)
+
 ## v0.74.0 Upgrade, release checks, and diagnostic reports
 
 - Verify upgrade and rollback from the v0.73.0 and v0.73.1 releases with the same registered project, startup configuration, task history, and real SQLite binding. Document the in-place upgrade required by native project database storage. [Upgrade and rollback](WORKSPACE-UPGRADE.md)

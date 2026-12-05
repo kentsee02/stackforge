@@ -1,4 +1,5 @@
 import { backupInput, backupPrefix, isBackupFile, postgresBackupLimit } from './payload.mjs';
+import { sqlServerContainerQuery } from '../docker/sql-server-development.mjs';
 
 export const backupLimit = 64 * 1024 * 1024;
 
@@ -149,6 +150,12 @@ function databaseExec({ container, config, command, signal }) {
 
 export async function databaseReady(options) {
   try {
+    if (options.engine === 'sqlserver') {
+      const cli = (args, config) => options.command('docker', args, { ...options.config, ...config, signal: options.signal });
+      const output = await sqlServerContainerQuery(cli, options.container, 'master', 'SET NOCOUNT ON; SELECT 1;',
+        { stdoutOnly: true, timeout: 7000 });
+      return output.trim() === '1';
+    }
     return (await databaseExec(options)(commands[options.engine].ready, { stdoutOnly: true, timeout: 4000 })).trim() === '1';
   } catch (error) {
     if (error.name === 'AbortError') throw error;
@@ -172,6 +179,7 @@ export function parseDatabaseInventory(output) {
 }
 
 export async function databaseTransferCapabilities(options) {
+  if (options.engine === 'sqlserver') return { backup: false, restore: false };
   const format = commands[options.engine];
   const docker = databaseExec(options);
   const query = ([script, statement]) => docker(script, { stdoutOnly: true, timeout: 4000, stdoutLimit: 64 * 1024 }, statement);

@@ -55,7 +55,8 @@ test('all supported stack combinations produce connected, parseable projects', a
     if (frontend === 'none' && backend === 'none') continue;
     const name = `project-${count++}`;
     const install = frontend === 'none' && backend === 'nestjs';
-    const result = await generateProject({ ...base, parentDir: parent, name, frontend, backend, database, install }, () => {}, {
+    const result = await generateProject({ ...base, parentDir: parent, name, frontend, backend, database, install,
+      ...(database === 'sqlserver' && { acceptSqlServerTerms: true }) }, () => {}, {
       ...services, npm: async args => { assert.equal(args[0], 'install'); nestOnlyInstalls++; }
     });
     const pkg = JSON.parse(await readFile(join(result.path, 'package.json'), 'utf8'));
@@ -71,6 +72,14 @@ test('all supported stack combinations produce connected, parseable projects', a
       assert.ok(result.commands.includes('uv --directory backend sync'));
       assert.equal(result.commands.includes('npm install'), frontend !== 'none');
       assert.match(await readFile(join(result.path, 'backend/app/main.py'), 'utf8'), /\/api\/health/);
+    }
+    if (backend === 'aspnet') {
+      const csproj = await readFile(join(result.path, 'backend/Api/Api.csproj'), 'utf8');
+      assert.match(csproj, /<TargetFramework>net10\.0<\/TargetFramework>/);
+      assert.equal(csproj.includes('Microsoft.Data.SqlClient'), database === 'sqlserver');
+      assert.match(pkg.scripts.test, /dotnet test backend\/StackForge\.slnx/);
+      assert.ok(result.commands.includes('dotnet restore backend/StackForge.slnx'));
+      assert.equal(result.commands.includes('npm install'), frontend !== 'none');
     }
     if (backend === 'spring') assert.equal(manifest.versions.springBoot, '3.5.0');
     if (backend === 'express') {
@@ -100,7 +109,7 @@ test('all supported stack combinations produce connected, parseable projects', a
     }
     if (composeDatabase(database)) {
       const env = await readFile(join(result.path, '.env'), 'utf8');
-      assert.match(env, /DB_PASSWORD=[0-9a-f]{48}/);
+      assert.match(env, database === 'sqlserver' ? /DB_PASSWORD=Sf1![0-9a-f]{48}/ : /DB_PASSWORD=[0-9a-f]{48}/);
       const compose = await readFile(join(result.path, 'compose.yaml'), 'utf8');
       assert.match(compose, /127.0.0.1:\$\{DB_PORT/);
       assert.match(manifest.databaseId, /^[a-f0-9]{24}$/);
@@ -125,7 +134,7 @@ test('all supported stack combinations produce connected, parseable projects', a
       assert.match(await readFile(join(result.path, '.gitignore'), 'utf8'), /^\/backend\/data\/\*\.sqlite$/m);
     }
   }
-  assert.equal(count, 41);
+  assert.equal(count, 47);
   assert.equal(nestOnlyInstalls, 3);
 });
 
@@ -140,6 +149,9 @@ test('rejects unsafe project inputs and invalid combinations', () => {
 test('does not overwrite existing files; failed creation cleans only its staging folder', async t => {
   const parent = await mkdtemp(join(tmpdir(), 'stackforge-failure-'));
   t.after(() => rm(parent, { recursive: true, force: true }));
+  await assert.rejects(generateProject({ ...base, parentDir: parent, frontend: 'none', backend: 'aspnet', database: 'sqlserver' },
+    () => {}, services), /SQL Server Developer/);
+  assert.deepEqual(await readdir(parent), []);
   await mkdir(join(parent, base.name));
   await writeFile(join(parent, base.name, 'keep.txt'), 'user data');
   await assert.rejects(generateProject({ ...base, parentDir: parent }, () => {}, services), /已经存在/);

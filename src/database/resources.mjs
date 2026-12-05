@@ -135,6 +135,7 @@ export function databaseResources({ registry, vault, directory, operations, comm
     const target = provider === 'development' ? await resolveDedicated(project, binding.id, signal) :
       await operations.databaseTarget(project, ports, signal, binding?.selection);
     if (provider === 'development' && ['sqlserver', 'mongodb', 'redis'].includes(target.engine)) return target;
+    if (target.engine === 'sqlserver') throw new Error('Archive transfer is unavailable for this Compose SQL Server database.');
     if (target.container?.status !== 'running') throw new Error('Start the project database before backing it up or restoring it.');
     const options = { engine: target.engine, container: target.container.id, config: target.config, command: target.command ?? operations.command, signal, project: project.name };
     const inventory = () => databaseInventory(options);

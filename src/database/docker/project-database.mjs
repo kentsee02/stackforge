@@ -178,6 +178,7 @@ export class ProjectDatabase {
 
   async databaseBackup(project, ports, file, signal) {
     const { config, container, engine } = await this.databaseTarget(project, ports, signal);
+    if (engine === 'sqlserver') throw new Error('Archive transfer is unavailable for this Compose SQL Server database.');
     if (container?.status !== 'running') throw new Error('Start the project database before backing it up or restoring it.');
     return transferDatabase({ engine, project: project.name, container: container.id,
       config, command: this.command, file, signal });

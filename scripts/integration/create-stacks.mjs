@@ -12,7 +12,9 @@ const cases = {
   'fastapi-api': { frontend: 'none', backend: 'fastapi', database: 'none' },
   'fastapi-postgres': { frontend: 'react', backend: 'fastapi', database: 'postgres' },
   'fastapi-mysql': { frontend: 'vue', backend: 'fastapi', database: 'mysql' },
-  'fastapi-sqlite': { frontend: 'vue', backend: 'fastapi', database: 'sqlite' }
+  'fastapi-sqlite': { frontend: 'vue', backend: 'fastapi', database: 'sqlite' },
+  'aspnet-api': { frontend: 'none', backend: 'aspnet', database: 'none' },
+  'aspnet-sqlserver': { frontend: 'react', backend: 'aspnet', database: 'sqlserver', acceptSqlServerTerms: true }
 };
 const requested = process.argv.slice(2);
 if (!requested.length || requested.some(name => !Object.hasOwn(cases, name))) {
@@ -112,7 +114,12 @@ try {
     await post(route + '/ports', { ports }, 200);
     const tracked = (await run('git', ['ls-files'], { cwd: result.path, stdoutOnly: true })).split(/\r?\n/);
     assert.ok(tracked.every(path => !/^\.env$|(?:^|\/)\.venv\/|(?:^|\/)__pycache__\//.test(path)));
-    assert.ok(tracked.includes('backend/uv.lock'));
+    if (options.backend === 'fastapi') assert.ok(tracked.includes('backend/uv.lock'));
+    if (options.backend === 'aspnet') {
+      assert.ok(tracked.includes('backend/Api/packages.lock.json'));
+      assert.ok(tracked.includes('backend/Tests/packages.lock.json'));
+      assert.ok(tracked.every(path => !/\/obj\/|\/bin\//.test(path)));
+    }
     if (withCompose) assert.match(await readFile(join(result.path, 'compose.yaml'), 'utf8'), /127\.0\.0\.1:/);
     else assert.equal(Boolean(project.hasComposeDatabase), false);
     await npm(['run', 'build'], { cwd: result.path });
@@ -132,16 +139,31 @@ try {
       assert.equal((await (await fetch(rootUrl + '/api/health')).json()).status, 'ok');
       const docs = await fetch(ready.services.backend.docsUrl);
       assert.equal(docs.status, 200);
-      assert.match(await docs.text(), /swagger-ui/i);
+      if (options.backend === 'fastapi') assert.match(await docs.text(), /swagger-ui/i);
+      else assert.ok((await docs.json()).paths['/api/health']);
       if (withDatabase) {
-        const response = await fetch(rootUrl + '/api/db');
-        assert.equal(response.status, 200);
-        assert.deepEqual(await response.json(), { status: 'ok', database: options.database });
+        const result = await until(async () => {
+          const response = await fetch(rootUrl + '/api/db', { signal: AbortSignal.timeout(6000) });
+          const body = await response.json();
+          return response.ok && body;
+        }, 'Database query did not become ready: ' + name, 30000).catch(async error => {
+          throw new Error(error.message + '\n' + (await readProject()).log);
+        });
+        assert.deepEqual(result, { status: 'ok', database: options.database });
       } else {
         assert.equal((await fetch(api + '/api/db')).status, 404);
       }
       await post(route + '/stop', {}, 202);
       await until(async () => (await readProject()).status === 'stopped', 'Stop timed out: ' + name, 20000);
+      if (options.database === 'sqlserver') {
+        const before = await get(route + '/database');
+        assert.equal(before.status, 'running');
+        await post(route + '/database-stop', {}, 202);
+        await until(async () => (await get(route + '/database')).status === 'stopped', 'SQL Server did not stop.');
+        await post(route + '/database-start', {}, 202);
+        await until(async () => (await get(route + '/database')).status === 'running', 'SQL Server did not restart.');
+        assert.equal((await get(route + '/database?logs=1')).status, 'running');
+      }
       if (options.database === 'sqlite') {
         await exerciseSqlite(route, result.path);
         assert.match(await run('git', ['check-ignore', 'backend/data/app.sqlite'], { cwd: result.path }), /app\.sqlite/);

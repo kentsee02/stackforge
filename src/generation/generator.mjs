@@ -5,12 +5,13 @@ import { setTimeout as delay } from 'node:timers/promises';
 import metadata from '../../package.json' with { type: 'json' };
 import { composeDatabase, hasNodeBackend, validateOptions } from './catalog.mjs';
 import { extractZip } from './zip.mjs';
-import { installMavenDependencies, installNodeDependencies, installUvDependencies, npm, run, throwIfCancelled } from '../platform/process.mjs';
+import { installMavenDependencies, installNodeDependencies, installUvDependencies, npm, restoreDotnetDependencies, run, throwIfCancelled } from '../platform/process.mjs';
 import { initializeGit, publishProject } from '../platform/git.mjs';
 import { createSteps, verifyStaging, wasPromoted, writeOwnedFiles } from './checkpoint.mjs';
 import { assertDirectoryIdentity, directoryIdentity, sameDirectory } from '../platform/project-identity.mjs';
 import { json, frontendFiles, expressFiles, nestFiles, databaseFiles, devScript, generatedReadme } from './templates.mjs';
 import { fastapiFiles } from './fastapi-template.mjs';
+import { aspnetFiles } from './aspnet-template.mjs';
 
 const promotedProjectChanged = '已创建的项目位置或标识发生变化，已停止恢复。';
 
@@ -47,7 +48,9 @@ export async function generateProject(input, report = () => {}, services = {}) {
   const options = validateOptions(input);
   const nodeBackend = hasNodeBackend(options.backend);
   const python = options.backend === 'fastapi';
+  const dotnet = options.backend === 'aspnet';
   const containerDatabase = composeDatabase(options.database);
+  if (options.database === 'sqlserver' && !options.acceptSqlServerTerms) throw new Error('请接受 SQL Server Developer 许可条款。');
   const nest = options.backend === 'nestjs';
   const signal = services.signal;
   throwIfCancelled(signal);
@@ -167,6 +170,7 @@ export async function generateProject(input, report = () => {}, services = {}) {
     } else if (options.backend === 'express') await put(staging, expressFiles(options, versions));
     else if (nest) await put(staging, nestFiles(options, versions));
     else if (python) await put(staging, fastapiFiles(options));
+    else if (dotnet) await put(staging, aspnetFiles(options));
     checkpoint.configurableBackend = true;
     });
     await steps('files', '生成环境变量、开发脚本与说明', 52, async () => {
@@ -183,12 +187,17 @@ export async function generateProject(input, report = () => {}, services = {}) {
       checks.build = [checks.build, uv + 'compileall -q app'].filter(Boolean).join(' && ');
       checks.test = [checks.test, uv + 'unittest discover -s tests'].filter(Boolean).join(' && ');
     }
+    if (dotnet) {
+      checks.build = [checks.build, 'dotnet build backend/StackForge.slnx'].filter(Boolean).join(' && ');
+      checks.test = [checks.test, 'dotnet test backend/StackForge.slnx'].filter(Boolean).join(' && ');
+    }
     const configurablePorts = (options.frontend === 'none' || checkpoint.configurableFrontend) && (options.backend === 'none' || checkpoint.configurableBackend);
     await put(staging, {
       'package.json': json({ name: options.name, private: true, version: '0.1.0', type: 'module', engines: { node: '>=22.12.0' }, ...(workspaces.length > 0 && { workspaces }), scripts: { dev: 'node scripts/dev.mjs', ...checks, ...(containerDatabase && { 'db:up': 'docker compose up -d --wait', 'db:down': 'docker compose down' }) } }),
       '.gitignore': 'node_modules/\ndist/\ntarget/\n.env\n.env.*\n!.env.example\n.stackforge-owner\n.stackforge-cache/\n*.log\n.idea/\n.vscode/\n.DS_Store\n' +
-        (python ? '.venv/\n__pycache__/\n' : '') + (options.database === 'sqlite' ? '/backend/data/*.sqlite\n/backend/data/*.sqlite-*\n' : ''),
-      'scripts/dev.mjs': devScript(options),
+        (python ? '.venv/\n__pycache__/\n' : '') + (options.database === 'sqlite' ? '/backend/data/*.sqlite\n/backend/data/*.sqlite-*\n' : '') +
+        (dotnet ? '/backend/**/bin/\n/backend/**/obj/\n/backend/**/TestResults/\n' : ''),
+      'scripts/dev.mjs': devScript(options, databaseId),
       'README.md': generatedReadme(options),
       'stackforge.json': json({ generator: 'StackForge', generatorVersion: metadata.version, ...(configurablePorts && { portConfig: 1 }), databaseId, createdAt: new Date().toISOString(), options: { ...options, parentDir: undefined }, versions })
     });
@@ -196,6 +205,7 @@ export async function generateProject(input, report = () => {}, services = {}) {
     if (options.install) {
       if (options.frontend !== 'none' || nodeBackend) await steps('npm', '安装 npm 依赖（可取消，失败后可继续）', 64, () => installNodeDependencies({ cwd: staging, log }, install));
       if (python) await steps('uv', '通过 uv 安装 Python 依赖', 78, () => installUvDependencies({ cwd: join(staging, 'backend'), log }, command));
+      if (dotnet) await steps('dotnet', '通过 NuGet 安装 .NET 依赖', 78, () => restoreDotnetDependencies({ cwd: join(staging, 'backend'), log }, command));
       if (options.backend === 'spring') {
         await steps('maven', '通过 Maven Wrapper 预下载 Java 依赖', 78, () => installMavenDependencies({ cwd: join(staging, 'backend'), log }, command));
       }
@@ -218,7 +228,8 @@ export async function generateProject(input, report = () => {}, services = {}) {
     }
     await rm(join(target, '.stackforge-owner'), { force: true });
     await rm(join(target, '.stackforge-cache'), { recursive: true, force: true });
-    const setup = python ? [...(options.frontend !== 'none' ? ['npm install'] : []), 'uv --directory backend sync'] : ['npm install'];
+    const backendSetup = python ? 'uv --directory backend sync' : dotnet ? 'dotnet restore backend/StackForge.slnx' : undefined;
+    const setup = backendSetup ? [...(options.frontend !== 'none' ? ['npm install'] : []), backendSetup] : ['npm install'];
     const result = checkpoint.result ??= { path: target, name: options.name, versions, installed: options.install, git: options.git, committed: options.commit, commands: [...(!options.install ? setup : []), 'npm run dev'] };
     await save();
     throwIfCancelled(signal);

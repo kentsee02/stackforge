@@ -1,3 +1,5 @@
+import { sqlServerTerms } from '../database/docker/sql-server-development.mjs';
+
 export const catalog = {
   frontend: [
     { id: 'vue', name: 'Vue', detail: 'Vue 3 · Vite · TypeScript' },
@@ -9,12 +11,14 @@ export const catalog = {
     { id: 'express', name: 'Express', detail: 'Node.js · TypeScript · REST API', databases: ['mysql', 'postgres', 'none'] },
     { id: 'nestjs', name: 'NestJS', detail: 'Node.js · TypeScript · Modules', databases: ['mysql', 'postgres', 'none'] },
     { id: 'fastapi', name: 'FastAPI', detail: 'Python 3.12 · uv · OpenAPI', databases: ['mysql', 'postgres', 'sqlite', 'none'] },
+    { id: 'aspnet', name: 'ASP.NET Core', detail: '.NET 10 LTS · C# · OpenAPI', databases: ['sqlserver', 'none'] },
     { id: 'none', name: '不需要后端', detail: '仅生成前端应用', databases: ['none'] }
   ],
   database: [
     { id: 'mysql', name: 'MySQL', detail: 'Docker Compose · MySQL 8.4', port: 3306 },
     { id: 'postgres', name: 'PostgreSQL', detail: 'Docker Compose · PostgreSQL 17', port: 5432 },
     { id: 'sqlite', name: 'SQLite', detail: '本地数据库文件 · FastAPI' },
+    { id: 'sqlserver', name: 'SQL Server', detail: 'Docker Compose · SQL Server 2022 Developer', port: 1433, terms: sqlServerTerms },
     { id: 'none', name: '不需要数据库', detail: '不生成数据库服务' }
   ]
 };
@@ -33,6 +37,7 @@ export function validateOptions(input) {
   if (!catalog.backend.find(item => item.id === options.backend).databases.includes(options.database)) {
     throw new Error('所选后端不支持这个数据库，请调整技术栈。');
   }
+  if (options.database === 'sqlserver') options.acceptSqlServerTerms = input.acceptSqlServerTerms === true;
   if (typeof options.groupId !== 'string' || !/^[a-z][a-z0-9]*(\.[a-z][a-z0-9]*)+$/.test(options.groupId) || options.groupId.split('.').some(p => ['class', 'package', 'import', 'int', 'public', 'private', 'static', 'void', 'new', 'if', 'else', 'for', 'while', 'return', 'var', 'record', 'enum', 'interface', 'default', 'switch', 'case', 'break', 'null', 'true', 'false', 'try', 'catch', 'finally', 'throw', 'throws', 'extends', 'implements', 'super', 'this', 'instanceof', 'abstract', 'boolean', 'byte', 'char', 'double', 'float', 'long', 'short', 'native', 'protected', 'final', 'synchronized', 'transient', 'volatile', 'assert', 'const', 'goto', 'do', 'continue', 'strictfp'].includes(p))) throw new Error('Java Group ID 需为合法包名，例如 com.example。');
   for (const key of ['install', 'git', 'commit', 'publish']) if (typeof options[key] !== 'boolean') throw new Error('安装依赖和 Git 选项必须为布尔值。');
   if (options.commit && !options.git) throw new Error('首次提交需要先初始化 Git。');

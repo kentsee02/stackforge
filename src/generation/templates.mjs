@@ -1,4 +1,5 @@
 import { composeDatabase, hasNodeBackend } from './catalog.mjs';
+import { sqlServerHealthcheck, sqlServerImage, sqlServerQueryShell, sqlServerTerms } from '../database/docker/sql-server-development.mjs';
 
 export const json = value => JSON.stringify(value, null, 2) + '\n';
 
@@ -189,18 +190,48 @@ ${options.database === 'postgres' ? `
 
 export function databaseFiles(options, password, rootPassword, databaseId) {
   const mysql = options.database === 'mysql';
-  const port = mysql ? 3306 : 5432;
+  const port = composeDatabase(options.database).port;
   const composeName = `${options.name.slice(0, 35)}-${databaseId}`;
   const volume = `\nvolumes:\n  db_data:\n    labels:\n      io.stackforge.database-id: "${databaseId}"\n`;
+  if (options.database === 'sqlserver') return {
+    '.env': `COMPOSE_PROJECT_NAME=${composeName}\nDB_PORT=${port}\nDB_PASSWORD=Sf1!${password}\nSQL_SERVER_ACCEPT_EULA=Y\n`,
+    '.env.example': `# COMPOSE_PROJECT_NAME=unique-local-project-name\nDB_PORT=${port}\nDB_PASSWORD=replace-with-a-strong-local-password\nSQL_SERVER_ACCEPT_EULA=N\n`,
+    'compose.yaml': `services:
+  db:
+    image: ${sqlServerImage}
+    environment:
+      ACCEPT_EULA: \${SQL_SERVER_ACCEPT_EULA:?Review SQL Server Developer terms and set SQL_SERVER_ACCEPT_EULA to Y}
+      MSSQL_PID: Developer
+      MSSQL_SA_PASSWORD: \${DB_PASSWORD:?DB_PASSWORD required}
+    ports:
+      - "127.0.0.1:\${DB_PORT:-1433}:1433"
+    volumes:
+      - db_data:/var/opt/mssql
+    healthcheck:
+      test: ${JSON.stringify(['CMD-SHELL', sqlServerHealthcheck.replaceAll('$', () => '$$')])}
+      interval: 5s
+      timeout: 5s
+      retries: 36${volume}`
+  };
   return {
     '.env': `COMPOSE_PROJECT_NAME=${composeName}\nDB_HOST=127.0.0.1\nDB_PORT=${port}\nDB_NAME=app\nDB_USER=app\nDB_PASSWORD=${password}\n${mysql ? `DB_ROOT_PASSWORD=${rootPassword}\n` : ''}`,
     '.env.example': `# COMPOSE_PROJECT_NAME=unique-local-project-name\nDB_HOST=127.0.0.1\nDB_PORT=${port}\nDB_NAME=app\nDB_USER=app\nDB_PASSWORD=replace-with-a-local-password\n${mysql ? 'DB_ROOT_PASSWORD=replace-with-a-root-password\n' : ''}`,
-    'compose.yaml': mysql ? `services:\n  db:\n    image: mysql:8.4\n    command: ["--log-bin-trust-function-creators=ON"]\n    environment:\n      MYSQL_DATABASE: \${DB_NAME:?DB_NAME required}\n      MYSQL_USER: \${DB_USER:?DB_USER required}\n      MYSQL_PASSWORD: \${DB_PASSWORD:?DB_PASSWORD required}\n      MYSQL_ROOT_PASSWORD: \${DB_ROOT_PASSWORD:?DB_ROOT_PASSWORD required}\n    ports:\n      - "127.0.0.1:\${DB_PORT:-3306}:3306"\n    volumes:\n      - db_data:/var/lib/mysql\n    healthcheck:\n      test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_ROOT_PASSWORD mysqladmin ping -h 127.0.0.1 -u root --silent"]\n      interval: 5s\n      timeout: 5s\n      retries: 30${volume}` : `services:\n  db:\n    image: postgres:17\n    environment:\n      POSTGRES_DB: \${DB_NAME:?DB_NAME required}\n      POSTGRES_USER: \${DB_USER:?DB_USER required}\n      POSTGRES_PASSWORD: \${DB_PASSWORD:?DB_PASSWORD required}\n    ports:\n      - "127.0.0.1:\${DB_PORT:-5432}:5432"\n    volumes:\n      - db_data:/var/lib/postgresql/data\n    healthcheck:\n      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]\n      interval: 5s\n      timeout: 5s\n      retries: 20${volume}`
+    'compose.yaml': mysql ? `services:\n  db:\n    image: mysql:8.4\n    command: ["--log-bin-trust-function-creators=ON"]\n    environment:\n      MYSQL_DATABASE: \${DB_NAME:?DB_NAME required}\n      MYSQL_USER: \${DB_USER:?DB_USER required}\n      MYSQL_PASSWORD: \${DB_PASSWORD:?DB_PASSWORD required}\n      MYSQL_ROOT_PASSWORD: \${DB_ROOT_PASSWORD:?DB_ROOT_PASSWORD required}\n    ports:\n      - "127.0.0.1:\${DB_PORT:-3306}:3306"\n    volumes:\n      - db_data:/var/lib/mysql\n    healthcheck:\n      test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_ROOT_PASSWORD mysqladmin ping -h 127.0.0.1 -u root --silent"]\n      interval: 5s\n      timeout: 5s\n      retries: 30${volume}` : `services:\n  db:\n    image: postgres:17\n    environment:\n      POSTGRES_DB: \${DB_NAME:?DB_NAME required}\n      POSTGRES_USER: \${DB_USER:?DB_USER required}\n      POSTGRES_PASSWORD: \${DB_PASSWORD:?DB_PASSWORD required}\n    ports:\n      - "127.0.0.1:\${DB_PORT:-5432}:5432"\n    volumes:\n      - db_data:/var/lib/postgresql/data\n    healthcheck:\n      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]\n      interval: 5s\n      timeout: 5s\n      retries: 20${volume}`
   };
 }
 
-export function devScript(options) {
+export function devScript(options, databaseId) {
   const npmNeeded = options.frontend !== 'none' || hasNodeBackend(options.backend);
+  const sqlServer = options.database === 'sqlserver';
+  const initializeSqlServer = sqlServer && `SET NOCOUNT ON;
+IF DB_ID(N'app') IS NULL BEGIN
+    EXEC(N'CREATE DATABASE [app]');
+    EXEC [app].sys.sp_addextendedproperty @name=N'StackForgeOwner', @value=N'${databaseId}';
+END;
+IF NOT EXISTS (SELECT 1 FROM [app].sys.extended_properties WHERE class=0 AND name=N'StackForgeOwner'
+    AND CONVERT(nvarchar(32),value)=N'${databaseId}') THROW 51000,'The app database does not belong to this project.',1;
+GO
+`;
   return `import { spawn } from 'node:child_process';
 import { readFileSync, existsSync } from 'node:fs';
 import { parseEnv } from 'node:util';
@@ -242,12 +273,24 @@ function launch(command, args, folder = root) {
 
 process.on('SIGINT', () => stop());
 process.on('SIGTERM', () => stop());
-${composeDatabase(options.database) ? `console.log('Starting the database and waiting until it is ready…');
-await new Promise((resolve, reject) => {
-  const child = spawn('docker', ['compose', 'up', '-d', '--wait'], { cwd: root, stdio: 'inherit', windowsHide: true });
-  child.on('error', reject);
-  child.on('exit', code => code === 0 ? resolve() : reject(new Error('Database startup failed. Ensure Docker Desktop is running, then check .env and ports.')));
-});
+${composeDatabase(options.database) ? `function compose(args, input) {
+  return new Promise((resolve, reject) => {
+    const child = spawn('docker', ['compose', ...args], {
+      cwd: root, stdio: [input ? 'pipe' : 'ignore', 'inherit', 'inherit'], windowsHide: true
+    });
+    child.on('error', reject);
+    child.on('exit', code => code === 0 ? resolve() : reject(new Error('Database startup failed. Ensure Docker Desktop is running, then check .env and ports.')));
+    if (input) {
+      child.stdin.on('error', reject);
+      child.stdin.end(input);
+    }
+  });
+}
+console.log('Starting the database and waiting until it is ready…');
+await compose(['up', '-d', '--wait']);
+${sqlServer ? `await compose(['exec', '-T', 'db', 'sh', '-c', ${JSON.stringify(sqlServerQueryShell)}, 'stackforge', 'master'],
+  ${JSON.stringify(initializeSqlServer)});
+` : ''}
 ` : ''}${options.frontend === 'none' ? '' : `launch(npmExecutable, npmArgs, join(root, 'frontend'));
 `}${hasNodeBackend(options.backend) ? `launch(npmExecutable, npmArgs, join(root, 'backend'));
 ` : options.backend === 'spring' ? `if (process.platform === 'win32') launch(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', 'mvnw.cmd spring-boot:run'], join(root, 'backend'));
@@ -255,11 +298,14 @@ else launch('./mvnw', ['spring-boot:run'], join(root, 'backend'));
 ` : options.backend === 'fastapi' ? `process.env.UV_PROJECT_ENVIRONMENT = '.venv';
 const port = process.env.STACKFORGE_BACKEND_PORT || '8080';
 launch('uv', ['run', '--no-sync', 'python', '-m', 'uvicorn', 'app.main:app', '--host', '127.0.0.1', '--port', port, '--reload'], join(root, 'backend'));
+` : options.backend === 'aspnet' ? `const port = process.env.STACKFORGE_BACKEND_PORT || '8080';
+launch('dotnet', ['run', '--project', 'Api/Api.csproj', '--no-launch-profile', '--', '--urls', 'http://127.0.0.1:' + port], join(root, 'backend'));
 ` : ''}`;
 }
 
 export function generatedReadme(options) {
   const python = options.backend === 'fastapi';
+  const dotnet = options.backend === 'aspnet';
   const frontend = options.frontend !== 'none';
   const containerDatabase = composeDatabase(options.database);
   const lines = [
@@ -268,17 +314,22 @@ export function generatedReadme(options) {
     '## Requirements', '', '- Node.js 22.12 or later, including npm (Node.js 24 LTS recommended)',
     ...(options.backend === 'spring' ? ['- Java 21 or later; Maven Wrapper is included, so no global Maven installation is required'] : []),
     ...(python ? ['- uv 0.10.8 or later. uv provisions Python 3.12 if needed.'] : []),
+    ...(dotnet ? ['- .NET 10 SDK'] : []),
     ...(containerDatabase ? ['- Docker Desktop or Docker Engine with Compose v2'] : []), '',
+    ...(options.database === 'sqlserver' ? [`- SQL Server 2022 Developer in Linux x64 containers. Review the [license terms](${sqlServerTerms}) before enabling the container.`, ''] : []),
     '## Start developing', '', 'Run these commands from the project root.', '', '```sh',
-    ...(!python || frontend ? ['npm install'] : []), ...(python ? ['uv --directory backend sync'] : []), 'npm run dev', '```', '',
+    ...(!python && !dotnet || frontend ? ['npm install'] : []), ...(python ? ['uv --directory backend sync'] : []),
+    ...(dotnet ? ['dotnet restore backend/StackForge.slnx'] : []), 'npm run dev', '```', '',
     ...(containerDatabase ? ['The launcher reads .env, starts the database container, and waits for it to become ready. The first run downloads the database image.', ''] : []),
     ...(options.database === 'sqlite' ? ['The API initializes the SQLite file at backend/data/app.sqlite on its first start. The file and its sidecars are ignored by Git.', ''] : []),
     ...(options.frontend !== 'none' ? ['- Frontend: http://127.0.0.1:5173'] : []),
     ...(options.backend !== 'none' ? ['- Health endpoint: http://127.0.0.1:8080/api/health'] : []),
     ...(python ? ['- Interactive API documentation: http://127.0.0.1:8080/docs'] : []),
+    ...(dotnet ? ['- OpenAPI document: http://127.0.0.1:8080/openapi/v1.json'] : []),
     ...(options.database !== 'none' ? ['- Database check: http://127.0.0.1:8080/api/db'] : []), '',
     'Press Ctrl+C to stop the frontend and backend.' + (containerDatabase ? ' The database keeps running. Use npm run db:down to stop its container while retaining the data volume.' : ''), '',
     ...(containerDatabase ? ['## Local configuration', '', 'Unique random passwords are stored in .env, which Git ignores. When sharing this project, copy .env.example to .env and set new passwords. Database ports bind only to the local loopback address. Change DB_PORT to avoid local port conflicts; the development launcher and backend use this configuration.', ''] : []),
+    ...(options.database === 'sqlserver' ? ['After accepting the SQL Server Developer terms, set SQL_SERVER_ACCEPT_EULA=Y in a new local .env. The launcher initializes the app database in the verified local container. This development starter uses the container administrator for its loopback connection.', ''] : []),
     '## Structure', '',
     ...(options.frontend !== 'none' ? ['- frontend/: Vite and TypeScript frontend'] : []),
     ...(options.backend !== 'none' ? ['- backend/: Backend service'] : []),
@@ -290,6 +341,7 @@ export function generatedReadme(options) {
     ...(options.frontend !== 'none' || hasNodeBackend(options.backend) ? ['Run npm test in the project root to test the JavaScript and TypeScript workspaces. These tests run without a database.', ''] : []),
     ...(options.backend === 'spring' ? ['Run ./mvnw test in backend/ (mvnw.cmd test on Windows) to test the backend.', ''] : []),
     ...(python ? ['Run npm test to test the FastAPI HTTP endpoints. The tests run without a database. Dependencies are locked in backend/uv.lock when uv sync finishes.', ''] : []),
+    ...(dotnet ? ['Run npm run build or npm test to build the .NET solution and run its HTTP tests. These tests run without a database. NuGet records resolved packages in the generated lockfiles.', ''] : []),
     'This is a development starter. Add business logic, authentication, and deployment configuration for your project.', ''
   ];
   return lines.join('\n');

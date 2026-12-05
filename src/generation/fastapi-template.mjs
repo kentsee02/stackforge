@@ -65,8 +65,8 @@ def database_health():
     try:
         if check_database():
             return {"status": "ok", "database": "${database}"}
-    except Exception:
-        pass
+    except Exception as error:
+        print(f"Database health check failed: {type(error).__name__}")
     raise HTTPException(status_code=503, detail="Database unavailable")
 `}`,
     ...(driver && { 'backend/app/database.py': databaseSource(database) }),

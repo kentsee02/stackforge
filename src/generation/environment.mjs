@@ -11,6 +11,7 @@ const help = {
   node: 'https://nodejs.org/en/download', git: 'https://git-scm.com/downloads',
   java: 'https://adoptium.net/temurin/releases/?version=21', docker: 'https://docs.docker.com/desktop/',
   uv: 'https://docs.astral.sh/uv/getting-started/installation/',
+  dotnet: 'https://dotnet.microsoft.com/download/dotnet/10.0',
   github: 'https://cli.github.com/'
 };
 
@@ -41,6 +42,15 @@ export async function checkEnvironment(input, services = {}) {
   if (options.backend === 'spring') tasks.push(executable('java', 'Java JDK 21+', () => command('javac', ['-version'], { timeout: 8000 }), options.install, '安装 JDK 21+，并将 JAVA_HOME 和 JDK bin 加入环境变量。'));
   if (options.backend === 'fastapi') tasks.push(executable('uv', 'uv 0.10.8+', () => command('uv', ['--version'], { timeout: 8000 }),
     options.install, '安装 uv 0.10.8 或更新版本，并将它加入 PATH。'));
+  if (options.backend === 'aspnet') tasks.push(executable('dotnet', '.NET 10 SDK', async () => {
+    const output = await command('dotnet', ['--list-sdks'], { timeout: 8000 });
+    const sdk = output.split(/\r?\n/).find(line => /^10\.\d+\.\d+\s/.test(line));
+    if (!sdk) throw new Error('No .NET 10 SDK');
+    return sdk.split(' ')[0];
+  }, options.install, '安装 .NET 10 SDK，并将 dotnet 加入 PATH。'));
+  if (options.database === 'sqlserver' && !options.acceptSqlServerTerms) {
+    add('sqlserver-terms', 'SQL Server Developer 许可', 'error', '请接受 SQL Server Developer 许可条款。');
+  }
   if (options.git) tasks.push(executable('git', 'Git 2.28+', () => command('git', ['--version'], { timeout: 8000 }), true, '安装 Git 2.28+，然后重启工具；初始化本地仓库不需要登录。'));
   if (options.commit) tasks.push((async () => {
     const identity = await gitIdentity(options, command);
@@ -56,6 +66,7 @@ export async function checkEnvironment(input, services = {}) {
   const urls = [
     ...(usesNpm ? [['npm-network', 'npm 下载源', 'https://registry.npmjs.org/vite/latest']] : []),
     ...(options.backend === 'fastapi' && options.install ? [['pypi-network', 'PyPI 下载源', 'https://pypi.org/simple/fastapi/']] : []),
+    ...(options.backend === 'aspnet' && options.install ? [['nuget-network', 'NuGet 下载源', 'https://api.nuget.org/v3/index.json']] : []),
     ...(options.backend === 'spring' ? [['spring-network', 'Spring Initializr', 'https://start.spring.io/metadata/client'], ...(options.install ? [['maven-network', 'Maven Central', 'https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-starter-parent/maven-metadata.xml']] : [])] : [])
   ];
   for (const [id, label, url] of urls) tasks.push((async () => {

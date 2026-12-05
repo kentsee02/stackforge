@@ -2,7 +2,7 @@ import { lstat, realpath } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { hasNodeBackend } from '../generation/catalog.mjs';
-import { installMavenDependencies, installNodeDependencies, installUvDependencies, maven, npm, run, throwIfCancelled } from '../platform/process.mjs';
+import { installMavenDependencies, installNodeDependencies, installUvDependencies, maven, npm, restoreDotnetDependencies, run, throwIfCancelled } from '../platform/process.mjs';
 import { projectPathKey } from './project-config.mjs';
 import { commandDiagnostic, pnpmBuildPackages } from './project-diagnostics.mjs';
 import { directoryIdentity } from '../platform/project-identity.mjs';
@@ -182,6 +182,16 @@ export class ProjectOperations {
           environment && !environment.isDirectory()) throw new Error('The Python project or its virtual environment has moved or been replaced.');
       await options.loadLogSecrets(backend);
       await installUvDependencies({ ...options, cwd: backend }, this.command);
+    }
+    if (project.backend === 'aspnet') {
+      task.phase = 'dotnet';
+      const backend = join(directory, 'backend');
+      const solution = await lstat(join(backend, 'StackForge.slnx')).catch(() => null);
+      if (!solution?.isFile() || projectPathKey(await realpath(backend)) !== projectPathKey(backend)) {
+        throw new Error('The .NET solution is missing or has been replaced.');
+      }
+      await options.loadLogSecrets(backend);
+      await restoreDotnetDependencies({ ...options, cwd: backend }, this.command);
     }
   }
 

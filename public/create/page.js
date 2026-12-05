@@ -26,15 +26,18 @@ const choiceIcons = {
   express: '<path d="m8 7-5 5 5 5m8-10 5 5-5 5M14 4l-4 16"/>',
   nestjs: '<path d="M12 3 4 7.5v9L12 21l8-4.5v-9L12 3Zm0 9 8-4.5M12 12 4 7.5M12 12v9"/>',
   fastapi: '<circle cx="12" cy="12" r="9"/><path d="m13 5-5 8h4l-1 6 5-8h-4z"/>',
+  aspnet: '<path d="M3 8h18M3 16h18M9 3l-2 18M17 3l-2 18"/>',
   mysql: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/>',
   postgres: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/>',
   sqlite: '<path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6M9 16h6"/>',
+  sqlserver: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/>',
   none: '<path d="M5 5l14 14M19 5 5 19"/>'
 };
 
 function readOptions() {
   const values = new FormData(form);
-  return { name: values.get('name').trim(), parentDir: values.get('parentDir').trim(), groupId: $('#group-id').value || 'com.example', frontend: values.get('frontend'), backend: values.get('backend'), database: values.get('database'), install: $('#install').checked, git: $('#git').checked, commit: $('#commit').checked, publish: $('#publish').checked, authorName: $('#author-name').value.trim(), authorEmail: $('#author-email').value.trim(), repoName: $('#repo-name').value.trim() || values.get('name').trim(), visibility: $('#visibility').value };
+  return { name: values.get('name').trim(), parentDir: values.get('parentDir').trim(), groupId: $('#group-id').value || 'com.example', frontend: values.get('frontend'), backend: values.get('backend'), database: values.get('database'), install: $('#install').checked, git: $('#git').checked, commit: $('#commit').checked, publish: $('#publish').checked, authorName: $('#author-name').value.trim(), authorEmail: $('#author-email').value.trim(), repoName: $('#repo-name').value.trim() || values.get('name').trim(), visibility: $('#visibility').value,
+    ...(values.get('database') === 'sqlserver' && { acceptSqlServerTerms: $('#accept-sqlserver-terms').checked }) };
 }
 
 function choices(key) {
@@ -67,7 +70,13 @@ function updatePreview() {
   for (const field of document.querySelectorAll('#identity-fields input')) field.disabled = !$('#commit').checked;
   for (const field of document.querySelectorAll('#publish-fields input, #publish-fields select')) field.disabled = !$('#publish').checked;
   const options = readOptions();
-  const containerDatabase = state.catalog.database.find(item => item.id === options.database)?.port;
+  const database = state.catalog.database.find(item => item.id === options.database);
+  const containerDatabase = database?.port;
+  const terms = $('#accept-sqlserver-terms');
+  $('#sqlserver-terms').hidden = !database?.terms;
+  terms.disabled = running || !database?.terms;
+  if (database?.terms) $('#sqlserver-terms-link').href = database.terms;
+  else terms.checked = false;
   if (options.commit || options.publish) $('#git-details').open = true;
   for (const button of document.querySelectorAll('[data-preset]')) {
     button.setAttribute('aria-pressed', String(['frontend', 'backend', 'database'].every((key, index) => options[key] === presets[button.dataset.preset][index])));
@@ -85,11 +94,13 @@ function updatePreview() {
   if (backend === 'express') nodes.push(['backend/', ['src/server.ts', 'package.json']]);
   if (backend === 'nestjs') nodes.push(['backend/', ['src/main.ts', 'src/app.module.ts', 'src/health.controller.ts', ...(options.database !== 'none' ? ['src/database.service.ts'] : []), 'nest-cli.json', 'tsconfig.json', 'package.json']]);
   if (backend === 'fastapi') nodes.push(['backend/', ['app/main.py', ...(options.database !== 'none' ? ['app/database.py'] : []), 'tests/test_health.py', 'pyproject.toml', ...(options.install ? ['uv.lock'] : [])]]);
+  if (backend === 'aspnet') nodes.push(['backend/', ['Api/Program.cs', ...(options.database === 'sqlserver' ? ['Api/ProjectDatabase.cs'] : []), 'Tests/HealthTests.cs', 'StackForge.slnx', 'global.json']]);
   if (containerDatabase) nodes.push(['compose.yaml'], ['.env · .env.example']);
   nodes.push(['scripts/dev.mjs'], ['package.json'], ['README.md'], ['stackforge.json']);
   if (options.git) nodes.push(['.git/']);
   $('#file-tree').textContent = nodes.map(([name, children], index) => `${index === nodes.length - 1 ? '└' : '├'}─ ${name}${children ? '\n' + children.map((child, ci) => `${index === nodes.length - 1 ? ' ' : '│'}  ${ci === children.length - 1 ? '└' : '├'}─ ${child}`).join('\n') : ''}`).join('\n');
-  const setup = backend === 'fastapi' ? [...(options.frontend !== 'none' ? ['npm install'] : []), 'uv --directory backend sync'] : ['npm install'];
+  const backendSetup = backend === 'fastapi' ? 'uv --directory backend sync' : backend === 'aspnet' ? 'dotnet restore backend/StackForge.slnx' : undefined;
+  const setup = backendSetup ? [...(options.frontend !== 'none' ? ['npm install'] : []), backendSetup] : ['npm install'];
   $('#start-command').textContent = [...(!options.install ? setup : []), 'npm run dev'].join('\n');
   setText($('#launch-description'), containerDatabase ? '自动启动数据库，并运行前后端服务。数据库数据保存在 Docker 数据卷中。' : backend === 'none' ? '启动 Vite 开发服务器，直接开始编写页面。' : options.frontend === 'none' ? '启动后端服务，健康检查接口开箱即用。' : '同时启动前后端，/api 请求自动代理到本机后端。');
   setText($('#database-hint'), options.database === 'sqlite' ? '首次启动会在 backend/data/app.sqlite 创建 SQLite 文件。'
@@ -97,6 +108,7 @@ function updatePreview() {
   const requirements = ['Node.js 22.12+'];
   if (backend === 'spring') requirements.push('Java 21+ · 自动提供 Maven Wrapper');
   if (backend === 'fastapi') requirements.push('Python 3.12 · uv 0.10.8+');
+  if (backend === 'aspnet') requirements.push('.NET 10 SDK');
   if (containerDatabase) requirements.push('Docker Desktop / Docker Compose v2');
   if (options.git) requirements.push('Git');
   $('#requirements').replaceChildren(...requirements.map(text => { const li = document.createElement('li'); setText(li, text); return li; }));
@@ -211,6 +223,7 @@ function restoreOptions(options) {
   setText($('#all-checks summary'), '尚未重新检测');
   $('#check-environment').disabled = running;
   for (const key of ['frontend', 'backend', 'database', 'name', 'parentDir', 'groupId']) if (options[key]) form.elements[key].value = options[key];
+  $('#accept-sqlserver-terms').checked = options.acceptSqlServerTerms === true;
   for (const key of ['install', 'git', 'commit', 'publish']) $(`#${key}`).checked = Boolean(options[key]);
   for (const [id, key] of [['author-name', 'authorName'], ['author-email', 'authorEmail'], ['repo-name', 'repoName'], ['visibility', 'visibility']]) $(`#${id}`).value = options[key] || (key === 'visibility' ? 'private' : '');
   updatePreview();

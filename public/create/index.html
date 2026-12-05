@@ -45,7 +45,15 @@
           </div></section><div class="stack-heading"><h2 data-i18n="选择技术栈">Choose your stack</h2><p data-i18n="从页面到数据，让它们一起工作。">From interface to database, connected from the start.</p></div>
           <fieldset><legend><span data-i18n="前端框架">Frontend</span></legend><div id="frontend-options" class="choices"></div></fieldset>
           <fieldset><legend><span data-i18n="后端框架">Backend</span></legend><div id="backend-options" class="choices"></div><label id="group-field" class="inline-field" for="group-id">Group ID<input id="group-id" name="groupId" value="com.example" required pattern="[a-z][a-z0-9]*(\.[a-z][a-z0-9]*)+" spellcheck="false"></label></fieldset>
-          <fieldset><legend><span data-i18n="数据库">Database</span></legend><div id="database-options" class="choices"></div><p id="database-hint" class="hint"><span data-i18n="生成 Compose 配置与连接驱动，开发启动时自动启动数据库。">Includes Compose and a database driver. The database starts with your development server.</span></p></fieldset>
+          <fieldset><legend><span data-i18n="数据库">Database</span></legend><div id="database-options" class="choices"></div><p id="database-hint" class="hint"><span data-i18n="生成 Compose 配置与连接驱动，开发启动时自动启动数据库。">Includes Compose and a database driver. The database starts with your development server.</span></p>
+            <div id="sqlserver-terms" hidden>
+              <label class="inline-field" for="accept-sqlserver-terms">
+                <input id="accept-sqlserver-terms" type="checkbox">
+                <span data-i18n="我接受 SQL Server 2022 Developer 许可条款。">I accept the SQL Server 2022 Developer license terms.</span>
+              </label>
+              <a id="sqlserver-terms-link" class="text-button" target="_blank" rel="noopener noreferrer" data-i18n="查看许可条款">Read license terms</a>
+            </div>
+          </fieldset>
           <div class="setup-grid"><fieldset class="final-options"><legend><span data-i18n="依赖安装">Dependencies</span></legend><label><input type="checkbox" id="install" name="install" checked><span><span data-i18n="自动安装项目依赖">Install project dependencies</span><small><span data-i18n="npm 依赖及 Maven 依赖，首次可能需要几分钟">Install npm and Maven dependencies. The first run may take a few minutes.</span></small></span></label></fieldset>
           <fieldset class="final-options git-options"><legend><span data-i18n="Git 与 GitHub">Git and GitHub</span></legend>
             <label><input type="checkbox" id="git" name="git" checked><span><span data-i18n="初始化本地 Git 仓库">Initialize a local Git repository</span><small><span data-i18n="需要安装 Git；无需账号或登录">Requires Git. No account or sign-in needed.</span></small></span></label>

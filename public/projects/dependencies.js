@@ -27,7 +27,7 @@ export function createDependenciesPanel({ $, request, showMessage, renderOutput,
     if (project.unmanaged) showMessage(hint, startupDirty ? 'Save configuration changes before installing dependencies.' : project.hasInstallCommands
       ? 'Saved install commands run in order. Services without an install command are skipped.'
       : 'Add an install command under Startup configuration if this project needs one.');
-    const phases = { npm: 'Installing npm dependencies…', maven: 'Downloading Maven dependencies…', uv: 'Installing Python dependencies…', custom: 'Running install commands…', detected: 'Installing detected dependencies…' };
+    const phases = { npm: 'Installing npm dependencies…', maven: 'Downloading Maven dependencies…', uv: 'Installing Python dependencies…', dotnet: 'Restoring NuGet packages…', custom: 'Running install commands…', detected: 'Installing detected dependencies…' };
     const results = { succeeded: 'Dependencies installed.', failed: 'Installation failed.', cancelled: 'Installation cancelled.' };
     let status = results[task?.status] ?? (busy ? 'Stop the project before installing dependencies.' : '');
     if (installing) status = task?.status === 'cancelling' ? 'Cancelling installation…' : phases[task?.phase] ?? 'Preparing installation…';

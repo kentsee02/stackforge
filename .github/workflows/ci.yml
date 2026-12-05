@@ -195,6 +195,10 @@ jobs:
             os: ubuntu-latest
           - case: fastapi-sqlite
             os: windows-2025
+          - case: aspnet-api
+            os: windows-2025
+          - case: aspnet-sqlserver
+            os: ubuntu-latest
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
@@ -202,10 +206,16 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - uses: actions/setup-python@v5
+      - if: startsWith(matrix.case, 'fastapi-')
+        uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install uv==0.13.1
+      - if: startsWith(matrix.case, 'fastapi-')
+        run: python -m pip install uv==0.13.1
+      - if: startsWith(matrix.case, 'aspnet-')
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
       - run: node scripts/integration/create-stacks.mjs ${{ matrix.case }}
   stack-integration:
     strategy:
