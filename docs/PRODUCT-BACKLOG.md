@@ -4,11 +4,13 @@ The [architecture specification](../ARCHITECTURE.md) defines the product boundar
 
 ## Current priority
 
-The four prioritized product candidates have completed acceptance. The Neon PostgreSQL lifecycle passed on a live Free organization in AWS Singapore and shipped the compatibility fix in v0.71.1. Turso Cloud Free verification passed in v0.71.2, including group-scoped access, database identity, Peerly migration history, point-in-time recovery, and cleanup. Native Windows and self-managed remote SQL Server 2022 recovery passed in v0.72.0 and v0.73.0. [Delivery history](PRODUCT-DELIVERY-HISTORY.md)
+1. [ ] **Prepare a freshly cloned StackForge project.** Reuse startup preflight to preview missing local configuration, dependency installation, and port conflicts. After approval, create any missing Git-ignored environment file with fresh local credentials, preserve existing settings, and verify the ready API and database. Test a fresh clone without `.env` and a repeat run with existing configuration.
+2. [ ] **Add backup and restore for generated SQL Server Compose databases.** Verify the project, container, dedicated volume, and SQL Server catalog before backup or restore. Reuse isolated archive verification, preview the exact empty restore target, and recheck ownership before writing. Test real data recovery and rejection of shared or replaced targets with disposable local containers. [Generated stack acceptance](CREATED-STACK-TESTS.md)
+3. [ ] **Add an opt-in CRUD starter.** Let users choose a task-list starter with listing, creation, editing, and deletion. Verify data persists after a restart and add API and browser tests for one end-to-end combination before expanding coverage.
 
-## Remaining work without paid services
+## Completed free-service and self-managed acceptance
 
-The currently prioritized free-service and self-managed acceptance cases are complete within their documented scopes. [Remote SQL Server recovery cases](REMOTE-SQL-SERVER-RECOVERY-TEST-CASES.md)
+The Neon PostgreSQL lifecycle passed on a live Free organization in AWS Singapore and shipped the compatibility fix in v0.71.1. Turso Cloud Free verification passed in v0.71.2, including group-scoped access, database identity, Peerly migration history, point-in-time recovery, and cleanup. Native Windows and self-managed remote SQL Server 2022 recovery passed in v0.72.0 and v0.73.0. [Delivery history](PRODUCT-DELIVERY-HISTORY.md) · [Remote SQL Server recovery cases](REMOTE-SQL-SERVER-RECOVERY-TEST-CASES.md)
 
 ## Completed release and support improvements
 
