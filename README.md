@@ -233,7 +233,7 @@ npm start
 
 Tests use Node’s built-in runner. They cover stack combinations, input validation, environment diagnostics, template filtering, real local commits, subprocess cancellation, restart recovery, directory ownership, launcher reuse, simulated GitHub retry, and local API protections. Unit tests do not create remote repositories.
 
-The [migration adapter test matrix](docs/MIGRATION-TEST-CASES.md) lists the pinned public repositories, live database cases, and remaining coverage for all five adapters.
+The [generated stack acceptance cases](docs/CREATED-STACK-TESTS.md) cover FastAPI, ASP.NET Core, and the SQL Server combinations. The [migration adapter test matrix](docs/MIGRATION-TEST-CASES.md) lists the pinned public repositories, live database cases, and remaining coverage for all five adapters.
 
 For real frontend/backend/database integration:
 
@@ -253,7 +253,7 @@ See the [code map](docs/CODE-MAP.md) for entry points, modules, and tests. The [
 
 ## Scope
 
-Supports npm, Java 21 / Maven, Vue / React, Express / Spring Boot / NestJS, and MySQL / PostgreSQL. Global runtime installation, desktop installers, other package managers, and remote deployment are outside the current scope. Generated projects are development starters: add business logic, authentication, and production configuration as needed.
+Project generation uses npm for JavaScript, Maven Wrapper for Spring Boot, uv for FastAPI, and the .NET 10 SDK for ASP.NET Core. See [generated stack acceptance cases](docs/CREATED-STACK-TESTS.md) for the supported database combinations and prerequisites. Generated projects provide a development starter for your business logic, authentication, and production configuration.
 
 ## Credits and license
 
