@@ -20,26 +20,28 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  draft:
+  verify:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       actions: read
-      contents: write
+      contents: read
+    outputs:
+      commit: ${{ steps.target.outputs.commit }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Verify version and CI, then create draft
+      - name: Verify version, commit, and CI
+        id: target
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RELEASE_VERSION: ${{ inputs.version }}
           TARGET_SHA: ${{ inputs.commit }}
-          RELEASE_NOTES: ${{ inputs.notes }}
         run: |
           target="${TARGET_SHA:-$GITHUB_SHA}"
           if [[ ! "$RELEASE_VERSION" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
@@ -66,6 +68,71 @@ jobs:
           fi
           jq -r '.workflow_runs[0].html_url | "Verified CI: " + .' <<<"$ci"
 
+          tag="refs/tags/$RELEASE_VERSION"
+          if git show-ref --verify --quiet "$tag" && [[ "$(git rev-parse "$tag^{commit}")" != "$target" ]]; then
+            echo "::error::The release tag already points to a different commit."
+            exit 1
+          fi
+          printf 'commit=%s\n' "$target" >> "$GITHUB_OUTPUT"
+
+  zip:
+    name: Clean release ZIP (${{ matrix.os }})
+    needs: verify
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, macos-15, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.12.0'
+      - name: Download and launch the exact release candidate
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+          TARGET_SHA: ${{ needs.verify.outputs.commit }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Join-Path $env:RUNNER_TEMP 'StackForge clean ZIP'
+          New-Item -Path $root -ItemType Directory | Out-Null
+          $zip = Join-Path $root 'source.zip'
+          $url = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/archive/$env:TARGET_SHA.zip"
+          curl --fail --location --retry 3 --silent --show-error --output $zip $url
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Expand-Archive -LiteralPath $zip -DestinationPath $root
+          $folder = @(Get-ChildItem -LiteralPath $root -Directory)
+          if ($folder.Count -ne 1) { throw 'Expected exactly one extracted source folder.' }
+          node scripts/integration/release-zip.mjs $folder[0].FullName $env:RELEASE_VERSION
+          exit $LASTEXITCODE
+
+  draft:
+    needs: [verify, zip]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Create or confirm the release draft
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_VERSION: ${{ inputs.version }}
+          TARGET_SHA: ${{ needs.verify.outputs.commit }}
+          RELEASE_NOTES: ${{ inputs.notes }}
+        run: |
+          target="$TARGET_SHA"
           tag="refs/tags/$RELEASE_VERSION"
           if git show-ref --verify --quiet "$tag" && [[ "$(git rev-parse "$tag^{commit}")" != "$target" ]]; then
             echo "::error::The release tag already points to a different commit."
