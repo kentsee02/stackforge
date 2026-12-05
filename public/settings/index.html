@@ -48,6 +48,27 @@
           <p id="appearance-feedback" class="hint settings-feedback" role="status"></p>
         </div>
       </section>
+      <section id="local-ai-settings" class="settings-section" aria-labelledby="local-ai-title">
+        <div><h2 id="local-ai-title" data-i18n="本地 AI">Local AI</h2><p class="hint" data-i18n="三个 AI 功能共用这个模型。">All three AI features use this model.</p></div>
+        <div class="settings-controls">
+          <form id="settings-ai-form">
+            <div class="settings-row">
+              <label for="settings-ai-model" data-i18n="默认 Ollama 模型">Default Ollama model</label>
+              <select id="settings-ai-model" aria-describedby="settings-ai-feedback" disabled></select>
+            </div>
+            <div class="settings-actions">
+              <button id="settings-ai-refresh" type="button" class="text-button" data-i18n="刷新模型">Refresh models</button>
+              <button id="settings-ai-save" type="submit" class="secondary" data-i18n="保存 AI 设置" disabled>Save AI settings</button>
+            </div>
+          </form>
+          <p id="settings-ai-feedback" class="hint settings-feedback" role="status"></p>
+          <div id="settings-ai-setup" class="settings-ai-setup" hidden>
+            <p class="hint" data-i18n="打开 Ollama 后，在终端运行下面的命令下载模型。">Open Ollama, then run this command in a terminal to download a model.</p>
+            <code>ollama pull qwen2.5:1.5b</code>
+            <a class="text-button" href="https://ollama.com/download" target="_blank" rel="noopener" data-i18n="下载 Ollama">Get Ollama</a>
+          </div>
+        </div>
+      </section>
       <section class="settings-section" aria-labelledby="notices-title">
         <div><h2 id="notices-title" data-i18n="任务通知">Task notifications</h2><p class="hint" data-i18n="StackForge 页面打开时，显示新结束任务的站内通知。">Show in-app notices for new task outcomes while StackForge is open.</p></div>
         <div class="settings-controls">

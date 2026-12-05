@@ -26,6 +26,9 @@
 .settings-actions .text-button { min-height: 34px; }
 .settings-feedback:empty { display: none; }
 .settings-feedback[data-error="true"] { color: var(--negative); }
+#local-ai-settings { scroll-margin-top: 70px; }
+.settings-ai-setup { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
+.settings-ai-setup code { display: block; margin: 6px 0; overflow-wrap: anywhere; }
 @media (max-width: 680px) {
   .settings-section { grid-template-columns: 1fr; }
   .settings-controls input[type="text"] { min-height: 44px; font-size: 16px; }

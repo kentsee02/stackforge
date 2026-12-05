@@ -44,22 +44,27 @@ export function localOllama(port = Number(process.env.STACKFORGE_OLLAMA_PORT || 
       Number.isSafeInteger(item.size) && item.size > 0).map(item => item.name))].sort().slice(0, 50);
   }
 
+  async function models(signal) {
+    try { return await list(signal); }
+    catch { throw new Error(unavailable); }
+  }
+
+  async function verify(model, signal, available) {
+    if (!(available ?? await models(signal)).includes(model)) throw new Error(modelMissing);
+    let info;
+    try { info = await call('show', signal, { model }); } catch { throw new Error(modelMissing); }
+    if (info?.remote_host || info?.remote_model || info?.details?.format !== 'gguf' ||
+        Array.isArray(info.capabilities) && !info.capabilities.includes('completion')) throw new Error(modelMissing);
+  }
+
   return {
-    async models(signal) {
-      try { return await list(signal); }
-      catch { throw new Error(unavailable); }
-    },
+    models,
+    verify,
     async ask(model, system, input, format, signal) {
       if (busy) throw new Error('Wait for the current AI request to finish.');
       busy = true;
       try {
-        let models;
-        try { models = await list(signal); } catch { throw new Error(unavailable); }
-        if (!models.includes(model)) throw new Error(modelMissing);
-        let info;
-        try { info = await call('show', signal, { model }); } catch { throw new Error(modelMissing); }
-        if (info?.remote_host || info?.remote_model || info?.details?.format !== 'gguf' ||
-            Array.isArray(info.capabilities) && !info.capabilities.includes('completion')) throw new Error(modelMissing);
+        await verify(model, signal);
         try {
           const result = await call('chat', signal, { model, stream: false, think: false, format,
             options: { temperature: 0, num_predict: 900 },

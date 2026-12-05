@@ -2,6 +2,10 @@
 
 This archive preserves release work and regression notes. Current priorities are in the [product backlog](PRODUCT-BACKLOG.md). Reproducible adapter cases are in the [migration test matrix](MIGRATION-TEST-CASES.md).
 
+## v0.79.4 Shared local AI settings
+
+- Save one default Ollama model in Settings for the three AI workflows. Workspace panels show a setup link and explain when the provider or saved model is unavailable. [Local AI settings](LOCAL-AI.md)
+
 ## v0.79.3 Dependency installation recovery
 
 - Repair incomplete npm and uv installs for generated stacks. Reinstall locked uv dependencies in detected import plans. Preserve cancellation and give newer startup diagnostics priority over older install records. [Real-stack recovery test](CREATED-STACK-TESTS.md#fastapi)

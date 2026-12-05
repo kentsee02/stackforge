@@ -118,6 +118,22 @@ export function createApp({ generate = generateProject, check = checkEnvironment
         try { return send(res, 200, { models: await ai.models() }); }
         catch (error) { return send(res, 409, { error: error.message }); }
       }
+      if (req.method === 'GET' && url.pathname === '/api/ai/settings') {
+        const model = settings.value.aiModel ?? null;
+        const withModels = url.searchParams.get('models') === '1';
+        if (!model && !withModels) return send(res, 200, { model, status: 'unconfigured' });
+        try {
+          const models = await ai.models();
+          let status = models.length ? 'unconfigured' : 'empty';
+          if (model) {
+            try { await localModel.verify(model, undefined, models); status = 'ready'; }
+            catch { status = 'missing'; }
+          }
+          return send(res, 200, { model, status, ...(withModels && { models }) });
+        } catch {
+          return send(res, 200, { model, status: 'offline', ...(withModels && { models: [] }) });
+        }
+      }
       if (req.method === 'GET' && url.pathname === '/api/dashboard') {
         return send(res, 200, await dashboardSnapshot({ projects: queries.overview, databases: database.overview, tasks: taskRoutes.snapshot }));
       }
@@ -126,7 +142,7 @@ export function createApp({ generate = generateProject, check = checkEnvironment
       if (req.method === 'GET' && generationRoutes.get(res, url)) return;
       const projectAction = matchProjectAction(url.pathname);
       const aiAction = /^\/api\/ai\/(diagnosis|stack|startup)$/.exec(url.pathname)?.[1];
-      if (req.method === 'POST' && (projectAction || aiAction || ['/api/tasks/cancel', '/api/tasks/schedule', '/api/projects', '/api/projects/import', '/api/projects/clone', '/api/projects/clone-cancel', '/api/checks', '/api/preferences', '/api/desktop/pick-directory', '/api/integrations/github'].includes(url.pathname) || /^\/api\/jobs\/[^/]+\/(publish|retry|cancel|open)$/.test(url.pathname))) {
+      if (req.method === 'POST' && (projectAction || aiAction || ['/api/ai/settings', '/api/tasks/cancel', '/api/tasks/schedule', '/api/projects', '/api/projects/import', '/api/projects/clone', '/api/projects/clone-cancel', '/api/checks', '/api/preferences', '/api/desktop/pick-directory', '/api/integrations/github'].includes(url.pathname) || /^\/api\/jobs\/[^/]+\/(publish|retry|cancel|open)$/.test(url.pathname))) {
         if (!authorized(req, 'application/json')) return send(res, 403, { error: '请求来源无效，请刷新本机页面后重试。' });
         if (jobs.busy && (['/api/projects', '/api/desktop/pick-directory'].includes(url.pathname) || /\/(publish|retry)$/.test(url.pathname))) return send(res, 409, { error: '已有任务正在执行，请等待或取消。' });
         const chunks = []; let size = 0;
@@ -136,11 +152,23 @@ export function createApp({ generate = generateProject, check = checkEnvironment
         let payload;
         try { payload = JSON.parse(body); if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new Error(); }
         catch { return send(res, 400, { error: 'Invalid JSON request.' }); }
+        if (url.pathname === '/api/ai/settings') {
+          const { model } = payload;
+          if (model !== null && (typeof model !== 'string' || !model || model.length > 96)) {
+            return send(res, 400, { error: 'Choose an installed local Ollama model.' });
+          }
+          try { if (model !== null) await localModel.verify(model); }
+          catch (error) { return send(res, 409, { error: error.message }); }
+          await settings.saveAiModel(model);
+          return send(res, 200, { model });
+        }
         if (aiAction) {
+          const model = settings.value.aiModel;
+          if (!model) return send(res, 409, { error: 'Choose a default model in Local AI settings.' });
           const controller = new AbortController();
           res.once('close', () => { if (!res.writableFinished) controller.abort(); });
           try {
-            const result = await ai.analyze(aiAction, payload, controller.signal);
+            const result = await ai.analyze(aiAction, { ...payload, model }, controller.signal);
             if (!res.destroyed) return send(res, 200, result);
           } catch (error) {
             if (!res.destroyed) return send(res, 409, { error: error.message });

@@ -13,18 +13,28 @@ export class Settings {
     try {
       const saved = JSON.parse(await readFile(this.file, 'utf8'));
       if (saved.version !== 1 || typeof saved.rememberDirectory !== 'boolean') return;
-      if (!saved.rememberDirectory) { this.value = { rememberDirectory: false, recentDirectories: [] }; return; }
+      if (typeof saved.aiModel === 'string' && saved.aiModel.trim() && saved.aiModel.length <= 96) this.value.aiModel = saved.aiModel;
+      if (!saved.rememberDirectory) { this.value = { ...this.value, rememberDirectory: false }; return; }
       const directory = absoluteDirectory(saved.directory, this.platform);
       const recentDirectories = [...new Set([directory, ...(Array.isArray(saved.recentDirectories) ? saved.recentDirectories.filter(item => typeof item === 'string').map(item => absoluteDirectory(item, this.platform)) : [])])].slice(0, 5);
-      this.value = { rememberDirectory: true, directory, recentDirectories };
+      this.value = { ...this.value, rememberDirectory: true, directory, recentDirectories };
     } catch { /* a missing or damaged preference must not block the generator */ }
   }
   async save(input) {
     if (!input || typeof input.rememberDirectory !== 'boolean') throw new Error('Choose whether to remember this location.');
     const directory = input.rememberDirectory ? absoluteDirectory(input.directory, this.platform) : undefined;
+    return this.update(({ aiModel, recentDirectories }) => ({ ...(aiModel && { aiModel }), rememberDirectory: input.rememberDirectory,
+      ...(directory && { directory }), recentDirectories: directory ? [directory, ...recentDirectories.filter(item => item !== directory)].slice(0, 5) : [] }));
+  }
+
+  saveAiModel(model) {
+    return this.update(({ aiModel, ...location }) => model ? { ...location, aiModel: model } : location);
+  }
+
+  update(change) {
     const writing = this.pending.catch(() => {}).then(async () => {
       await this.ready;
-      const next = { rememberDirectory: input.rememberDirectory, ...(directory && { directory }), recentDirectories: directory ? [directory, ...this.value.recentDirectories.filter(item => item !== directory)].slice(0, 5) : [] };
+      const next = change(this.value);
       if (this.file) {
         await mkdir(dirname(this.file), { recursive: true });
         const temporary = this.file + '.' + randomUUID() + '.tmp';

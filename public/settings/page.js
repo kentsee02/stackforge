@@ -1,4 +1,5 @@
 import { setText, setupI18n } from '/i18n.js';
+import { aiConfigurationMessages, aiSettingsChangeKey } from '/local-ai.js';
 import { normalizeTaskNotice, readTaskNoticeMode, taskNoticeKey } from '/task-notices.js';
 
 setupI18n();
@@ -60,11 +61,11 @@ const browse = $('settings-browse');
 const directoryForm = $('settings-location-form');
 const locationFeedback = (message, error) => feedback('settings-location-feedback', message, error);
 
-async function request(url, { payload, timeout = 10000 } = {}) {
+async function request(url, { payload, timeout = 10000, token = state?.token } = {}) {
   const options = { signal: AbortSignal.timeout(timeout) };
   if (payload) {
     options.method = 'POST';
-    options.headers = { 'Content-Type': 'application/json', 'X-StackForge-Token': state.token };
+    options.headers = { 'Content-Type': 'application/json', 'X-StackForge-Token': token };
     options.body = JSON.stringify(payload);
   }
   const response = await fetch(url, options);
@@ -141,3 +142,74 @@ directoryForm.addEventListener('submit', async event => {
 });
 
 void loadLocation();
+
+const aiSelect = $('settings-ai-model');
+const aiSave = $('settings-ai-save');
+const aiRefresh = $('settings-ai-refresh');
+const aiFeedback = (message, error) => feedback('settings-ai-feedback', message, error);
+let aiState, aiWorking = false;
+
+function updateAiControls() {
+  aiRefresh.disabled = aiWorking;
+  aiSelect.disabled = aiWorking || !aiState || (!aiState.models.length && !aiState.model);
+  aiSave.disabled = aiSelect.disabled || aiSelect.value === (aiState?.model ?? '');
+}
+
+function renderAiSettings(draft = aiState.model) {
+  const off = new Option('', '');
+  aiSelect.replaceChildren(off, ...aiState.models.map(model => new Option(model, model)));
+  setText(off, 'Local AI off');
+  if (aiState.model && !aiState.models.includes(aiState.model)) {
+    const missing = new Option(aiState.model, aiState.model);
+    missing.disabled = true;
+    aiSelect.append(missing);
+  }
+  aiSelect.value = draft && (aiState.models.includes(draft) || draft === aiState.model) ? draft : '';
+  $('settings-ai-setup').hidden = aiState.status === 'ready' || aiState.status === 'unconfigured' && !!aiState.models.length;
+}
+
+async function loadAiSettings() {
+  if (aiWorking) return;
+  const draft = aiSelect.value !== (aiState?.model ?? '') ? aiSelect.value : undefined;
+  aiWorking = true;
+  updateAiControls();
+  aiFeedback('Looking for local models…');
+  try {
+    aiState = await request('/api/ai/settings?models=1', { timeout: 12000 });
+    renderAiSettings(draft);
+    const { status, model } = aiState;
+    aiFeedback(status === 'ready' ? `Using local model ${model}.` : status === 'unconfigured' ? 'Choose a model, then save AI settings.' : aiConfigurationMessages[status],
+      status === 'offline' || status === 'missing');
+  } catch {
+    aiFeedback(aiConfigurationMessages.unknown, true);
+  } finally {
+    aiWorking = false;
+    updateAiControls();
+  }
+}
+
+aiRefresh.addEventListener('click', loadAiSettings);
+aiSelect.addEventListener('change', updateAiControls);
+$('settings-ai-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  if (aiSave.disabled) return;
+  const model = aiSelect.value || null;
+  aiWorking = true;
+  updateAiControls();
+  aiFeedback('Saving AI settings…');
+  try {
+    const { token } = state ?? await request('/api/state');
+    await request('/api/ai/settings', { token, payload: { model }, timeout: 12000 });
+    try { localStorage.setItem(aiSettingsChangeKey, crypto.randomUUID()); } catch { /* Other tabs recheck on focus. */ }
+    const offline = aiState.status === 'offline';
+    aiState = { ...aiState, model, status: model ? 'ready' : offline ? 'offline' : aiState.models.length ? 'unconfigured' : 'empty' };
+    renderAiSettings();
+    aiFeedback(model ? `Default AI model saved as ${model}.` : 'Local AI is off.');
+  } catch (error) {
+    aiFeedback(error.message, true);
+  } finally {
+    aiWorking = false;
+    updateAiControls();
+  }
+});
+void loadAiSettings();

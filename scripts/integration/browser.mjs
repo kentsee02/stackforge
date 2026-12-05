@@ -148,9 +148,15 @@ try {
       return ++githubVerifications === 1 ? { status: 'sign-in-required' } : { status: 'verified', account: 'octocat' };
     }
   };
+  let availableModels;
   const localModel = {
-    async models() { return ['browser-model:local']; },
-    async ask(_, system, input) {
+    async models() {
+      if (!availableModels) throw new Error('Start Ollama locally and try again.');
+      return availableModels;
+    },
+    async verify(name) { assert.ok(availableModels?.includes(name)); },
+    async ask(name, system, input) {
+      assert.equal(name, 'browser-model:local');
       if (input.report) return { summary: 'Review dependency build scripts.', evidence: ['pnpm needs approval.'], questions: [] };
       if (input.brief) return { suggestions: [{ frontend: 'vue', backend: 'express', database: 'sqlite', reason: 'SQLite uses a local file.' }] };
       return { suggestions: [{ id: 0, reason: 'Starts the detected development server.' }] };
@@ -190,8 +196,27 @@ try {
   await createPage.locator('#language').selectOption('zh-CN');
   await contains(sqliteDetail, '本地数据库文件', createPage);
   await createPage.getByRole('heading', { name: 'AI 技术栈向导' }).waitFor();
-  await createPage.getByRole('combobox', { name: '本机 Ollama 模型' }).waitFor();
   await createPage.locator('#stack-ai-brief').fill('A local booking tool');
+  await contains('#stack-ai [role="status"]', '请在「本地 AI」设置中选择默认模型。', createPage);
+  assert.equal(await createPage.getByRole('button', { name: '推荐技术栈' }).isDisabled(), true);
+  const [aiSettings] = await Promise.all([createPage.context().waitForEvent('page'), createPage.getByRole('link', { name: 'AI 设置', exact: true }).click()]);
+  try {
+    await contains('#settings-ai-feedback', '请启动本机 Ollama 后重试。', aiSettings);
+    availableModels = [];
+    await aiSettings.locator('#settings-ai-refresh').click();
+    await contains('#settings-ai-feedback', '请在 Ollama 中安装本机模型，然后刷新列表。', aiSettings);
+    availableModels = ['browser-model:local'];
+    await aiSettings.locator('#settings-ai-refresh').click();
+    await aiSettings.locator('#settings-ai-model').selectOption('browser-model:local');
+    await aiSettings.locator('#settings-ai-save').click();
+    await contains('#settings-ai-feedback', '默认 AI 模型已保存为 browser-model:local。', aiSettings);
+    await aiSettings.reload();
+    await contains('#settings-ai-feedback', '当前使用本地模型 browser-model:local。', aiSettings);
+    assert.equal(await aiSettings.locator('#settings-ai-model').inputValue(), 'browser-model:local');
+    assert.ok(await aiSettings.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
+  } finally { await aiSettings.close(); }
+  await contains('#stack-ai [role="status"]', '当前使用本地模型 browser-model:local。', createPage);
+  assert.equal(await createPage.locator('#stack-ai-brief').inputValue(), 'A local booking tool');
   await createPage.getByRole('button', { name: '推荐技术栈' }).click();
   await contains('#stack-ai .ai-result', 'SQLite uses a local file.', createPage);
   await createPage.getByRole('button', { name: '使用此组合' }).click();

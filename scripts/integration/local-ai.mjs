@@ -29,19 +29,21 @@ try {
   const { token } = await json('state');
   const post = (path, body, status) => json(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-StackForge-Token': token },
     body: JSON.stringify(body) }, status);
-  assert.ok((await json('ai/models')).models.includes(model));
+  assert.ok((await json('ai/settings?models=1')).models.includes(model));
+  assert.deepEqual(await post('ai/settings', { model }), { model });
+  assert.deepEqual(await json('ai/settings'), { model, status: 'ready' });
   const { id } = await post('projects/import', { path: root }, 201);
   const route = 'projects/' + id;
   const { aiReview } = await post(route + '/diagnostic-report', { source: 'startup' });
-  const failure = await post('ai/diagnosis', { reviewId: aiReview, model, locale: 'zh-CN' });
+  const failure = await post('ai/diagnosis', { reviewId: aiReview, locale: 'zh-CN' });
   assert.match(failure.summary, /\p{Script=Han}/u);
   assert.ok(failure.actions.includes('database'));
   console.log('Verified a Chinese failure explanation and the verified database action.');
-  const stack = await post('ai/stack', { model, locale: 'en', brief: 'A local booking tool with Vue, Express, and SQLite. No Docker.' });
+  const stack = await post('ai/stack', { locale: 'en', brief: 'A local booking tool with Vue, Express, and SQLite. No Docker.' });
   assert.ok(stack.suggestions.length && stack.suggestions.every(item => item.reason && item.requirements.length));
   console.log('Verified an English stack suggestion from the live catalog.');
   const options = await json(route + '/startup-suggestions?ai=1');
-  const draft = await post('ai/startup', { reviewId: options.aiReview, model, locale: 'en' });
+  const draft = await post('ai/startup', { reviewId: options.aiReview, locale: 'en' });
   assert.ok(draft.suggestions.length);
   for (const suggestion of draft.suggestions) assert.ok(options.groups[suggestion.groupIndex]?.choices[suggestion.choiceIndex]);
   console.log('Verified a startup draft containing only detected choices.');
