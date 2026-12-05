@@ -63,7 +63,7 @@ test('detects explicit tools and workspaces, skips ambiguous folders, and accept
     'apps/docs': 'bun install --frozen-lockfile',
     'apps/maven': ['..', '..', wrapper].join(sep) + ' -B -DskipTests dependency:go-offline',
     'apps/node': 'pnpm install --frozen-lockfile',
-    'services/python': 'uv sync --locked',
+    'services/python': 'uv sync --locked --reinstall',
     'services/pip': python + ' -m pip install -r requirements.txt'
   });
   assert.deepEqual(plan.issues.map(issue => issue.directory).sort(), ['api', 'apps/conflict', 'packages/unknown']);

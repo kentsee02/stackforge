@@ -22,9 +22,11 @@ test('startup preflight checks service evidence without exposing paths, commands
   const lookups = [];
   let status = 'stopped';
   let probes = 0;
+  let install;
+  const attemptedAt = Date.parse('2026-01-03T00:00:00Z');
   const dependencies = {
-    runtime: { status: () => ({ status, diagnostic: 'dependencies' }) },
-    operations: { status: () => ({}) },
+    runtime: { status: () => ({ status, diagnostic: 'dependencies', attemptedAt }) },
+    operations: { status: () => ({ dependencies: install }) },
     findTool(name, { cwd }) { lookups.push([name, cwd]); },
     probePort(port) { assert.equal(port, 3174); probes++; return false; }
   };
@@ -43,6 +45,13 @@ test('startup preflight checks service evidence without exposing paths, commands
   const running = await startupPreflight(project, dependencies);
   assert.equal(running.items.find(row => row.code === 'port-active').status, 'unverified');
   assert.equal(probes, 1);
+
+  install = { status: 'succeeded', startedAt: '2026-01-02T00:00:00Z' };
+  const broken = await startupPreflight(project, dependencies);
+  assert.ok(broken.items.some(row => row.code === 'dependencies-missing' && row.status === 'attention'));
+  install.startedAt = '2026-01-04T00:00:00Z';
+  const repaired = await startupPreflight(project, dependencies);
+  assert.ok(repaired.items.some(row => row.code === 'dependencies-installed' && row.status === 'passed'));
 
   await rename(path, join(root, 'original'));
   await mkdir(path);

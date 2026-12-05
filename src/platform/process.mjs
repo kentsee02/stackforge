@@ -1,10 +1,12 @@
 import { spawn } from 'node:child_process';
 import { createReadStream, createWriteStream, existsSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { lstat, readFile, realpath } from 'node:fs/promises';
+import { dirname, join, relative } from 'node:path';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { windowsNpmSupervisor } from './windows-npm.mjs';
+import { assertDirectoryIdentity, directoryIdentity } from './project-identity.mjs';
 
 export function cancelled() {
   const error = new Error('任务已取消，已完成的文件和步骤会保留。');
@@ -152,8 +154,41 @@ export async function npm(args, options) {
   return run(command, [...prefix, ...args], options, supervisor);
 }
 
-export function installNodeDependencies(options, command = npm) {
-  return command(['install', '--no-audit', '--no-fund'], options);
+const installFlags = ['--include=dev', '--no-audit', '--no-fund'];
+const dependencyPathChanged = 'A project dependency folder has moved or points outside the project.';
+
+async function dependencyDirectory(path) {
+  const info = await lstat(path).catch(error => { if (error.code !== 'ENOENT') throw error; });
+  if (info && (!info.isDirectory() || info.isSymbolicLink() || relative(path, await realpath(path)))) throw new Error(dependencyPathChanged);
+  return Boolean(info);
+}
+
+export async function installNodeDependencies(options, command = npm) {
+  const { cwd, signal } = options;
+  const manifestPath = join(cwd, 'package.json');
+  const manifest = await readFile(manifestPath, 'utf8');
+  const { workspaces = [] } = JSON.parse(manifest);
+  // Clean installation is scoped to the root and the literal workspaces used by our generators.
+  if (!Array.isArray(workspaces) || workspaces.some(folder => folder !== 'frontend' && folder !== 'backend')) {
+    return command(['install', ...installFlags], options);
+  }
+  const rootIdentity = directoryIdentity(await lstat(cwd, { bigint: true }));
+  const verifyFolders = async () => {
+    await assertDirectoryIdentity(cwd, rootIdentity, dependencyPathChanged);
+    const roots = [cwd, ...workspaces.map(folder => join(cwd, folder))];
+    const installed = await Promise.all(roots.map(async root => {
+      if (!await dependencyDirectory(root)) throw new Error(dependencyPathChanged);
+      return dependencyDirectory(join(root, 'node_modules'));
+    }));
+    return installed.some(Boolean);
+  };
+  if (!await verifyFolders()) return command(['install', ...installFlags], options);
+  // An interrupted npm install can leave a package manifest behind without its entry files.
+  await command(['install', '--package-lock-only', '--ignore-scripts', ...installFlags], options);
+  await verifyFolders();
+  if (await readFile(manifestPath, 'utf8') !== manifest) throw new Error('The project dependency manifest changed during installation. Retry installation.');
+  throwIfCancelled(signal);
+  return command(['ci', ...installFlags], options);
 }
 
 export function maven(args, options, command = run, wrapper = process.platform === 'win32' ? 'mvnw.cmd' : './mvnw') {
@@ -177,8 +212,9 @@ export async function installMavenDependencies(options, command = run) {
   }
 }
 
-export function installUvDependencies(options, command = run) {
-  return command('uv', ['sync', '--project', options.cwd], { ...options,
+export async function installUvDependencies(options, command = run) {
+  const existing = await dependencyDirectory(join(options.cwd, '.venv'));
+  return command('uv', ['sync', '--project', options.cwd, ...(existing ? ['--reinstall'] : [])], { ...options,
     env: { ...process.env, ...options.env, UV_PROJECT_ENVIRONMENT: '.venv', UV_VENV_RELOCATABLE: '1' } });
 }
 

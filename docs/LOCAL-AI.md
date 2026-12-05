@@ -5,7 +5,7 @@ StackForge can use an installed GGUF text model in a local Ollama server. Run Ol
 ## Workflows
 
 - **AI stack guide** appears below the presets on **Create project**. Describe what you want to build, select a model, and click **Suggest a stack**. **Use this stack** updates the form and runs preflight. Generation starts when you submit the form.
-- **AI startup assistant** appears after **Projects → Startup configuration → Detect startup configuration** finds options for an imported or cloned project. Select a model and click **Suggest a startup draft**. Use **Add to draft** on the options you want, review each service's working directory, command, and port, then click **Save startup configuration**.
+- After **Projects → Startup configuration → Detect startup configuration** finds options for an imported or cloned project, expand **AI startup assistant**. Select a model and click **Suggest a startup draft**. Use **Add to draft** on the options you want, review each service's working directory, command, and port, then click **Save startup configuration**.
 - **AI failure explanation** appears after a report loads in **Preview diagnostic report** following an installation or startup failure. Review the redacted report, select a model, and click **Explain failure**. Read the evidence and open questions, then use the suggested links to open the relevant workspace panels.
 
 ## Data used for inference

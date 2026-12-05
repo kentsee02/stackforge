@@ -2,6 +2,11 @@
 
 This archive preserves release work and regression notes. Current priorities are in the [product backlog](PRODUCT-BACKLOG.md). Reproducible adapter cases are in the [migration test matrix](MIGRATION-TEST-CASES.md).
 
+## v0.79.3 Dependency installation recovery
+
+- Repair incomplete npm and uv installs for generated stacks. Reinstall locked uv dependencies in detected import plans. Preserve cancellation and give newer startup diagnostics priority over older install records. [Real-stack recovery test](CREATED-STACK-TESTS.md#fastapi)
+- Fold the import startup assistant by default after detection.
+
 ## v0.79.2 Visible local AI controls
 
 - Show the AI controls directly in creation, detected startup options, and diagnostic reports. [AI setup and workflows](LOCAL-AI.md)

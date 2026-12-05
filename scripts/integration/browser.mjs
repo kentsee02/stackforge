@@ -496,7 +496,10 @@ try {
   const startupAi = page.locator('#startup-ai');
   assert.equal(await startupAi.isVisible(), false);
   await page.locator('#detect-startup').click();
-  await startupAi.getByRole('heading', { name: 'AI startup assistant' }).waitFor();
+  const startupAiSummary = startupAi.getByText('AI startup assistant', { exact: true });
+  await startupAiSummary.waitFor();
+  assert.equal(await startupAi.getByRole('button', { name: 'Suggest a startup draft' }).isVisible(), false);
+  await startupAiSummary.click();
   await startupAi.getByRole('button', { name: 'Suggest a startup draft' }).click();
   await contains('#startup-ai .ai-result', 'Starts the detected development server.');
   await startupAi.getByRole('button', { name: 'Add to draft' }).click();
@@ -744,7 +747,7 @@ try {
   // uses a stub installer so CI does not run third-party build scripts.
   await writeFile(workspace(frontend), "allowBuilds:\n  'esbuild@0.25.4': true\n");
   await page.getByRole('button', { name: '重试安装依赖' }).click();
-  await contains('#dependency-status', '依赖已安装。');
+  await contains('#dependency-status', '依赖安装已完成。');
   assert.equal(await page.locator('#dependency-approval').isVisible(), false);
   assert.deepEqual(installCommands, Array(2).fill(['pnpm install --frozen-lockfile', [], frontend]));
   await page.getByText('项目活动记录', { exact: true }).click();

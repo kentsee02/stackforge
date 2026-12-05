@@ -20,5 +20,5 @@ export function commandDiagnostic(output) {
   if (/Database startup failed/i.test(output)) return 'database';
   if (/ModuleNotFoundError:\s*No module named|\bpython(?:3|\.exe)?\s*:\s*No module named/i.test(output)) return 'pythonDependencies';
   if (/(?:\bspawn\s+(?:dotnet|go|cargo|composer|bundle|gradle|mvn|uv|python3?)\s+ENOENT|\b(?:dotnet|go|cargo|composer|bundle|gradle|mvn|uv|python3?)\b["']?\s*:?\s*(?:command not found|is not recognized|不是内部或外部命令))/i.test(output)) return 'toolMissing';
-  if (/Cannot find (?:package|module) ['"](?:vite|vue|react|express|mysql2|pg|@vitejs\/[^'"]+|@nestjs\/[^'"]+)['"]|(?:vite|\bnest)['"]?[^\r\n]{0,32}(?:not recognized|not found|不是内部或外部命令)|failed to load config[^\r\n]*\n[^\r\n]*Cannot find package/i.test(output)) return 'dependencies';
+  if (/Cannot find package ['"](?:@[\w.-]+\/)?[\w.-]+['"]|Cannot find module ['"][^\r\n'"]*[\\/]node_modules[\\/]|Cannot find module ['"](?:vite|vue|react|express|mysql2|pg|@vitejs\/[^'"]+|@nestjs\/[^'"]+)['"]|(?:vite|\bnest)['"]?[^\r\n]{0,32}(?:not recognized|not found|不是内部或外部命令)|failed to load config[^\r\n]*\n[^\r\n]*Cannot find package/i.test(output)) return 'dependencies';
 }

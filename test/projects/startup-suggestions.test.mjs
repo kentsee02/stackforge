@@ -389,7 +389,7 @@ test('local imports and clones share nested service evidence across startup, dep
   assert.equal(startup.groups.find(group => group.directory === 'services/php').choices[0].source, 'Procfile · web');
   assert.deepEqual(Object.fromEntries(dependencies.steps.map(({ directory, command }) => [directory, command])), {
     '.': 'pnpm install', backend: 'go mod download', 'Example.Api': 'dotnet restore Example.Api.csproj',
-    'services/php': 'composer install --no-interaction', [python]: 'uv sync --locked', [node]: 'npm install'
+    'services/php': 'composer install --no-interaction', [python]: 'uv sync --locked --reinstall', [node]: 'npm install'
   });
   assert.deepEqual(databaseTargets(databases), [[java, 'postgres', 'configured'], [python, 'postgres', 'configured'],
     [node, 'mysql', 'configured'], [compose, 'redis', 'unverified'], [django, 'mysql', 'declared']]);

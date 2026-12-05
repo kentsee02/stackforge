@@ -108,9 +108,10 @@ export async function startupPreflight(project, { runtime, operations, ports, fi
   ]);
   items.push(...portItems);
   const { dependencies } = operations.status(project, true);
-  const diagnostic = runtime.status(project).diagnostic;
-  if (dependencies?.status === 'succeeded') items.push({ code: 'dependencies-installed', status: 'passed', action: 'dependencies' });
-  else if (['dependencies', 'pythonDependencies'].includes(diagnostic)) items.push({ code: 'dependencies-missing', status: 'attention', action: 'dependencies' });
+  const { diagnostic, attemptedAt } = runtime.status(project);
+  const repaired = dependencies?.status === 'succeeded' && Date.parse(dependencies.startedAt) > attemptedAt;
+  if (['dependencies', 'pythonDependencies'].includes(diagnostic) && !repaired) items.push({ code: 'dependencies-missing', status: 'attention', action: 'dependencies' });
+  else if (dependencies?.status === 'succeeded') items.push({ code: 'dependencies-installed', status: 'passed', action: 'dependencies' });
   else items.push({ code: 'dependencies-unverified', status: 'unverified', action: 'dependencies' });
 
   items.push(...(discovery ? databaseChecks(discovery) : [{ code: 'database-unverified', status: 'unverified', action: 'database' }]));

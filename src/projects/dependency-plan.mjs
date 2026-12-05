@@ -24,7 +24,7 @@ async function otherInstalls({ folder: directory, pom }, root) {
     } else issues.push('A Maven project was found without a Maven Wrapper.');
   }
   if (uvLock && pythonProject) {
-    steps.push({ tool: 'uv', command: 'uv sync --locked', args: ['sync', '--locked'], evidence: 'pyproject.toml · uv.lock' });
+    steps.push({ tool: 'uv', command: 'uv sync --locked --reinstall', args: ['sync', '--locked', '--reinstall'], evidence: 'pyproject.toml · uv.lock' });
   } else if (requirements) {
     const interpreter = venv?.isDirectory() && await stat(join(directory, python)).catch(() => null);
     if (interpreter?.isFile()) {

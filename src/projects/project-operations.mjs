@@ -35,6 +35,7 @@ export class ProjectOperations {
     if (includeLogs) for (const kind of ['dependencies', 'databaseTask', 'checkTask']) {
       const task = entry[kind];
       if (task) result[kind] = { status: task.status, phase: task.phase, log: task.log, error: task.error, diagnostic: task.diagnostic,
+        ...(kind === 'dependencies' && { startedAt: task.startedAt }),
         ...(task.buildApproval && { buildApproval: task.buildApproval }) };
     }
     return result;
@@ -86,6 +87,7 @@ export class ProjectOperations {
     };
     let outcome = 'succeeded';
     task.done = options.loadLogSecrets(project.path).then(() => work[kind]())
+      .then(() => { if (kind === 'dependencies') throwIfCancelled(controller.signal); })
       .catch(error => {
         outcome = error.name === 'AbortError' ? 'cancelled' : 'failed';
         if (outcome === 'failed') {
@@ -117,7 +119,7 @@ export class ProjectOperations {
 
   cancel(project, kind) {
     const task = this.active(project);
-    if (task?.kind !== kind) return;
+    if (task?.kind !== kind || task.finishing) return;
     task.status = 'cancelling';
     task.controller.abort();
   }

@@ -178,6 +178,7 @@ test('startup diagnostics distinguish missing packages, Java mismatch, Docker, a
   assert.equal(commandDiagnostic('NETSDK1045: The current .NET SDK does not support this target.'), 'dotnetSdk');
   assert.equal(commandDiagnostic('ERR_PNPM_OUTDATED_LOCKFILE Cannot install with frozen-lockfile'), 'lockfile');
   assert.equal(commandDiagnostic('python.exe: No module named uvicorn'), 'pythonDependencies');
+  assert.equal(commandDiagnostic("Error: Cannot find module 'C:\\Demo\\node_modules\\vite\\bin\\vite.js'"), 'dependencies');
   assert.equal(commandDiagnostic('无法执行 dotnet：spawn dotnet ENOENT'), 'toolMissing');
   assert.equal(commandDiagnostic('Configuration includes a DATABASE_URL setting.'), undefined);
 });
@@ -354,7 +355,7 @@ test('project operations cancel and retry installation, manage the configured da
     install: async (args, { log, signal }) => {
       assert.equal(args[0], 'install');
       log('npm output\n');
-      if (++attempts === 1) await sleep(5000, undefined, { signal });
+      if (++attempts === 1) await once(signal, 'abort');
     },
     command: async (command, args, config) => {
       if (command !== 'docker') {

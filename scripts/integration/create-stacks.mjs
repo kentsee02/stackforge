@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
-import { appendFile, mkdir, mkdtemp, readFile, realpath, rename, stat } from 'node:fs/promises';
+import { appendFile, mkdir, mkdtemp, readFile, realpath, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -91,6 +91,49 @@ async function until(callback, label, timeout = 240000) {
     await delay(400);
   }
   throw new Error(label);
+}
+
+async function exerciseInstallRecovery(route, path, readProject) {
+  const manifestPath = join(path, 'package.json');
+  const manifestText = await readFile(manifestPath, 'utf8');
+  const manifest = JSON.parse(manifestText);
+  const pauseScript = join(path, 'scripts', 'pause-install.mjs');
+  const pauseMarker = join(path, 'scripts', 'install-paused');
+  const uvicornEntry = (await run('uv', ['run', '--no-sync', 'python', '-c', 'import uvicorn.__main__; print(uvicorn.__main__.__file__)'],
+    { cwd: join(path, 'backend'), stdoutOnly: true })).trim();
+  assert.ok(uvicornEntry.startsWith(join(path, 'backend', '.venv') + (process.platform === 'win32' ? '\\' : '/')));
+  await writeFile(pauseScript, "import { writeFileSync } from 'node:fs'; writeFileSync('scripts/install-paused', ''); setInterval(() => {}, 1000);\n");
+  manifest.scripts.preinstall = 'node scripts/pause-install.mjs';
+  await writeFile(manifestPath, JSON.stringify(manifest));
+  try {
+    await post(route + '/install', {}, 202);
+    await until(() => stat(pauseMarker).catch(() => null), 'npm did not enter the interruptible install script.', 60000);
+    await post(route + '/install-cancel', {}, 202);
+    await until(async () => (await readProject()).dependencies?.status === 'cancelled', 'Installation cancellation did not finish.', 20000);
+  } finally {
+    await writeFile(manifestPath, manifestText);
+    await unlink(pauseScript);
+  }
+  // Keep package metadata intact to exercise a package manager that would otherwise report up to date.
+  const viteEntry = join(path, 'node_modules', 'vite', 'bin', 'vite.js');
+  for (const entry of [viteEntry, uvicornEntry]) {
+    assert.equal(await realpath(entry), entry);
+    await unlink(entry);
+  }
+  await post(route + '/start', {}, 202);
+  const failed = await until(async () => {
+    const project = await readProject();
+    return project.status === 'failed' && project;
+  }, 'The broken dependencies did not prevent startup.', 20000);
+  assert.ok(['dependencies', 'pythonDependencies'].includes(failed.diagnostic), failed.log);
+  await post(route + '/install', {}, 202);
+  await until(async () => {
+    const task = (await readProject()).dependencies;
+    if (task?.status === 'failed') throw new Error(task.error + '\n' + task.log);
+    return task?.status === 'succeeded';
+  }, 'Dependency repair did not finish.');
+  for (const entry of [viteEntry, uvicornEntry]) assert.ok((await stat(entry)).isFile());
+  console.log('Verified cancellation and repair of incomplete npm and uv installs.');
 }
 
 async function exerciseSqlite(route, path, backend) {
@@ -336,13 +379,14 @@ try {
     }
     if (withCompose) assert.match(await readFile(join(result.path, 'compose.yaml'), 'utf8'), /127\.0\.0\.1:/);
     else assert.equal(Boolean(project.hasComposeDatabase), false);
+    const readProject = async () => (await get('projects?logs=' + project.id)).projects.find(item => item.id === project.id);
+    if (name === 'fastapi-sqlite') await exerciseInstallRecovery(route, result.path, readProject);
     await npm(['run', 'build'], { cwd: result.path });
     await npm(['test'], { cwd: result.path });
     if (options.backend === 'spring') await maven(['-B', 'verify'], { cwd: join(result.path, 'backend'), timeout: 240000 });
     if (options.database === 'sqlite') await assert.rejects(stat(join(result.path, 'backend/data/app.sqlite')), { code: 'ENOENT' });
     const { checks } = await get(route + '/checks');
     assert.ok(checks.some(check => check.name === 'test'));
-    const readProject = async () => (await get('projects?logs=' + project.id)).projects.find(item => item.id === project.id);
     try {
       await post(route + '/start', {}, 202);
       const ready = await until(async () => {

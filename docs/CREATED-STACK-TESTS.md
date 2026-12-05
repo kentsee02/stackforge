@@ -7,7 +7,7 @@ These checks use temporary project and workspace folders. The acceptance script 
 - `fastapi-api` creates a backend-only project with no database. It validates the uv lockfile, Python tests, API health, Swagger, and the absence of the database endpoint.
 - `fastapi-postgres` creates React, FastAPI, and PostgreSQL. The health and database queries travel through the frontend proxy to the generated API.
 - `fastapi-mysql` exercises the same flow with Vue and MySQL 8.4.
-- `fastapi-sqlite` creates a Vue app with a file database. It inspects the real SQLite schema, downloads an archive, previews restoration to the missing original file, and checks the restored schema. Docker is unnecessary.
+- `fastapi-sqlite` creates a Vue app with a file database. It cancels an active npm lifecycle script, verifies that missing Vite and Uvicorn entry files prevent startup, and checks that retrying repairs both before starting the project. It also inspects the SQLite schema and verifies archive restoration. Docker is unnecessary.
 - `fastapi-sqlserver` creates a Vue app with the Microsoft Python driver and a live SQL Server query. Linux runners install the driver's dynamic loading and Kerberos libraries.
 
 Run `node scripts/integration/create-stacks.mjs fastapi-api` for the API-only case. Docker-backed cases require a Linux Docker container engine. The GitHub CI matrix runs the API-only case on Windows and the database cases on Linux. Generated projects require uv 0.10.8 or newer. The installer uses an isolated Python 3.12 environment and creates a lockfile that remains in the project after generation.

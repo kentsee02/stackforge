@@ -31,6 +31,8 @@ export function localAi(panel, kind, readInput, render) {
   let pending;
   let disabled = false;
   let modelStatus;
+  const disclosure = panel instanceof HTMLDetailsElement;
+  const isOpen = () => !panel.hidden && (!disclosure || panel.open);
 
   function renderControls() {
     const busy = disabled || Boolean(pending);
@@ -54,7 +56,7 @@ export function localAi(panel, kind, readInput, render) {
   }
 
   async function loadModels() {
-    if (disabled || pending) return;
+    if (disabled || pending || !isOpen()) return;
     const controller = pending = new AbortController();
     setText(status, 'Looking for local models…');
     renderControls();
@@ -79,6 +81,10 @@ export function localAi(panel, kind, readInput, render) {
     }
   }
 
+  if (disclosure) panel.addEventListener('toggle', () => {
+    if (isOpen()) void loadModels();
+    else cancelRequest();
+  });
   refresh.addEventListener('click', loadModels);
   cancel.addEventListener('click', () => {
     cancelRequest();
@@ -107,14 +113,17 @@ export function localAi(panel, kind, readInput, render) {
     }
   });
   renderControls();
-  if (!panel.hidden) void loadModels();
+  if (isOpen()) void loadModels();
   return {
     reset,
     setVisible(visible) {
       if (panel.hidden === !visible) return;
       panel.hidden = !visible;
       if (visible) void loadModels();
-      else reset();
+      else {
+        if (disclosure) panel.open = false;
+        reset();
+      }
     },
     setDisabled(value) {
       disabled = value;

@@ -51,6 +51,7 @@ export class ProjectRuntime {
     }
     if (entry && (runtime.status === 'failed' || runtime.status === 'running' && !runtime.ready)) {
       runtime.diagnostic = commandDiagnostic((entry.error || '') + '\n' + entry.log.slice(-12000));
+      if (runtime.diagnostic) runtime.attemptedAt = entry.attemptedAt;
       if (!runtime.diagnostic && runtime.status === 'running' && Date.now() - entry.launchedAt > 30000) {
         runtime.diagnostic = Object.values(entry.services).some(service => service.openUrl && !service.ready) ? 'waitingLink' : 'waiting';
       }
@@ -78,7 +79,7 @@ export class ProjectRuntime {
     const docsPath = { fastapi: '/docs', aspnet: '/openapi/v1.json' }[project.backend];
     if (effective.backend) services.backend = { url: `http://127.0.0.1:${effective.backend}/api/health`, ready: false,
       ...(docsPath && { docsUrl: `http://127.0.0.1:${effective.backend}${docsPath}` }) };
-    const entry = { status: 'starting', ports, services, readiness: new AbortController(), log: '', truncated: false,
+    const entry = { status: 'starting', attemptedAt: Date.now(), ports, services, readiness: new AbortController(), log: '', truncated: false,
       redact: databaseRedactor(process.env) };
     this.runs.set(key, entry);
     const launch = startup ? this.launchStartup(project, entry, startup) : this.launch(project, entry, effective, overrides, verifyDatabase);

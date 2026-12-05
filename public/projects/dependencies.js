@@ -28,12 +28,15 @@ export function createDependenciesPanel({ $, request, showMessage, renderOutput,
       ? 'Saved install commands run in order. Services without an install command are skipped.'
       : 'Add an install command under Startup configuration if this project needs one.');
     const phases = { npm: 'Installing npm dependencies…', maven: 'Downloading Maven dependencies…', uv: 'Installing Python dependencies…', dotnet: 'Restoring NuGet packages…', custom: 'Running install commands…', detected: 'Installing detected dependencies…', 'prepare-start': 'Starting the clone and checking its services…' };
-    const results = { succeeded: 'Dependencies installed.', failed: 'Installation failed.', cancelled: 'Installation cancelled.' };
+    const results = { succeeded: 'Dependency installation completed.', failed: 'Installation failed.', cancelled: 'Installation cancelled.' };
     let status = results[task?.status] ?? (busy ? 'Stop the project before installing dependencies.' : '');
+    const missing = ['dependencies', 'pythonDependencies'].includes(project.diagnostic) &&
+      !(task?.status === 'succeeded' && Date.parse(task.startedAt) > project.attemptedAt);
+    if (missing && task?.status === 'succeeded') status = 'Startup reported missing dependencies. Retry installation.';
     if (installing) status = task?.status === 'cancelling' ? 'Cancelling installation…' : phases[task?.phase] ?? 'Preparing installation…';
     showMessage($('dependency-status'), status);
     const install = $('install-dependencies');
-    showMessage(install, retry ? 'Retry dependency installation' :
+    showMessage(install, retry || missing || ['failed', 'cancelled'].includes(task?.status) ? 'Retry dependency installation' :
       automatic ? 'Install detected dependencies' : project.unmanaged ? 'Run custom install' : 'Install dependencies');
     install.hidden = installing || !canInstall;
     install.disabled = busy || unavailable || startupDirty || Boolean(view?.loading);
