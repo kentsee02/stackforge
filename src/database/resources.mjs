@@ -132,6 +132,9 @@ export function databaseResources({ registry, vault, directory, operations, comm
         restore: data => session.restore(data, state.identity) };
     }
     if (provider !== 'development' && (provider !== 'docker' || binding && (!project.unmanaged || !binding.selection))) throw new Error(missing);
+    if (provider === 'docker' && !binding && !project.unmanaged && project.database === 'sqlserver') {
+      return operations.composeSqlServerArchive(project, ports, signal);
+    }
     const target = provider === 'development' ? await resolveDedicated(project, binding.id, signal) :
       await operations.databaseTarget(project, ports, signal, binding?.selection);
     if (provider === 'development' && ['sqlserver', 'mongodb', 'redis'].includes(target.engine)) return target;

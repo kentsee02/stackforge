@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { appendFile, mkdir, mkdtemp, readFile, realpath, rename, stat } from 'node:fs/promises';
 import { createServer } from 'node:net';
@@ -8,6 +9,7 @@ import { createApp } from '../../src/http/server.mjs';
 import { maven, npm, run } from '../../src/platform/process.mjs';
 import { composeDatabase } from '../../src/generation/catalog.mjs';
 import { cloneGithub } from '../../src/projects/project-clone.mjs';
+import { sqlServerContainerQuery, sqlServerDevelopment, sqlServerImage } from '../../src/database/docker/sql-server-development.mjs';
 
 const cases = {
   'fastapi-api': { frontend: 'none', backend: 'fastapi', database: 'none' },
@@ -26,6 +28,7 @@ const cases = {
   'spring-sqlserver': { frontend: 'react', backend: 'spring', database: 'sqlserver' },
   'express-sqlserver': { frontend: 'none', backend: 'express', database: 'sqlserver' },
   'nestjs-sqlserver': { frontend: 'vue', backend: 'nestjs', database: 'sqlserver' },
+  'compose-sqlserver-archive': { frontend: 'none', backend: 'express', database: 'sqlserver' },
   'prepare-clone': { frontend: 'none', backend: 'express', database: 'postgres' }
 };
 const requested = process.argv.slice(2);
@@ -49,8 +52,9 @@ const origin = 'http://127.0.0.1:' + app.address().port;
 
 async function get(path) {
   const response = await fetch(origin + '/api/' + path);
-  assert.equal(response.status, 200, path);
-  return response.json();
+  const body = await response.json();
+  assert.equal(response.status, 200, path + ' ' + (body.error ?? ''));
+  return body;
 }
 const { token } = await get('state');
 async function post(path, body, status) {
@@ -192,6 +196,83 @@ async function exerciseClone(path) {
   }
 }
 
+async function exerciseSqlServerArchive(source, sourcePath) {
+  const cli = (args, options) => run('docker', args, { stdoutOnly: true, ...options });
+  const containerAt = async cwd => {
+    const id = (await cli(['compose', 'ps', '--quiet', 'db'], { cwd })).trim();
+    assert.match(id, /^[a-f\d]{64}$/);
+    return id;
+  };
+  const query = (container, sql, database = 'app') => sqlServerContainerQuery(cli, container, database, sql);
+  const archive = (route, operation, body, approval) => fetch(`${origin}/api/${route}/database-archive${operation ? '/' + operation : ''}`, {
+    method: 'POST', signal: AbortSignal.timeout(300000),
+    headers: { 'X-StackForge-Token': token, 'Content-Type': body ? 'application/octet-stream' : 'application/json',
+      ...(approval && { 'X-StackForge-Preview': approval.id, 'X-StackForge-Target': Buffer.from(approval.name).toString('base64') }) },
+    body: body ?? '{}'
+  });
+  const sourceId = await containerAt(sourcePath);
+  await query(sourceId, "CREATE TABLE dbo.notes (body nvarchar(100)); INSERT dbo.notes VALUES (N'disposable backup row');");
+  const saved = await archive(source);
+  assert.equal(saved.status, 200, saved.ok ? '' : await saved.text());
+  const bytes = Buffer.from(await saved.arrayBuffer());
+  assert.equal((await get(source + '/database?capabilities=1')).capabilities.restore, false);
+  await post(source + '/database-stop', {}, 202);
+  await until(async () => (await get(source + '/database')).status === 'stopped', 'Backup source did not stop.');
+
+  const name = 'archive-target';
+  const { id: jobId } = await post('projects', { name, parentDir: root, frontend: 'none', backend: 'express', database: 'sqlserver',
+    acceptSqlServerTerms: true, install: false, git: false }, 202);
+  const { path } = await until(async () => {
+    const job = await get('jobs/' + jobId);
+    if (job.status === 'failed') throw new Error(job.error);
+    return job.status === 'complete' && job.result;
+  }, 'Restore target generation timed out.');
+  const { id } = (await get('projects')).projects.find(item => item.name === name);
+  const target = 'projects/' + id;
+  const ports = await freePorts(['backend', 'database']);
+  await post(target + '/ports', { ports }, 200);
+  try {
+    await post(target + '/database-start', {}, 202);
+    await until(async () => {
+      const project = (await get('projects?logs=' + id)).projects.find(item => item.id === id);
+      if (project.databaseTask?.status === 'failed') throw new Error(project.databaseTask.error);
+      return project.databaseTask?.status === 'succeeded';
+    }, 'Restore container startup task did not finish.');
+    await until(async () => (await get(target + '/database')).status === 'running', 'Restore container did not start.');
+    const container = await containerAt(path);
+    const { databaseId: key } = JSON.parse(await readFile(join(path, 'stackforge.json'), 'utf8'));
+    const initialize = () => sqlServerDevelopment(cli, container, { key, name: 'app' }).initialize();
+    await initialize();
+    async function preview() {
+      const response = await archive(target, 'preview', bytes);
+      assert.equal(response.status, 200, await response.clone().text());
+      return response.json();
+    }
+    const first = await preview();
+    // This is a disposable catalog in the isolated target container.
+    await query(container, 'DROP DATABASE [app];', 'master');
+    await initialize();
+    const replaced = await archive(target, 'restore', bytes, first);
+    assert.equal(replaced.status, 409, await replaced.text());
+    const second = await preview();
+    const mounts = JSON.parse(await cli(['inspect', '--format', '{{json .Mounts}}', container]));
+    const volume = mounts.find(item => item.Destination === '/var/opt/mssql').Name;
+    const user = await cli(['create', '--name', 'stackforge-test-share-' + randomBytes(6).toString('hex'),
+      '--mount', `type=volume,src=${volume},dst=/stackforge-test`, '--entrypoint', '/bin/true', sqlServerImage]);
+    try {
+      const shared = await archive(target, 'restore', bytes, second);
+      assert.equal(shared.status, 409);
+      assert.match((await shared.json()).error, /shared/i);
+    } finally { await cli(['rm', user.trim()]); }
+    const approval = await preview();
+    const restored = await archive(target, 'restore', bytes, approval);
+    assert.equal(restored.status, 200, await restored.clone().text());
+    assert.equal((await query(container, 'SET NOCOUNT ON; SELECT body FROM dbo.notes;')).trim(), 'disposable backup row');
+    assert.equal((await get(target + '/database?capabilities=1')).capabilities.backup, true);
+    console.log('Verified real SQL Server Compose backup and restore, including shared volume and changed catalog rejection.');
+  } finally { await cli(['compose', 'down', '--volumes'], { cwd: path, timeout: 120000 }); }
+}
+
 try {
   for (const name of requested) {
     const options = cases[name];
@@ -276,6 +357,7 @@ try {
           return (await get(route + '/database')).status === 'running';
         }, 'SQL Server did not restart.', 90000);
         assert.equal((await get(route + '/database?logs=1')).status, 'running');
+        if (name === 'compose-sqlserver-archive') await exerciseSqlServerArchive(route, result.path);
       }
       if (options.database === 'sqlite') {
         await exerciseSqlite(route, result.path, options.backend);

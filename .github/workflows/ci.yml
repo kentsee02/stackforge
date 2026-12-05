@@ -223,6 +223,8 @@ jobs:
             os: ubuntu-latest
           - case: prepare-clone
             os: ubuntu-latest
+          - case: compose-sqlserver-archive
+            os: ubuntu-latest
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:

@@ -244,7 +244,7 @@ export function createDatabaseWorkflows({ stateDir, operations, databaseAdapters
         } else {
           const verify = target => verifyRestoreTarget(project, target, binding);
           const prepared = action === 'preview' && await resources.preparePreview(project, binding, ports, signal, verify, recovery);
-          const file = await receiveBackup(binding?.instance.engine);
+          const file = await receiveBackup(binding?.instance.engine ?? project.database);
           if (action === 'preview') result = await resources.preview(project, binding, ports, file, signal, verify, prepared);
           else result = await resources.restore(project, binding, ports, file, approval, confirmedTarget, signal, verify, recovery);
         }

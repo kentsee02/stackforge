@@ -173,7 +173,7 @@ export async function sqlServerArchiveTarget({ cli, record, verify, identity, be
         }
       });
     },
-    async restore(data) {
+    async restore(data, verifyShared) {
       await verify();
       return withBackupFile(cli, container, data, async path => {
         const files = await sqlServerBackupFiles(master, path);
@@ -184,6 +184,7 @@ export async function sqlServerArchiveTarget({ cli, record, verify, identity, be
         const dataPath = /^ROWS\|(\/var\/opt\/mssql\/data\/[\w.-]+\.mdf)$/.exec(dataFile)?.[1];
         const logPath = /^LOG\|(\/var\/opt\/mssql\/data\/[\w.-]+\.ldf)$/.exec(logFile)?.[1];
         if (!dataPath || !logPath || other.length) throw new Error(changed);
+        await verifyShared?.();
         await verify();
         throwIfCancelled(signal);
         beginWrite();

@@ -249,6 +249,10 @@ export class ProjectOperations {
     return this.databaseDriver.databaseTarget(project, ports, signal, selection);
   }
 
+  composeSqlServerArchive(project, ports, signal) {
+    return this.databaseDriver.sqlServerArchive(project, ports, signal);
+  }
+
   changeDatabase(project, action, ports, options) {
     return this.databaseDriver.changeDatabase(project, action, ports, options);
   }

@@ -154,7 +154,7 @@ MySQL 完整备份需要全局 `SELECT` 权限才能导出存储例程，还需�
 - NestJS 提供 TypeScript 模块、健康检查控制器、开发热重载和可选的 MySQL 或 PostgreSQL 连接。NestJS 全栈预设搭配 React 和 PostgreSQL。
 - FastAPI 提供 Python 3.12、uv 依赖管理、健康检查测试和 Swagger API 文档。API 就绪后可在项目管理页打开文档。[创建技术栈测试用例](docs/CREATED-STACK-TESTS.md)
 - ASP.NET Core Web API 使用 .NET 10，包含 OpenAPI 和 HTTP 测试。
-- 五种后端都支持 PostgreSQL、MySQL、SQL Server、SQLite 或无数据库。生成 SQL Server 需要接受 Developer 许可条款，并使用 Linux x64 容器引擎。FastAPI 搭配 SQL Server 时，Linux 和 macOS 还需要安装[驱动所需的系统库](https://learn.microsoft.com/en-us/sql/connect/python/mssql-python/installation#platform-specific-notes)。
+- 五种后端都支持 PostgreSQL、MySQL、SQL Server、SQLite 或无数据库。生成 SQL Server 需要接受 Developer 许可条款，并使用 Linux x64 容器引擎。生成项目的 SQL Server 可在 Compose 数据库面板下载已验证的备份，并恢复到空的项目数据库。FastAPI 搭配 SQL Server 时，Linux 和 macOS 还需要安装[驱动所需的系统库](https://learn.microsoft.com/en-us/sql/connect/python/mssql-python/installation#platform-specific-notes)。
 - SQLite 首次启动会初始化 `backend/data/app.sqlite`，无需 Docker。可在「数据库发现」检查和备份此文件。Express 和 NestJS 使用 Node.js 自带的 SQLite，Spring Boot 通过 Maven Wrapper 安装 SQLite JDBC 驱动。
 - MySQL 8.4 或 PostgreSQL 17：Compose、持久化数据卷、健康检查，以及随机生成的本地密码。
 - npm workspaces 管理前端与 Node 后端；统一开发脚本在需要时自动启动数据库。

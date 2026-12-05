@@ -10,6 +10,7 @@ import { inspectRecordedProject } from '../../projects/project-folder.mjs';
 import { databaseReady, databaseTransferCapabilities, transferDatabase } from '../backup/docker-transfer.mjs';
 import { addContainerSecretFiles, databaseRedactor, databaseSecretFiles } from '../security/secrets.mjs';
 import { inspectImportedDatabase } from './imported-database.mjs';
+import { composeSqlServerArchive } from './compose-sql-server-archive.mjs';
 import { composeProjectLabel, composeServiceLabel, composeVolumeLabel, databaseDataDirectory, databaseDockerEnvironment, databaseEndpoints,
   databaseImageEngine, databaseMountMatches, databaseSecretTargets, databaseStartupRestricted, pinnedDatabaseCompose, verifyComposeDatabaseStartup,
   verifyExistingDatabaseStartup } from './compose.mjs';
@@ -138,8 +139,16 @@ export class ProjectDatabase {
           else throw error;
         }
       }
-      const transfers = state.status === 'running' ?
-        await databaseTransferCapabilities({ engine, container: container.id, config, command: this.command }) : { backup: false, restore: false };
+      let transfers = { backup: false, restore: false };
+      if (state.status === 'running') {
+        if (engine === 'sqlserver') {
+          try {
+            const archive = await this.sqlServerArchive(project, ports);
+            transfers = { backup: true, restore: archive.canRestore };
+            if (!archive.canRestore) state.restoreHint = 'SQL Server restore requires a verified empty project database.';
+          } catch { state.restoreHint = 'Could not verify the project SQL Server database.'; }
+        } else transfers = await databaseTransferCapabilities({ engine, container: container.id, config, command: this.command });
+      }
       state.ownership = project.unmanaged ? 'verified' : 'managed';
       state.capabilities = { start, stop: Boolean(container && state.status !== 'stopped'), logs: Boolean(container),
         ...transfers,
@@ -154,6 +163,11 @@ export class ProjectDatabase {
     const info = await inspectRecordedProject(project);
     const target = await this.verifiedManagedDatabase(project, ports, info, signal);
     return { ...target, engine: project.database, container: target.containers[0] };
+  }
+
+  sqlServerArchive(project, ports, signal) {
+    return composeSqlServerArchive({ command: this.command, signal,
+      inspectTarget: (command, activeSignal) => new ProjectDatabase(command).databaseTarget(project, ports, activeSignal) });
   }
 
   async changeDatabase(project, action, ports, options) {
@@ -259,7 +273,8 @@ export class ProjectDatabase {
       await verifyFolder();
     };
     return {
-      config, containers, docker, volume: exists ? name : undefined, environment: spec.environment,
+      config, containers, docker, volume: exists ? name : undefined, environment: spec.environment, databaseId,
+      volumeIdentity: details ? createHash('sha256').update(JSON.stringify([folder, model.name, name, details])).digest('hex') : undefined,
       endpoints, verifyStartup,
       async verifyLauncher() {
         if (Object.keys(model.services).length !== 1) {
