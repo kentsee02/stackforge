@@ -595,8 +595,32 @@ try {
   await contains('#dependency-approval', 'pnpm build scripts need review');
   assert.deepEqual(await page.locator('#dependency-approval-packages li').allTextContents(), ['@tailwindcss/oxide@4.1.7', 'esbuild@0.25.4']);
   await contains('#dependency-approval-directory', 'Install folder frontend');
+  const supportDialog = page.getByRole('dialog', { name: 'Diagnostic report', exact: true });
+  await page.getByRole('button', { name: 'Preview diagnostic report', exact: true }).click();
+  await supportDialog.waitFor();
+  await contains('#diagnostic-report-content', 'pnpm blocked dependency build scripts pending approval');
+  const reportPreview = await page.locator('#diagnostic-report-content').textContent();
+  assert.doesNotMatch(reportPreview, /esbuild|tailwindcss|cloned-portal|INVALID URL/);
+  const [diagnosticDownload] = await Promise.all([
+    page.waitForEvent('download'),
+    supportDialog.getByRole('button', { name: 'Download report' }).click()
+  ]);
+  assert.equal(diagnosticDownload.suggestedFilename(), 'stackforge-diagnostic-report.md');
+  assert.equal(await readFile(await diagnosticDownload.path(), 'utf8'), reportPreview);
+  await page.keyboard.press('Escape');
+  await supportDialog.waitFor({ state: 'hidden' });
+  assert.ok(await page.locator('#install-diagnostic-report').evaluate(button => document.activeElement === button));
   await page.locator('#language').selectOption('zh-CN');
   await contains('#dependency-approval', 'pnpm 构建脚本需要审核');
+  const reportViewport = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('button', { name: '预览诊断报告', exact: true }).click();
+  const chineseReport = page.getByRole('dialog', { name: '诊断报告', exact: true });
+  await contains('#diagnostic-report-content', 'pnpm blocked dependency build scripts pending approval');
+  const reportBounds = await chineseReport.boundingBox();
+  assert.ok(reportBounds && reportBounds.x >= 0 && reportBounds.x + reportBounds.width <= 390);
+  await chineseReport.getByRole('button', { name: '关闭', exact: true }).click();
+  await page.setViewportSize(reportViewport);
   await page.getByRole('button', { name: '打开安装目录的终端' }).click();
   await contains('#project-feedback', '项目终端已打开。');
   const frontend = join(cloned.path, 'frontend');

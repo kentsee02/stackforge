@@ -10,6 +10,12 @@ The four prioritized product candidates have completed acceptance. The Neon Post
 
 The currently prioritized free-service and self-managed acceptance cases are complete within their documented scopes. [Remote SQL Server recovery cases](REMOTE-SQL-SERVER-RECOVERY-TEST-CASES.md)
 
+## Completed release and support improvements
+
+- [x] Verify a workspace upgrade and rollback using released sources, preserved startup settings, and a real database binding. [Upgrade acceptance](WORKSPACE-UPGRADE.md)
+- [x] Make clean ZIP startup on Windows, macOS and Linux a gate for release drafts. [Release workflow](RELEASING.md)
+- [x] Preview and export a diagnostic report for installation or startup failures. [Report acceptance](DIAGNOSTIC-REPORT.md)
+
 ## Deferred work with paid prerequisites
 
 - **Flyway licensed Undo.** StackForge can list `U` migration files. Flyway Community uses verified backup recovery. Native Undo requires a Teams or Enterprise license and a matching versioned migration and undo pair. [Flyway Undo](https://documentation.red-gate.com/flyway/reference/commands/undo)

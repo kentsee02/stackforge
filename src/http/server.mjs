@@ -85,7 +85,7 @@ export function createApp({ generate = generateProject, check = checkEnvironment
       return execute(current, 'run-check', { check: task.checkId }, { id: task.id, approval: task.approval, record });
     } });
   const queries = createProjectQueries({ projects, projectConfig, operations, runtime, removals, databaseOperation: database.operation,
-    activity: activity.recent, databaseActivity: database.activity,
+    activity: activity.recent, databaseActivity: database.activity, inspectEnvironment, version: identity.version,
     scheduledActivity: async project => ({ entries: (await scheduledChecks.snapshot(project.id)).history }) });
   const projectRoutes = createProjectRoutes({ projects, queries, databaseRoutes, removals,
     isCreatingProject: () => jobs.busy, clone, execute });

@@ -2,6 +2,12 @@
 
 This archive preserves release work and regression notes. Current priorities are in the [product backlog](PRODUCT-BACKLOG.md). Reproducible adapter cases are in the [migration test matrix](MIGRATION-TEST-CASES.md).
 
+## v0.74.0 Upgrade, release checks, and diagnostic reports
+
+- Verify upgrade and rollback from the v0.73.0 and v0.73.1 releases with the same registered project, startup configuration, task history, and real SQLite binding. Document the in-place upgrade required by native project database storage. [Upgrade and rollback](WORKSPACE-UPGRADE.md)
+- Require a clean ZIP launch on Windows, macOS, and Linux before GitHub Actions creates a release draft. [Release workflow](RELEASING.md) · [Three-platform acceptance](https://github.com/kentsee02/stackforge/actions/runs/47495869977)
+- Preview and download a diagnostic report after dependency or startup failures. It includes tool versions, startup check results, and recognized error signals while omitting raw project data and log text. [Report and test cases](DIAGNOSTIC-REPORT.md)
+
 ## v0.73.1 Workspace controls
 
 - Unify dropdowns across language, settings, filters, project startup, and database forms. Style supported menus in both themes and retain native keyboard and form behavior.

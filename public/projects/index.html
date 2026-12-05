@@ -73,6 +73,7 @@
           </div>
           <p id="runtime-error" class="runtime-error" role="status" hidden></p>
           <p id="runtime-diagnostic" class="runtime-diagnostic" role="status" hidden></p>
+          <button id="startup-diagnostic-report" class="text-button runtime-report-action" type="button" data-i18n="预览诊断报告" hidden>Preview diagnostic report</button>
           <p id="project-offline" class="runtime-diagnostic" role="status" data-i18n="找不到项目目录。可用「导入项目」在新位置重新登记原目录。" hidden>The project folder is missing. Use Import project to reconnect the original folder at its new location.</p>
           <button id="runtime-database-config" class="text-button" type="button" data-i18n="查看数据库配置" hidden>Review database configuration</button>
           <section id="project-preflight" class="project-operation" aria-labelledby="project-preflight-title" hidden>
@@ -101,6 +102,7 @@
               <button id="cancel-install" type="button" class="secondary" data-i18n="取消安装" hidden>Cancel installation</button>
             </div>
             <p id="dependency-error" class="hint project-operation-error" role="status" hidden></p>
+            <button id="install-diagnostic-report" class="text-button" type="button" data-i18n="预览诊断报告" hidden>Preview diagnostic report</button>
             <div id="dependency-approval" hidden>
               <strong data-i18n="pnpm 构建脚本需要审核">pnpm build scripts need review</strong>
               <ul id="dependency-approval-packages" class="dependency-plan-list" hidden></ul>
@@ -378,6 +380,16 @@
         <button type="button" id="check-schedule-cancel" class="secondary" data-i18n="返回">Go back</button>
         <button type="submit" id="check-schedule-submit" class="secondary" data-i18n="预览预约">Review schedule</button>
       </div>
+    </form>
+  </dialog>
+  <dialog id="diagnostic-report-dialog" class="project-trash-dialog diagnostic-report-dialog" aria-labelledby="diagnostic-report-title" aria-describedby="diagnostic-report-help">
+    <h2 id="diagnostic-report-title" data-i18n="诊断报告">Diagnostic report</h2>
+    <p id="diagnostic-report-help" data-i18n="分享前可先查看工具版本、检查结果和识别到的错误。报告会省略原始日志、命令和配置值。">Review tool versions, check results, and recognized errors before sharing. The report omits raw logs, commands, and configuration values.</p>
+    <p id="diagnostic-report-status" role="status"></p>
+    <pre id="diagnostic-report-content" aria-labelledby="diagnostic-report-title" tabindex="0" hidden></pre>
+    <form method="dialog" class="project-trash-actions diagnostic-report-actions">
+      <button type="submit" class="secondary" data-i18n="关闭" autofocus>Close</button>
+      <button id="diagnostic-report-download" type="button" class="primary" data-i18n="下载报告" disabled>Download report</button>
     </form>
   </dialog>
   <dialog id="project-trash-dialog" class="project-trash-dialog" aria-labelledby="project-trash-title" aria-describedby="project-trash-description project-trash-path">

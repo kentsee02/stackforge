@@ -14,7 +14,7 @@ StackForge is a local development tool for creating, importing, and running proj
 ### 1.1 Current product scope
 
 - **Create project** generates a selected frontend, backend, and database stack in a new directory. This workflow includes templates, preflight, resumable generation, dependency installation, and optional Git initialization and GitHub publishing.
-- **Projects** supports local import and GitHub HTTPS clone, discovery, startup preflight, startup and dependency settings, start and stop, logs, checks, Git status, and eligible database operations.
+- **Projects** supports local import and GitHub HTTPS clone, discovery, startup preflight, startup and dependency settings, start and stop, logs, diagnostic report export, checks, Git status, and eligible database operations.
 - The [v0.32.0 product baseline](docs/PRODUCT-BASELINE-v0.32.0.md) records supported combinations, prerequisites, limits, and verified behavior. These are the capabilities to preserve during refactoring.
 
 ### 1.2 Core workflows
@@ -213,6 +213,7 @@ Use the dependency direction in section 2. The root composes the dependencies an
 Separate persisted settings and records, live state, discovery observations, and expiring approvals. Re-read the state that matters before a sensitive action.
 
 - **Read-only checks** may refresh local observations. They do not run discovered project commands or change app or database resources.
+- **Diagnostic report exports** derive shareable results from check codes, tool versions and recognized log signals. The local preview contains the exact downloadable text. Commands, raw logs and configuration values remain on the workspace side.
 - **Ordinary changes** such as saving settings, starting services, and installing reviewed dependencies use the user's explicit action and the corresponding validation.
 - **Protected writes** such as database creation, migration, restore, and volume deletion verify identity and permissions, show an appropriate preview, require confirmation, revalidate, and record the result. A changed target invalidates the earlier approval.
 - **Remove from Projects** removes an eligible import registration and its related configuration, bindings, and saved connection profiles while leaving the directory in place. An offline generated project can be hidden while retaining its creation history.

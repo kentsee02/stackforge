@@ -82,6 +82,8 @@
 #runtime-action { width: auto; min-height: 40px; margin: 0; white-space: nowrap; }
 .runtime-error { padding: 0 19px 12px; overflow-wrap: anywhere; color: var(--negative); }
 .runtime-diagnostic { margin: 0 19px 14px; padding: 9px 11px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--warning); font-size: 13px; }
+.runtime-report-action { margin: 0 19px 12px; }
+.runtime-report-action, #install-diagnostic-report { min-height: 36px; }
 .runtime-log { padding: 14px 19px 19px; border-top: 1px solid var(--border); }
 .runtime-log h3 { margin: 0 0 10px; font-size: 13px; font-weight: 600; }
 #runtime-output, #runtime-log-empty { min-height: 122px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); }
@@ -189,6 +191,10 @@
 .project-trash-field strong { display: block; margin-top: 4px; overflow-wrap: anywhere; }
 .project-trash-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
 .project-trash-actions .secondary { margin: 0; }
+.diagnostic-report-dialog { width: min(620px, calc(100% - 24px)); }
+.diagnostic-report-actions :is(.secondary, .primary) { width: auto; min-height: 44px; }
+#diagnostic-report-content { max-block-size: 48dvh; overflow: auto; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--raised); }
+#diagnostic-report-status:empty { display: none; }
 .project-trash-confirm { min-height: 36px; padding: 7px 12px; border-radius: 6px; background: var(--danger-fill); color: #fff; font-size: 12px; }
 .project-trash-confirm:enabled:hover { background: var(--danger-hover); }
 @media(max-width:900px) { .project-manager { gap: 16px; } }
@@ -197,6 +203,7 @@
   .projects-sheet { padding-bottom: 24px; }
   .project-manager { grid-template-columns: minmax(0, 1fr); gap: 20px; }
   #runtime-action, .project-create-link, .project-danger-link, .project-trash-confirm { min-height: 44px; }
+  .runtime-report-action, #install-diagnostic-report { min-height: 44px; }
 }
 @media(max-width:480px) {
   #database-requirements .database-connection-action { display: block; margin-left: 0; min-height: 44px; }
@@ -206,7 +213,7 @@
   .project-search input { font-size: 16px; }
   .project-detail-head, .runtime-log { padding-inline: 13px; }
 }
-.project-offline > :is(details:not(#project-development-postgres), .project-operation), .project-offline :is(#runtime-action, #runtime-error, #runtime-diagnostic,
+.project-offline > :is(details:not(#project-development-postgres), .project-operation), .project-offline :is(#runtime-action, #runtime-error, #runtime-diagnostic, .runtime-report-action,
   #runtime-database-config, #project-runtime-log) { display: none; }
 .postgres-setup-dialog { width: min(570px, calc(100% - 32px)); }
 #postgres-setup-guide .project-operation-actions { gap: 12px; }

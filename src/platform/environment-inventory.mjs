@@ -110,5 +110,6 @@ export async function inspectLocalTools({ ids, platform = process.platform, env 
 
 export function localEnvironmentInventory(options) {
   let pending;
-  return () => pending ??= inspectLocalTools(options).finally(() => { pending = undefined; });
+  return ids => ids ? inspectLocalTools({ ...options, ids })
+    : pending ??= inspectLocalTools(options).finally(() => { pending = undefined; });
 }

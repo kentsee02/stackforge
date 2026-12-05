@@ -7,6 +7,7 @@ import { createProjectToolsPanel } from '/projects/tools.js';
 import { createDevelopmentPostgres } from '/projects/development-postgres.js';
 import { createCloudDatabase } from '/projects/cloud-database.js';
 import { createActivityPanel } from '/projects/activity.js';
+import { createSupportReportPanel } from '/projects/support-report.js';
 
 setupI18n();
 
@@ -177,6 +178,7 @@ function render() {
   renderRows();
   const project = projects.find(item => item.id === selected);
   activity.render(project);
+  supportReport.render(project, state.actionError);
   if (!project) { preflight.render(); developmentPostgres.render(); cloudDatabase.render(); return; }
   $('project-detail').classList.toggle('project-offline', Boolean(project.offline));
   $('project-offline').hidden = !project.offline;
@@ -460,6 +462,7 @@ $('project-trash-form').addEventListener('submit', event => {
 document.addEventListener('visibilitychange', () => { if (document.hidden) clearTimeout(timer); else refresh(); });
 const selectedId = () => selected;
 const selectedProject = () => projects.find(project => project.id === selected);
+const supportReport = createSupportReportPanel({ $, request, post, selectedProject });
 const startup = createStartupPanel({ $, request, showMessage, state, selectedId, selectedProject, renderPage: render, act });
 const dependencies = createDependenciesPanel({ $, request, showMessage, renderOutput, diagnosticMessages, state, selectedId, selectedProject, renderPage: render, act });
 const tools = createProjectToolsPanel({ $, request, post, showMessage, renderOutput, state, selectedId, renderPage: render, act });

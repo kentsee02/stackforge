@@ -7,6 +7,7 @@ import { detectDependencyPlan } from './dependency-plan.mjs';
 import { detectStartupSuggestions } from './detection/startup-suggestions.mjs';
 import { startupPreflight } from './project-preflight.mjs';
 import { recentOperationLimit } from '../platform/operation-journal.mjs';
+import { projectSupportReport } from './project-support-report.mjs';
 
 function projectDetails(project) {
   const { cloneId, cloneIdentity, folderIdentity, startup, ...details } = project;
@@ -18,7 +19,7 @@ function projectDetails(project) {
 }
 
 export function createProjectQueries({ projects, projectConfig, runtime, operations, removals, databaseOperation, activity, databaseActivity,
-  scheduledActivity = () => ({ entries: [] }) }) {
+  scheduledActivity = () => ({ entries: [] }), inspectEnvironment, version }) {
   async function describe(project) {
     return { ...projectDetails(project), ...(project.unmanaged && { hasComposeDatabase: await hasImportedCompose(project) }) };
   }
@@ -98,5 +99,7 @@ export function createProjectQueries({ projects, projectConfig, runtime, operati
     }
   }
 
-  return { describe, list, inspect, overview };
+  const supportReport = (project, source) => projectSupportReport(project, source,
+    { version, runtime, operations, ports: projectConfig.ports(project), inspectEnvironment });
+  return { describe, list, inspect, overview, supportReport };
 }

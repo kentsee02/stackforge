@@ -5,7 +5,7 @@ import { send } from './response.mjs';
 const savedActions = new Set(['ports', 'check-config', 'startup', 'trash', 'remove', 'install-terminal']);
 
 export function matchProjectAction(pathname) {
-  return /^\/api\/projects\/([^/]+)\/(start|stop|startup|trash|remove|ports|install|install-cancel|install-terminal|database-start|database-stop|database-delete|database-local-check|database-initialization-plan|database-initialize|database-connection-config|database-postgres-setup|database-development|database-cloud|database-drizzle-preview|database-drizzle-apply|database-alembic-preview|database-ef-core-preview|database-flyway-preview|database-liquibase-preview|database-native-migration|database-local-status|database-remote-profile|database-sqlite-inspect|database-sqlite-create|run-check|check-cancel|check-config)$/.exec(pathname);
+  return /^\/api\/projects\/([^/]+)\/(start|stop|startup|trash|remove|ports|install|install-cancel|install-terminal|diagnostic-report|database-start|database-stop|database-delete|database-local-check|database-initialization-plan|database-initialize|database-connection-config|database-postgres-setup|database-development|database-cloud|database-drizzle-preview|database-drizzle-apply|database-alembic-preview|database-ef-core-preview|database-flyway-preview|database-liquibase-preview|database-native-migration|database-local-status|database-remote-profile|database-sqlite-inspect|database-sqlite-create|run-check|check-cancel|check-config)$/.exec(pathname);
 }
 
 export function createProjectRoutes({ projects, queries, databaseRoutes, removals, isCreatingProject, clone, execute }) {
@@ -62,6 +62,14 @@ export function createProjectRoutes({ projects, queries, databaseRoutes, removal
     const [, id, action] = projectAction;
     const project = projects.list().find(item => item.id === id);
     if (!project) return send(res, 404, { error: 'This project was not found in StackForge.' });
+    if (action === 'diagnostic-report') {
+      if (!['install', 'startup'].includes(payload.source)) return send(res, 400, { error: 'Choose an operation for the diagnostic report.' });
+      const report = await queries.supportReport(project, payload.source);
+      if (!projects.list().some(item => item.id === id && item.path === project.path)) {
+        return send(res, 409, { error: 'The project registration has changed. Refresh Projects and try again.' });
+      }
+      return send(res, 200, { report });
+    }
     if (await databaseRoutes.action(res, project, action, payload)) return;
     if (!projects.list().some(item => item.id === id && item.path === project.path)) {
       return send(res, 409, { error: 'The project registration has changed. Refresh Projects and try again.' });

@@ -23,7 +23,7 @@ Rolling back the application and workspace records leaves project files and data
 
 ## Reproduce the acceptance test
 
-Extract a clean source ZIP of `v0.73.0` as a sibling folder. From the candidate checkout, run:
+Extract a clean source ZIP of `v0.73.0` or `v0.73.1` as a sibling folder. From the candidate checkout, run:
 
 ```sh
 node --experimental-sqlite scripts/integration/workspace-upgrade.mjs ../stackforge-0.73.0
