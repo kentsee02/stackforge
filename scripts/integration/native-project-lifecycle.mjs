@@ -8,6 +8,7 @@ import { parseEnv } from 'node:util';
 import { createApp } from '../../src/http/server.mjs';
 import { run } from '../../src/platform/process.mjs';
 import { databaseVault } from '../../src/database/security/vault.mjs';
+import { withNativeTestCleanup } from './native-test-cleanup.mjs';
 
 const temp = await realpath(tmpdir());
 const root = await realpath(await mkdtemp(join(temp, 'sf-native-')));
@@ -135,14 +136,15 @@ async function verify(engine) {
   console.log('Verified ' + engine + ' project preview, creation, connection, restart, shared use, replaced directory and deletion through the API.');
 }
 
-try {
-  await startServer();
-  for (const engine of ['postgres', 'mysql']) await verify(engine);
-} finally {
-  if (owned && api) {
-    await api(owned.route, { mode: 'stop' }).catch(() => {});
-    await api(owned.route, { mode: 'delete', confirm: owned.storage }).catch(() => {});
+await withNativeTestCleanup(root, async () => {
+  try {
+    await startServer();
+    for (const engine of ['postgres', 'mysql']) await verify(engine);
+  } finally {
+    if (owned && api) {
+      await api(owned.route, { mode: 'stop' }).catch(() => {});
+      await api(owned.route, { mode: 'delete', confirm: owned.storage }).catch(() => {});
+    }
+    await stopServer();
   }
-  await stopServer();
-  await rm(root, { recursive: true, force: true });
-}
+});

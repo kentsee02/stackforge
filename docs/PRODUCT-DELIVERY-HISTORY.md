@@ -2,6 +2,10 @@
 
 This archive preserves release work and regression notes. Current priorities are in the [product backlog](PRODUCT-BACKLOG.md). Reproducible adapter cases are in the [migration test matrix](MIGRATION-TEST-CASES.md).
 
+## v0.79.1 Windows native database test cleanup
+
+- Retry transient filesystem errors when removing native database test directories after shutdown. The Windows regression test holds a real directory handle until the first deletion attempt fails, then verifies that cleanup completes after the handle is released.
+
 ## v0.79.0 Local AI assistance
 
 - Explain a reviewed diagnostic report, suggest a supported creation stack, and draft startup settings from detected options with a local Ollama model. [Local AI setup and verification](LOCAL-AI.md)

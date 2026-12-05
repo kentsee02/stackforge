@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -9,6 +9,7 @@ import { withNativeBootstrapFile } from '../../src/database/native/bootstrap-fil
 import { nativeMysql, nativePostgres } from '../../src/database/native/engine.mjs';
 import { launchNativeDatabase } from '../../src/database/native/launch.mjs';
 import { findNativeDatabaseTools } from '../../src/database/native/toolchain.mjs';
+import { withNativeTestCleanup } from './native-test-cleanup.mjs';
 
 const temp = await realpath(tmpdir());
 const root = await realpath(await mkdtemp(join(temp, 'stackforge-native-engines-')));
@@ -60,6 +61,4 @@ async function verify() {
   }
 }
 
-try {
-  await verify();
-} finally { await rm(root, { recursive: true, force: true }); }
+await withNativeTestCleanup(root, verify);
