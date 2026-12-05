@@ -177,6 +177,12 @@ try {
   await createPage.goto(origin);
   const stackChoice = (kind, value) => createPage.locator(`label.choice:has(input[name="${kind}"][value="${value}"])`);
   const databaseChoice = value => createPage.locator(`input[name="database"][value="${value}"]`);
+  const sqliteDetail = 'label.choice:has(input[name="database"][value="sqlite"]) small';
+  await contains(sqliteDetail, 'Local database file', createPage);
+  await createPage.locator('#language').selectOption('zh-CN');
+  await contains(sqliteDetail, '本地数据库文件', createPage);
+  await createPage.locator('#language').selectOption('en');
+  await contains(sqliteDetail, 'Local database file', createPage);
   await stackChoice('backend', 'fastapi').click();
   await stackChoice('database', 'sqlite').click();
   await contains('#file-tree', 'app/main.py', createPage);
@@ -204,6 +210,16 @@ try {
   await createPage.locator('#language').selectOption('zh-CN');
   await contains('#sqlserver-terms', '查看许可条款', createPage);
   assert.ok(await createPage.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
+  await createPage.route('**/api/state', async route => {
+    const response = await route.fetch();
+    const state = await response.json();
+    state.catalog.database.find(item => item.id === 'sqlite').detail = '本地数据库文件 · FastAPI';
+    await route.fulfill({ response, json: state });
+  });
+  await createPage.reload();
+  await contains(sqliteDetail, '本地数据库文件 · FastAPI', createPage);
+  await createPage.locator('#language').selectOption('en');
+  await contains(sqliteDetail, 'Local database file · FastAPI', createPage);
   await createPage.close();
   const settingsPage = await browser.newPage({ viewport: { width: 320, height: 780 } });
   let noticeRequests = 0;

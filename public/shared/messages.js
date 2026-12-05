@@ -278,6 +278,7 @@ export const messages = [
   ['安装 uv 0.10.8 或更新版本，并将它加入 PATH。', 'Install uv 0.10.8 or later and add it to PATH.'],
   ['Python 项目或虚拟环境已移动或被替换。', 'The Python project or its virtual environment has moved or been replaced.'],
   ['本地数据库文件', 'Local database file'],
+  ['本地数据库文件 · FastAPI', 'Local database file · FastAPI'],
   ['首次启动会在 backend/data/app.sqlite 创建 SQLite 文件。', 'The first start creates the SQLite file at backend/data/app.sqlite.'],
   ['所选后端不支持这个数据库，请调整技术栈。', 'The selected backend does not support this database. Choose another stack.'],
   ['此项目没有 Compose 数据库。', 'This project has no Compose database.'],
