@@ -12,10 +12,29 @@ async function responseError(response, fallback) {
     new Error(data?.error || fallback || 'StackForge could not complete this request. Try again.'),
     {
       status: response.status,
+      code: typeof data?.code === 'string' ? data.code : undefined,
+      params: data?.params && typeof data.params === 'object' ? data.params : undefined,
       diagnostic: data?.diagnostic,
       data
     }
   );
+}
+
+/** @param {unknown} error */
+export function errorMessage(error) {
+  if (error && typeof error === 'object') {
+    const item = /** @type {{ code?: unknown, params?: unknown, message?: unknown }} */ (error);
+    const fallback = typeof item.message === 'string' ? item.message : '';
+    if (typeof item.code === 'string') {
+      const params =
+        item.params && typeof item.params === 'object' && !Array.isArray(item.params)
+          ? /** @type {Record<string, string | number>} */ (item.params)
+          : undefined;
+      return { code: item.code, params, fallback };
+    }
+    return fallback;
+  }
+  return typeof error === 'string' ? error : '';
 }
 
 /** @param {string} path @param {{ signal?: AbortSignal, timeout?: number | null, fallback?: string }} [options] */

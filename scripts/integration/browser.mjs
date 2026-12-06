@@ -325,14 +325,20 @@ try {
   await contains('#dashboard-running', '0');
   const createPage = await browser.newPage({ viewport: { width: 390, height: 844 } });
   createPage.on('pageerror', error => errors.push(error.message));
+  const messageRequests = [];
+  createPage.on('request', req => {
+    if (new URL(req.url()).pathname === '/messages.js') messageRequests.push(req.url());
+  });
   await createPage.goto(origin);
   const stackChoice = (kind, value) =>
     createPage.locator(`label.choice:has(input[name="${kind}"][value="${value}"])`);
   const databaseChoice = value => createPage.locator(`input[name="database"][value="${value}"]`);
   const sqliteDetail = 'label.choice:has(input[name="database"][value="sqlite"]) small';
   await contains(sqliteDetail, 'Local database file', createPage);
+  assert.equal(messageRequests.length, 0);
   await createPage.locator('#language').selectOption('zh-CN');
   await contains(sqliteDetail, '本地数据库文件', createPage);
+  assert.equal(messageRequests.length, 1);
   await createPage.getByRole('heading', { name: 'AI 技术栈向导' }).waitFor();
   await createPage.locator('#stack-ai-brief').fill('A local booking tool');
   await contains('#stack-ai [role="status"]', '请在「本地 AI」设置中选择默认模型。', createPage);

@@ -1,4 +1,5 @@
 import { setText } from '/i18n.js';
+import { createLazyDialog, postgresSetupDialogMarkup } from '/projects/dialogs.js';
 
 const messages = {
   server: 'No server responded on this port. Start PostgreSQL and check again.',
@@ -135,44 +136,48 @@ export function createPostgresSetup({ $, post, state, renderPage, reload, edit, 
     }
   }
 
-  el('form').addEventListener('submit', event => {
-    event.preventDefault();
-    void send('inspect');
+  const setupDialog = createLazyDialog('postgres-setup-dialog', postgresSetupDialogMarkup, dialog => {
+    el('form').addEventListener('submit', event => {
+      event.preventDefault();
+      void send('inspect');
+    });
+    el('fields').addEventListener('input', () => show({}));
+    el('confirm').addEventListener('input', render);
+    el('next').addEventListener('click', () => {
+      if (el('form').reportValidity()) void send(el('next').dataset.mode);
+    });
+    el('close').addEventListener('click', () => dialog.close());
+    el('edit').addEventListener('click', () => {
+      const selected = current;
+      dialog.close();
+      edit(selected.projectId, selected.requirement);
+    });
+    el('dependencies').addEventListener('click', () => {
+      dialog.close();
+      $('install-dependencies').focus();
+    });
+    el('development').addEventListener('click', () => {
+      const requirement = current?.requirement.id;
+      dialog.close();
+      openDevelopment(requirement);
+    });
+    dialog.addEventListener('cancel', event => {
+      if (busy) event.preventDefault();
+    });
+    dialog.addEventListener('close', () => {
+      el('form').reset();
+      current = result = undefined;
+    });
   });
-  el('fields').addEventListener('input', () => show({}));
-  el('confirm').addEventListener('input', render);
-  el('next').addEventListener('click', () => {
-    if (el('form').reportValidity()) void send(el('next').dataset.mode);
-  });
-  el('close').addEventListener('click', () => el('dialog').close());
-  el('edit').addEventListener('click', () => {
-    const selected = current;
-    el('dialog').close();
-    edit(selected.projectId, selected.requirement);
-  });
-  el('dependencies').addEventListener('click', () => {
-    el('dialog').close();
-    $('install-dependencies').focus();
-  });
-  el('development').addEventListener('click', () => {
-    const requirement = current?.requirement.id;
-    el('dialog').close();
-    openDevelopment(requirement);
-  });
-  el('dialog').addEventListener('cancel', event => {
-    if (busy) event.preventDefault();
-  });
-  el('dialog').addEventListener('close', () => {
-    el('form').reset();
-    current = result = undefined;
-  });
+
   return (projectId, projectName, requirement) => {
     if (busy || state.pending) return;
+    const dialog = setupDialog.ensure();
     el('form').reset();
     current = { projectId, requirement, configured: requirement.status === 'configured' };
     el('name').value = projectName.replace(/[^\w-]/g, '_').slice(0, 63);
     show({});
-    el('dialog').showModal();
+    dialog.showModal();
     void send(current.configured ? 'inspect' : 'probe');
   };
 }

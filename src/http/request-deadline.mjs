@@ -1,3 +1,4 @@
+import { apiError } from '../contracts/api-errors.mjs';
 import { send } from './response.mjs';
 
 export const standardRequestTimeout = 30_000;
@@ -17,7 +18,7 @@ export function limitRequestBody(req, res, timeout) {
     res.once('finish', () => {
       if (!req.complete) req.destroy();
     });
-    send(res, 408, { error: 'The request upload timed out. Try again.' });
+    send(res, 408, apiError('UPLOAD_TIMEOUT'));
   }, timeout);
   timer.unref();
 

@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { translate, normalizeLocale } from '../../public/shared/i18n.js';
+import { messageCodes } from '../../public/shared/message-codes.js';
 import { messages } from '../../public/shared/messages.js';
+import { API_ERRORS, apiError } from '../../src/contracts/api-errors.mjs';
 import { catalog } from '../../src/generation/catalog.mjs';
 import {
   generatedReadme,
@@ -51,6 +53,7 @@ test('workspace entry points show the server version and load their allowlisted 
   }
   for (const route of [
     '/projects/database.js',
+    '/projects/dialogs.js',
     '/projects/startup.js',
     '/projects/dependencies.js',
     '/projects/tools.js',
@@ -65,6 +68,7 @@ test('workspace entry points show the server version and load their allowlisted 
     '/projects/database/discovery.js',
     '/projects/database/resources.js',
     '/i18n.js',
+    '/message-codes.js',
     '/messages.js',
     '/task-notices.js',
     '/template-store.js',
@@ -101,6 +105,26 @@ test('message catalog covers static copy and stack choices with matching runtime
       assert.ok(translations.has(key), key);
     }
   }
+  const dialogsSource = await readFile(new URL('../../public/projects/dialogs.js', import.meta.url), 'utf8');
+  for (const match of dialogsSource.matchAll(/data-i18n(?:-placeholder|-aria-label|-content)?="([^"]+)"/g)) {
+    const key = match[1].replaceAll('&quot;', '"').replaceAll('&amp;', '&');
+    assert.ok(translations.has(key), `dialogs.js: ${key}`);
+  }
+  for (const [code, template] of Object.entries(API_ERRORS)) {
+    const entry = messageCodes[code];
+    assert.ok(entry, `Missing messageCodes entry for ${code}`);
+    assert.equal(entry.en, template, code);
+    assert.equal(/\p{Script=Han}/u.test(entry.en), false, code);
+    assert.ok(entry['zh-CN'] && /\p{Script=Han}/u.test(entry['zh-CN']), `Missing zh-CN for ${code}`);
+    assert.deepEqual(
+      [...entry.en.matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort(),
+      [...entry['zh-CN'].matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort(),
+      code
+    );
+  }
+  assert.equal(translate(apiError('PROJECT_NOT_FOUND'), 'en'), 'This project was not found in StackForge.');
+  assert.equal(translate(apiError('PROJECT_NOT_FOUND'), 'zh-CN'), 'StackForge 的记录中找不到这个项目。');
+  assert.equal(translate({ code: 'UNKNOWN_CODE', fallback: 'Page not found.' }, 'zh-CN'), '页面不存在。');
   for (const items of Object.values(catalog))
     for (const item of items)
       for (const field of ['name', 'detail']) assert.equal(/\p{Script=Han}/u.test(translate(item[field])), false);

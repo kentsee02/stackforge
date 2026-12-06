@@ -3,6 +3,7 @@ import { createProjectClone } from '../projects/project-clone.mjs';
 import { inspectRecordedProject } from '../workspace/project-folder.mjs';
 import { ProjectActionError } from '../projects/project-workflows.mjs';
 import { addProjectLogSecrets, databaseRedactor } from '../platform/log-redaction.mjs';
+import { apiError } from '../contracts/api-errors.mjs';
 import { samePath } from '../platform/paths.mjs';
 import { get, post, projectPath } from './router.mjs';
 import { send } from './response.mjs';
@@ -39,13 +40,12 @@ export function createProjectRoutes({ projects, queries, databaseRoutes, clone, 
 
   const registered = project =>
     projects.list().some(item => item.id === project.id && samePath(item.path, project.path));
-  const registrationChanged = res =>
-    send(res, 409, { error: 'The project registration has changed. Refresh Projects and try again.' });
+  const registrationChanged = res => send(res, 409, apiError('PROJECT_REGISTRATION_CHANGED'));
 
   function forProject(run) {
     return context => {
       const project = projects.list().find(item => item.id === context.params[0]);
-      if (!project) return send(context.res, 404, { error: 'This project was not found in StackForge.' });
+      if (!project) return send(context.res, 404, apiError('PROJECT_NOT_FOUND'));
       return run(project, context);
     };
   }
@@ -110,7 +110,7 @@ export function createProjectRoutes({ projects, queries, databaseRoutes, clone, 
       projectPath('diagnostic-report'),
       forProject(async (project, { res, payload }) => {
         if (!['install', 'startup'].includes(payload.source))
-          return send(res, 400, { error: 'Choose an operation for the diagnostic report.' });
+          return send(res, 400, apiError('DIAGNOSTIC_SOURCE_REQUIRED'));
         const report = await queries.supportReport(project, payload.source);
         if (!registered(project)) return registrationChanged(res);
         return send(res, 200, { report, aiReview: ai.diagnosticReview(project, payload.source, report) });

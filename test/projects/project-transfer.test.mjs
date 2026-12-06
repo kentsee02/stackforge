@@ -172,7 +172,10 @@ test(
     ]) {
       const blocked = await post(endpoint);
       assert.equal(blocked.status, 409, endpoint);
-      assert.deepEqual(await blocked.json(), { error: 'Wait for the GitHub clone to finish.' });
+      assert.deepEqual(await blocked.json(), {
+        error: 'Wait for the GitHub clone to finish.',
+        code: 'CLONE_RUNNING'
+      });
     }
     // An unrelated project action still reaches project lookup while the clone holds its lock.
     assert.equal((await post('/api/projects/missing/start')).status, 404);

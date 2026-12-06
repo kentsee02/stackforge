@@ -1,5 +1,6 @@
-import { request, post } from '/api.js';
+import { request, post, errorMessage } from '/api.js';
 import { setText, setupI18n, showMessage } from '/i18n.js';
+import { createLazyDialog, projectTrashDialogMarkup } from '/projects/dialogs.js';
 import { createDatabasePanel } from '/projects/database.js';
 import { createStartupPanel } from '/projects/startup.js';
 import { createPreflightPanel } from '/projects/preflight.js';
@@ -69,7 +70,25 @@ let importing = false;
 let cloneRequest;
 let portMessage;
 let timer;
+let lastRefresh = 0;
 let revision = 0;
+
+function pollDelay(list, currentState, offlineError) {
+  if (
+    offlineError ||
+    currentState.pending ||
+    list.some(
+      project =>
+        ['starting', 'stopping'].includes(project.status) ||
+        Boolean(project.deleting) ||
+        Boolean(project.operation) ||
+        (project.status === 'running' && !project.ready)
+    )
+  )
+    return 1200;
+  if (list.some(project => project.status === 'running')) return 2000;
+  return 3500;
+}
 
 function showState(element, status) {
   if (element.dataset.state === status) return;
@@ -213,7 +232,7 @@ function renderRows() {
 }
 
 function render() {
-  if ($('project-trash-dialog').open) {
+  if (trashDialog.open) {
     $('project-trash-confirm').disabled =
       Boolean(state.pending) || $('project-trash-name').value !== confirming?.name;
   }
@@ -310,8 +329,10 @@ function render() {
 
 async function refresh() {
   clearTimeout(timer);
+  lastRefresh = Date.now();
   const version = ++revision;
   const requested = selected;
+  let connectionError = false;
   try {
     const data = await request('/api/projects' + (requested ? `?logs=${encodeURIComponent(requested)}` : ''));
     if (version !== revision) return;
@@ -337,10 +358,12 @@ async function refresh() {
     tools.load('git');
   } catch {
     if (version !== revision) return;
+    connectionError = true;
     $('project-connection').hidden = false;
     setText($('project-connection'), 'Cannot reach StackForge. Reconnecting…');
   } finally {
-    if (version === revision && !document.hidden) timer = setTimeout(refresh, 1200);
+    if (version === revision && !document.hidden)
+      timer = setTimeout(refresh, pollDelay(projects, state, connectionError));
   }
 }
 
@@ -407,13 +430,14 @@ async function act(id, action, body = {}) {
         });
     }
   } catch (error) {
+    const detail = errorMessage(error);
     if (removing) {
       $('project-feedback').dataset.status = 'error';
-      setText($('project-feedback'), error.message);
-    } else if (action === 'ports') portMessage = { id, message: error.message };
-    else if (action === 'startup') startup.setMessage({ id, message: error.message, error: true });
-    else if (action === 'check-config') tools.setMessage({ id, message: error.message, error: true });
-    else state.actionError = { id, action, message: error.message, diagnostic: error.diagnostic };
+      setText($('project-feedback'), detail);
+    } else if (action === 'ports') portMessage = { id, message: detail };
+    else if (action === 'startup') startup.setMessage({ id, message: detail, error: true });
+    else if (action === 'check-config') tools.setMessage({ id, message: detail, error: true });
+    else state.actionError = { id, action, message: detail, diagnostic: error.diagnostic };
   } finally {
     state.pending = undefined;
     render();
@@ -510,7 +534,7 @@ async function importAction(browse, clone = false) {
       refresh();
     }
   } catch (error) {
-    setText(message, error.message);
+    setText(message, errorMessage(error));
   } finally {
     importing = false;
     for (const control of controls) control.disabled = false;
@@ -564,11 +588,27 @@ $('runtime-action').addEventListener('click', event =>
   act(selected, /** @type {HTMLElement} */ (event.currentTarget).dataset.action)
 );
 $('language').addEventListener('change', render);
+const trashDialog = createLazyDialog('project-trash-dialog', projectTrashDialogMarkup, dialog => {
+  $('project-trash-cancel').addEventListener('click', () => dialog.close());
+  $('project-trash-name').addEventListener('input', event => {
+    const input = event.target instanceof HTMLInputElement ? event.target : undefined;
+    $('project-trash-confirm').disabled = Boolean(state.pending) || input?.value !== confirming?.name;
+  });
+  $('project-trash-form').addEventListener('submit', event => {
+    event.preventDefault();
+    const confirmName = $('project-trash-name').value;
+    if (!confirming || state.pending || confirmName !== confirming.name) return;
+    dialog.close();
+    act(confirming.id, confirming.action, { confirmName });
+  });
+});
+
 function confirmProjectRemoval(action) {
   const project = projects.find(item => item.id === selected);
   if (!project || state.pending) return;
   confirming = { ...project, action };
   database.clearTransferMessage();
+  const dialog = trashDialog.ensure();
   $('project-trash-path').textContent = project.path;
   $('project-trash-expected').textContent = project.name;
   $('project-trash-name').value = '';
@@ -590,28 +630,19 @@ function confirmProjectRemoval(action) {
         ? 'The project folder will move to the system trash. Its database and data volume will be kept.'
         : 'The entire local project folder will move to the system trash. You can restore it from there.'
   );
-  $('project-trash-dialog').showModal();
+  dialog.showModal();
   render();
 }
 $('project-delete').addEventListener('click', () =>
   confirmProjectRemoval(projects.find(item => item.id === selected)?.offline ? 'remove' : 'trash')
 );
 $('project-remove').addEventListener('click', () => confirmProjectRemoval('remove'));
-$('project-trash-cancel').addEventListener('click', () => $('project-trash-dialog').close());
-$('project-trash-name').addEventListener('input', event => {
-  const input = event.target instanceof HTMLInputElement ? event.target : undefined;
-  $('project-trash-confirm').disabled = Boolean(state.pending) || input?.value !== confirming?.name;
-});
-$('project-trash-form').addEventListener('submit', event => {
-  event.preventDefault();
-  const confirmName = $('project-trash-name').value;
-  if (!confirming || state.pending || confirmName !== confirming.name) return;
-  $('project-trash-dialog').close();
-  act(confirming.id, confirming.action, { confirmName });
-});
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) clearTimeout(timer);
   else refresh();
+});
+window.addEventListener('focus', () => {
+  if (!document.hidden && Date.now() - lastRefresh > 1000) refresh();
 });
 const selectedId = () => selected;
 const selectedProject = () => projects.find(project => project.id === selected);

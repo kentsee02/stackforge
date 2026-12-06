@@ -1,4 +1,5 @@
 import { setText } from '/i18n.js';
+import { createLazyDialog, developmentPostgresDialogMarkup } from '/projects/dialogs.js';
 
 const statuses = {
   ready: 'The development database is accepting connections.',
@@ -149,7 +150,7 @@ export function createDevelopmentPostgres({
       el(name).disabled = disabled;
     el('preview').disabled = disabled || needsTools;
     el('refresh').disabled = working;
-    if (el('dialog').open) renderConfirmation();
+    if (confirmDialog.open) renderConfirmation();
   }
 
   function show(info) {
@@ -216,7 +217,39 @@ export function createDevelopmentPostgres({
     }
   }
 
+  const confirmDialog = createLazyDialog(
+    'development-postgres-dialog',
+    developmentPostgresDialogMarkup,
+    dialog => {
+      el('cancel').addEventListener('click', () => dialog.close());
+      el('confirm').addEventListener('input', renderConfirmation);
+      el('accept-terms').addEventListener('input', renderConfirmation);
+      el('confirm-form').addEventListener('submit', event => {
+        event.preventDefault();
+        if (!confirmation || el('apply').disabled || state.pending) return;
+        const { mode, target } = confirmation;
+        const confirm = el('confirm').value;
+        dialog.close();
+        void send(
+          mode,
+          mode === 'create'
+            ? {
+                plan: target.plan,
+                name: target.name,
+                port: target.port,
+                targetId: target.targetId,
+                provider: target.provider,
+                confirm,
+                ...(target.engine === 'sqlserver' && { acceptTerms: el('accept-terms').checked })
+              }
+            : { confirm }
+        );
+      });
+    }
+  );
+
   function openConfirmation(mode, target) {
+    const dialog = confirmDialog.ensure();
     confirmation = { mode, target };
     const deleting = mode === 'delete';
     const native = target.provider === 'native';
@@ -261,7 +294,7 @@ export function createDevelopmentPostgres({
     el('apply').className = deleting ? 'secondary danger' : 'primary';
     el('apply').disabled = true;
     setText(el('apply'), title);
-    el('dialog').showModal();
+    dialog.showModal();
   }
 
   async function send(mode, payload = {}) {
@@ -339,30 +372,6 @@ export function createDevelopmentPostgres({
     const choice = view.info.connections.find(item => item.id === el('requirement').value);
     if (choice) void send('save', { requirementId: choice.id, revision: choice.revision });
   });
-  el('cancel').addEventListener('click', () => el('dialog').close());
-  el('confirm').addEventListener('input', renderConfirmation);
-  el('accept-terms').addEventListener('input', renderConfirmation);
-  el('confirm-form').addEventListener('submit', event => {
-    event.preventDefault();
-    if (!confirmation || el('apply').disabled || state.pending) return;
-    const { mode, target } = confirmation;
-    const confirm = el('confirm').value;
-    el('dialog').close();
-    void send(
-      mode,
-      mode === 'create'
-        ? {
-            plan: target.plan,
-            name: target.name,
-            port: target.port,
-            targetId: target.targetId,
-            provider: target.provider,
-            confirm,
-            ...(target.engine === 'sqlserver' && { acceptTerms: el('accept-terms').checked })
-          }
-        : { confirm }
-    );
-  });
 
   return {
     render(project, locked) {
@@ -374,7 +383,7 @@ export function createDevelopmentPostgres({
         return;
       }
       if (view?.id !== project.id) {
-        if (el('dialog').open) el('dialog').close();
+        confirmDialog.close();
         clearTimeout(timer);
         view = { id: project.id };
         el('choice').replaceChildren();

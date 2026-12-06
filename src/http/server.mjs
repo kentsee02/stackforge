@@ -3,6 +3,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, resolve, join } from 'node:path';
 import { randomBytes, createHash } from 'node:crypto';
 import metadata from '../../package.json' with { type: 'json' };
+import { apiError } from '../contracts/api-errors.mjs';
 import { catalog } from '../generation/catalog.mjs';
 import { generateProject } from '../generation/generator.mjs';
 import { checkEnvironment } from '../generation/environment.mjs';
@@ -287,15 +288,15 @@ export function createApp({
     ...generationRoutes
   ];
   const guards = {
-    creation: () => (jobs.busy ? 'A task is running. Wait or cancel it.' : undefined),
-    clone: () => (projectRoutes.cloning ? 'Wait for the GitHub clone to finish.' : undefined),
+    creation: () => (jobs.busy ? apiError('TASK_RUNNING') : undefined),
+    clone: () => (projectRoutes.cloning ? apiError('CLONE_RUNNING') : undefined),
     removals: () => {
       if (removals.size)
         return [...removals.values()].some(removal => removal.moving)
-          ? 'Wait for the project to finish moving to the trash.'
-          : 'Wait for StackForge to finish its current task.';
+          ? apiError('REMOVAL_RUNNING')
+          : apiError('WORKSPACE_BUSY');
     },
-    workspace: () => (jobs.busy || removals.size ? 'Wait for StackForge to finish its current task.' : undefined)
+    workspace: () => (jobs.busy || removals.size ? apiError('WORKSPACE_BUSY') : undefined)
   };
   const ordinaryTimeout = requestTimeouts.standard ?? standardRequestTimeout;
   const archiveTimeout = requestTimeouts.archive ?? archiveRequestTimeout;

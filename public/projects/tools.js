@@ -1,4 +1,6 @@
-import { setText, translate } from '/i18n.js';
+import { errorMessage } from '/api.js';
+import { setText } from '/i18n.js';
+import { checkScheduleDialogMarkup, createLazyDialog } from '/projects/dialogs.js';
 
 export function createProjectToolsPanel({
   $,
@@ -229,8 +231,10 @@ export function createProjectToolsPanel({
     $('check-schedule-error').hidden = !error;
     showMessage($('check-schedule-error'), error);
     if (!preview) return;
-    $('check-schedule-target').textContent =
-      `${preview.project} · ${preview.directory === '.' ? translate('Project root') : preview.directory}`;
+    setText($('check-schedule-target'), [
+      preview.project,
+      preview.directory === '.' ? 'Project root' : preview.directory
+    ]);
     $('check-schedule-command').textContent = preview.command;
     $('check-schedule-script').textContent = preview.script ?? '';
     $('check-schedule-script').hidden = !preview.script;
@@ -242,66 +246,70 @@ export function createProjectToolsPanel({
     }).format(new Date(preview.runAt));
   }
 
+  const scheduleDialog = createLazyDialog('check-schedule-dialog', checkScheduleDialogMarkup, dialog => {
+    $('check-schedule-time').addEventListener('input', () => {
+      if (!scheduling) return;
+      scheduling.preview = scheduling.error = undefined;
+      renderSchedule();
+    });
+    $('check-schedule-cancel').addEventListener('click', () => dialog.close());
+    dialog.addEventListener('cancel', event => {
+      if (scheduling?.working) event.preventDefault();
+    });
+    dialog.addEventListener('close', () => {
+      scheduling = undefined;
+    });
+    $('check-schedule-form').addEventListener('submit', async event => {
+      event.preventDefault();
+      const draft = scheduling;
+      if (!draft || draft.working) return;
+      const value = $('check-schedule-time').value;
+      const date = new Date(value);
+      if (!(+date > Date.now()) || localTime(date) !== value) {
+        draft.error = 'Choose an available check and a future date and time.';
+        renderSchedule();
+        return;
+      }
+      draft.working = true;
+      draft.error = undefined;
+      renderSchedule();
+      try {
+        const { projectId, checkId, preview } = draft;
+        const data = await post(
+          '/api/tasks/schedule',
+          preview
+            ? { mode: 'confirm', projectId, previewId: preview.previewId }
+            : { mode: 'preview', projectId, checkId, runAt: date.toISOString() },
+          12000
+        );
+        if (preview) {
+          scheduledFor = projectId;
+          dialog.close();
+        } else draft.preview = data;
+      } catch (error) {
+        draft.error = errorMessage(error);
+        if (!['TypeError', 'TimeoutError', 'AbortError'].includes(error.name)) draft.preview = undefined;
+      } finally {
+        draft.working = false;
+        renderSchedule();
+        if (scheduling === draft && draft.preview) $('check-schedule-submit').focus();
+        render();
+      }
+    });
+  });
+
   $('check-schedule').addEventListener('click', () => {
     const checkId = $('check-command').value;
     if (!checkId || !selectedId()) return;
+    const dialog = scheduleDialog.ensure();
     scheduling = { projectId: selectedId(), checkId };
     const field = $('check-schedule-time');
     field.min = localTime(new Date(Date.now() + 60_000));
     field.value = localTime(new Date(Date.now() + 15 * 60_000));
     renderSchedule();
-    $('check-schedule-dialog').showModal();
-  });
-  $('check-schedule-time').addEventListener('input', () => {
-    if (!scheduling) return;
-    scheduling.preview = scheduling.error = undefined;
-    renderSchedule();
-  });
-  $('check-schedule-cancel').addEventListener('click', () => $('check-schedule-dialog').close());
-  $('check-schedule-dialog').addEventListener('cancel', event => {
-    if (scheduling?.working) event.preventDefault();
-  });
-  $('check-schedule-dialog').addEventListener('close', () => {
-    scheduling = undefined;
+    dialog.showModal();
   });
   $('language').addEventListener('change', renderSchedule);
-  $('check-schedule-form').addEventListener('submit', async event => {
-    event.preventDefault();
-    const draft = scheduling;
-    if (!draft || draft.working) return;
-    const value = $('check-schedule-time').value;
-    const date = new Date(value);
-    if (!(+date > Date.now()) || localTime(date) !== value) {
-      draft.error = 'Choose an available check and a future date and time.';
-      renderSchedule();
-      return;
-    }
-    draft.working = true;
-    draft.error = undefined;
-    renderSchedule();
-    try {
-      const { projectId, checkId, preview } = draft;
-      const data = await post(
-        '/api/tasks/schedule',
-        preview
-          ? { mode: 'confirm', projectId, previewId: preview.previewId }
-          : { mode: 'preview', projectId, checkId, runAt: date.toISOString() },
-        12000
-      );
-      if (preview) {
-        scheduledFor = projectId;
-        $('check-schedule-dialog').close();
-      } else draft.preview = data;
-    } catch (error) {
-      draft.error = error.message;
-      if (!['TypeError', 'TimeoutError', 'AbortError'].includes(error.name)) draft.preview = undefined;
-    } finally {
-      draft.working = false;
-      renderSchedule();
-      if (scheduling === draft && draft.preview) $('check-schedule-submit').focus();
-      render();
-    }
-  });
 
   for (const tool of ['checks', 'git']) {
     $('project-' + tool).addEventListener('toggle', () => loadProjectTool(tool, true));

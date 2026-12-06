@@ -1,3 +1,4 @@
+import { apiError } from '../contracts/api-errors.mjs';
 import { recentOperationLimit } from '../platform/operation-journal.mjs';
 import { send } from './response.mjs';
 
@@ -51,7 +52,7 @@ export function createTaskRoutes({ projects, jobs, operations, database, activit
    * @param {{ id?: unknown }} payload
    */
   async function cancel(res, { id }) {
-    if (typeof id !== 'string' || !taskId.test(id)) return send(res, 400, { error: 'Choose a task to cancel.' });
+    if (typeof id !== 'string' || !taskId.test(id)) return send(res, 400, apiError('TASK_CANCEL_REQUIRED'));
     try {
       if (
         (await jobs.cancelTask(id)) ||
@@ -62,9 +63,9 @@ export function createTaskRoutes({ projects, jobs, operations, database, activit
       }
       if (await scheduledChecks.cancel(id)) return send(res, 202, { cancelled: true });
     } catch {
-      return send(res, 409, { error: 'Could not confirm cancellation. Refresh Tasks to check its status.' });
+      return send(res, 409, apiError('TASK_CANCEL_UNCONFIRMED'));
     }
-    return send(res, 409, { error: 'This task is no longer cancellable. Refresh Tasks to check its status.' });
+    return send(res, 409, apiError('TASK_NOT_CANCELLABLE'));
   }
 
   async function schedule(res, payload) {

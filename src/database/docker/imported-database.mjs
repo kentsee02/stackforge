@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
-import { lstat, realpath } from 'node:fs/promises';
+import { lstat, realpath, stat } from 'node:fs/promises';
 import { basename, isAbsolute, join, relative } from 'node:path';
+import { projectPathKey } from '../../platform/paths.mjs';
 import { resolveStartup } from '../../workspace/service-directories.mjs';
 import {
   composeProjectLabel as projectLabel,
@@ -28,6 +29,13 @@ const ownershipLabel = 'io.stackforge.imported-compose-id';
 const notOwned = 'The imported database container or volume could not be verified.';
 const dockerId = /^[a-f0-9]{64}$/;
 const resourceName = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/;
+const importedComposeCacheLimit = 256;
+const importedComposeNegativeTtlMs = 3000;
+const importedComposeCache = new Map();
+
+export function clearImportedComposeCache() {
+  importedComposeCache.clear();
+}
 
 async function composePaths(root, names = composeFiles) {
   const files = await Promise.all(
@@ -40,7 +48,43 @@ async function composePaths(root, names = composeFiles) {
 }
 
 export async function hasImportedCompose(project) {
-  return Boolean(project.unmanaged && (await composePaths(project.path)).length);
+  if (!project?.unmanaged || !project.path) return false;
+  const key = projectPathKey(project.path);
+  const dirStat = await stat(project.path, { bigint: true }).catch(() => null);
+  if (!dirStat?.isDirectory()) {
+    importedComposeCache.delete(key);
+    return false;
+  }
+  const cached = importedComposeCache.get(key);
+  const unchanged =
+    cached &&
+    cached.dev === dirStat.dev &&
+    cached.ino === dirStat.ino &&
+    cached.mtimeNs === dirStat.mtimeNs &&
+    cached.ctimeNs === dirStat.ctimeNs &&
+    cached.size === dirStat.size;
+  if (unchanged) {
+    if (cached.file) {
+      if ((await lstat(cached.file).catch(() => null))?.isFile()) return true;
+    } else if (Date.now() < cached.expiresAt) {
+      return false;
+    }
+  }
+  const paths = await composePaths(project.path);
+  if (!importedComposeCache.has(key) && importedComposeCache.size >= importedComposeCacheLimit) {
+    const oldest = importedComposeCache.keys().next().value;
+    if (oldest !== undefined) importedComposeCache.delete(oldest);
+  }
+  importedComposeCache.set(key, {
+    dev: dirStat.dev,
+    ino: dirStat.ino,
+    mtimeNs: dirStat.mtimeNs,
+    ctimeNs: dirStat.ctimeNs,
+    size: dirStat.size,
+    file: paths[0] ?? null,
+    expiresAt: Date.now() + importedComposeNegativeTtlMs
+  });
+  return paths.length > 0;
 }
 
 async function matchesPath(value, expected) {

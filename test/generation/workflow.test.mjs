@@ -77,7 +77,10 @@ test('HTTP errors redact project view diagnostics and keep unexpected exceptions
   assert.doesNotMatch(diagnostic, /project-view-canary|project-env-canary|postgres:\/\//);
   const environment = await fetch(origin + '/api/environment');
   assert.equal(environment.status, 500);
-  assert.deepEqual(await environment.json(), { error: 'StackForge could not complete this request. Try again.' });
+  assert.deepEqual(await environment.json(), {
+    error: 'StackForge could not complete this request. Try again.',
+    code: 'INTERNAL_ERROR'
+  });
 });
 
 test('local Git initialization checks installation but never requests authentication or commit identity', async () => {

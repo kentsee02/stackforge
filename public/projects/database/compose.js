@@ -1,4 +1,5 @@
 import { showMessage } from '/i18n.js';
+import { createLazyDialog, databaseDeleteDialogMarkup } from '/projects/dialogs.js';
 
 export function createComposeDatabaseControls({
   $,
@@ -163,6 +164,21 @@ export function createComposeDatabaseControls({
   $('project-database').addEventListener('toggle', () => loadDatabase());
   $('database-restore').addEventListener('click', () => archives.restore(composeBinding()));
 
+  const deleteDialog = createLazyDialog('database-delete-dialog', databaseDeleteDialogMarkup, dialog => {
+    $('database-delete-name').addEventListener('input', event => {
+      const input = event.target instanceof HTMLInputElement ? event.target : undefined;
+      $('database-delete-submit').disabled = input?.value !== deletingDatabase?.volume;
+    });
+    $('database-delete-cancel').addEventListener('click', () => dialog.close());
+    $('database-delete-form').addEventListener('submit', event => {
+      event.preventDefault();
+      if (!deletingDatabase || state.pending || $('database-delete-name').value !== deletingDatabase.volume)
+        return;
+      dialog.close();
+      act(deletingDatabase.id, 'database-delete', { confirmVolume: deletingDatabase.volume });
+    });
+  });
+
   $('database-delete').addEventListener('click', async () => {
     const id = selectedId();
     if (!id || state.pending) return;
@@ -176,26 +192,17 @@ export function createComposeDatabaseControls({
       });
       if (id !== selectedId()) return;
       deletingDatabase = { id, volume };
+      const dialog = deleteDialog.ensure();
       $('database-delete-form').reset();
       $('database-delete-expected').textContent = volume;
       $('database-delete-submit').disabled = true;
-      $('database-delete-dialog').showModal();
+      dialog.showModal();
     } catch (error) {
       state.actionError = { id, action: 'database-delete', message: error.message };
     } finally {
       state.pending = undefined;
       renderPage();
     }
-  });
-  $('database-delete-name').addEventListener('input', event => {
-    $('database-delete-submit').disabled = event.target.value !== deletingDatabase?.volume;
-  });
-  $('database-delete-cancel').addEventListener('click', () => $('database-delete-dialog').close());
-  $('database-delete-form').addEventListener('submit', event => {
-    event.preventDefault();
-    if (!deletingDatabase || state.pending || $('database-delete-name').value !== deletingDatabase.volume) return;
-    $('database-delete-dialog').close();
-    act(deletingDatabase.id, 'database-delete', { confirmVolume: deletingDatabase.volume });
   });
 
   function openExisting(id) {

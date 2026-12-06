@@ -47,3 +47,9 @@ Product candidates in the specification, including a dashboard and global tasks 
 - [x] Validate write tokens with `crypto.timingSafeEqual` in [router.mjs](../src/http/router.mjs) and expand secret redaction (API keys, private keys, `Authorization` headers, `Bearer` tokens, HTTP credentials URLs) in [log-redaction.mjs](../src/platform/log-redaction.mjs).
 - [x] Decompose `discovery.mjs`, `development-database.mjs`, and `native-sql-migrations.mjs` into focused modules (`src/database/discovery/`, [development-engines.mjs](../src/database/docker/development-engines.mjs), and `native-sql-{source,history}.mjs`) while preserving existing exports and behavior.
 - [x] Add `oxlint` (`npm run lint`), cover all `public/**/*.js` scripts via [tsconfig.public.json](../tsconfig.public.json), and expand [tsconfig.strict.json](../tsconfig.strict.json) to 26 strict modules.
+
+## Post-v0.83.0 P2 Caching, Structured i18n, and Dialog Decoupling
+
+- [x] Cache allowlisted static assets in memory with SHA-256 `ETag` / `If-None-Match` (`304`) revalidation and immutable font headers in [assets.mjs](../src/http/assets.mjs), cache imported Compose detection with directory stat + compose-file verification in [imported-database.mjs](../src/database/docker/imported-database.mjs), and use adaptive polling in [projects/page.js](../public/projects/page.js).
+- [x] Introduce structured API error contracts in [api-errors.mjs](../src/contracts/api-errors.mjs) paired with [message-codes.js](../public/shared/message-codes.js), and load [messages.js](../public/shared/messages.js) lazily on demand in [i18n.js](../public/shared/i18n.js) so default English page loads avoid fetching the full 175 KB translation catalog.
+- [x] Extract the nine modal `<dialog>` templates out of [projects/index.html](../public/projects/index.html) into lazy module-owned templates in [dialogs.js](../public/projects/dialogs.js) while preserving DOM IDs, keyboard focus, and live English/Chinese switching.

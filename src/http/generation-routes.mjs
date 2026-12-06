@@ -1,8 +1,9 @@
+import { apiError } from '../contracts/api-errors.mjs';
 import { validateOptions } from '../generation/catalog.mjs';
 import { get, post } from './router.mjs';
 import { send } from './response.mjs';
 
-const missingJob = { error: 'Cannot find this creation task.' };
+const missingJob = apiError('JOB_NOT_FOUND');
 const jobAction = action => new RegExp('^/api/jobs/([^/]+)/' + action + '$');
 
 export function createGenerationRoutes({ jobs, check, desktop }) {

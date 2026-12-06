@@ -118,7 +118,10 @@ test('server logs redacted unexpected errors once per failure and runs shutdownT
 
   const response = await fetch(`http://127.0.0.1:${app.address().port}/api/environment`);
   assert.equal(response.status, 500);
-  assert.deepEqual(await response.json(), { error: 'StackForge could not complete this request. Try again.' });
+  assert.deepEqual(await response.json(), {
+    error: 'StackForge could not complete this request. Try again.',
+    code: 'INTERNAL_ERROR'
+  });
   assert.equal(logged.length, 1);
   assert.match(logged[0], /Unhandled GET \/api\/environment/);
   assert.doesNotMatch(logged[0], /secret-password/);
@@ -170,4 +173,49 @@ test('server validates write tokens in constant time across missing, mismatched-
   assert.equal(ok.status, 200);
   const saved = await ok.json();
   assert.equal(saved.rememberDirectory, false);
+});
+
+test('static assets return ETag headers, 304 on If-None-Match hits, and immutable cache headers for fonts', async t => {
+  const app = createApp({ stateDir: false });
+  app.listen(0, '127.0.0.1');
+  await once(app, 'listening');
+  t.after(async () => {
+    await app.shutdownTasks();
+    const done = new Promise(resolve => app.close(resolve));
+    app.closeIdleConnections?.();
+    return done;
+  });
+
+  const base = `http://127.0.0.1:${app.address().port}`;
+  const first = await fetch(base + '/projects.js');
+  assert.equal(first.status, 200);
+  const etag = first.headers.get('etag');
+  assert.match(etag ?? '', /^"[A-Za-z0-9_-]+"$/);
+  assert.equal(first.headers.get('cache-control'), 'no-cache');
+  const firstBody = await first.text();
+  assert.ok(firstBody.length > 0);
+
+  for (const header of [etag, `W/${etag}`, `"other", ${etag}`, '*']) {
+    const cached = await fetch(base + '/projects.js', { headers: { 'If-None-Match': header } });
+    assert.equal(cached.status, 304, header);
+    assert.equal(cached.headers.get('etag'), etag);
+    assert.equal(cached.headers.get('cache-control'), 'no-cache');
+    assert.equal(await cached.text(), '');
+  }
+
+  const stale = await fetch(base + '/projects.js', { headers: { 'If-None-Match': '"outdated"' } });
+  assert.equal(stale.status, 200);
+  assert.equal(await stale.text(), firstBody);
+
+  const font = await fetch(base + '/plex-regular.ttf');
+  assert.equal(font.status, 200);
+  const fontTag = font.headers.get('etag');
+  assert.ok(fontTag);
+  assert.equal(font.headers.get('cache-control'), 'public, max-age=31536000, immutable');
+  await font.arrayBuffer();
+
+  const cachedFont = await fetch(base + '/plex-regular.ttf', { headers: { 'If-None-Match': fontTag } });
+  assert.equal(cachedFont.status, 304);
+  assert.equal(cachedFont.headers.get('cache-control'), 'public, max-age=31536000, immutable');
+  assert.equal(await cachedFont.text(), '');
 });

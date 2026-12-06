@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { transferDatabase } from '../../src/database/backup/docker-transfer.mjs';
+import { clearImportedComposeCache, hasImportedCompose } from '../../src/database/docker/imported-database.mjs';
 import { ProjectOperations } from '../../src/projects/project-operations.mjs';
 import { createApp } from '../../src/http/server.mjs';
 
@@ -387,4 +388,39 @@ test('MySQL restore accepts exact database grants and rejects roles, wildcards a
   grants = [target];
   await restore();
   assert.equal(writes, 2);
+});
+
+test('hasImportedCompose caches directory checks and invalidates on compose file additions, deletions, or non-file replacements', async t => {
+  clearImportedComposeCache();
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'stackforge-compose-cache-')));
+  t.after(async () => {
+    clearImportedComposeCache();
+    await rm(root, { recursive: true, force: true, maxRetries: 4 });
+  });
+  const project = { id: 'p1', unmanaged: true, path: root };
+  assert.equal(await hasImportedCompose({ id: 'p2', unmanaged: false, path: root }), false);
+  assert.equal(await hasImportedCompose(project), false);
+
+  const composeFile = join(root, 'compose.yaml');
+  await writeFile(composeFile, 'services: {}\n');
+  assert.equal(await hasImportedCompose(project), true);
+  assert.equal(await hasImportedCompose(project), true);
+
+  await rm(composeFile);
+  assert.equal(await hasImportedCompose(project), false);
+
+  await mkdir(composeFile);
+  assert.equal(await hasImportedCompose(project), false);
+  await rm(composeFile, { recursive: true });
+
+  const outside = join(root, 'elsewhere.yaml');
+  await writeFile(outside, 'services: {}\n');
+  let linked = true;
+  try {
+    await symlink(outside, composeFile);
+  } catch (error) {
+    if (['EPERM', 'ENOTSUP'].includes(error.code)) linked = false;
+    else throw error;
+  }
+  if (linked) assert.equal(await hasImportedCompose(project), false);
 });

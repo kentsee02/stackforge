@@ -5,6 +5,7 @@
     "strict": true
   },
   "include": [
+    "src/contracts/api-errors.mjs",
     "src/contracts/development-ports.mjs",
     "src/contracts/project-record.mjs",
     "src/contracts/sql-server-compose.mjs",
@@ -28,6 +29,7 @@
     "src/database/workflows/discovery.mjs",
     "src/database/workflows/initialization.mjs",
     "src/database/workflows/operations.mjs",
+    "src/http/assets.mjs",
     "src/http/router.mjs",
     "src/http/response.mjs",
     "public/shared/api.js"

@@ -25,6 +25,9 @@
       "/local-ai.js": [
         "./public/shared/local-ai.js"
       ],
+      "/message-codes.js": [
+        "./public/shared/message-codes.js"
+      ],
       "/messages.js": [
         "./public/shared/messages.js"
       ],

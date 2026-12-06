@@ -1,4 +1,5 @@
 import { setText } from '/i18n.js';
+import { cloudDatabaseDialogMarkup, createLazyDialog } from '/projects/dialogs.js';
 
 const statuses = {
   unconfigured: 'Connect a Neon organization to create a dedicated PostgreSQL database.',
@@ -78,7 +79,7 @@ export function createCloudDatabase({ $, request, post, state, renderPage, reloa
     ]) {
       el(name).disabled = Boolean(disabled);
     }
-    if (el('dialog').open) renderApproval();
+    if (approvalDialog.open) renderApproval();
   }
 
   function options(name, choices, label, fallback, placeholder) {
@@ -130,7 +131,29 @@ export function createCloudDatabase({ $, request, post, state, renderPage, reloa
     }
   }
 
+  const approvalDialog = createLazyDialog('cloud-database-dialog', cloudDatabaseDialogMarkup, dialog => {
+    el('cancel').addEventListener('click', () => dialog.close());
+    el('confirm').addEventListener('input', renderApproval);
+    el('usage').addEventListener('change', renderApproval);
+    el('confirm-form').addEventListener('submit', event => {
+      event.preventDefault();
+      if (el('apply').disabled || !review) return;
+      const { mode, result } = review;
+      const payload = { plan: result.plan, confirm: el('confirm').value };
+      if (mode === 'create')
+        Object.assign(payload, {
+          targetId: result.targetId,
+          region: result.target.region,
+          database: result.target.database,
+          acceptUsage: el('usage').checked
+        });
+      dialog.close();
+      void send(mode, payload);
+    });
+  });
+
   function openApproval(mode, result) {
+    const dialog = approvalDialog.ensure();
     const creating = mode === 'create';
     const { target } = result;
     review = { mode, result };
@@ -162,7 +185,7 @@ export function createCloudDatabase({ $, request, post, state, renderPage, reloa
     el('apply').className = creating ? 'primary' : 'secondary danger';
     el('apply').disabled = true;
     setText(el('apply'), label);
-    el('dialog').showModal();
+    dialog.showModal();
   }
 
   async function send(mode, payload = {}) {
@@ -231,30 +254,12 @@ export function createCloudDatabase({ $, request, post, state, renderPage, reloa
     const item = view?.info?.connections?.find(choice => choice.id === el('requirement').value);
     if (item) void send('save', { requirementId: item.id, revision: item.revision });
   });
-  el('cancel').addEventListener('click', () => el('dialog').close());
-  el('confirm').addEventListener('input', renderApproval);
-  el('usage').addEventListener('change', renderApproval);
-  el('confirm-form').addEventListener('submit', event => {
-    event.preventDefault();
-    if (el('apply').disabled || !review) return;
-    const { mode, result } = review;
-    const payload = { plan: result.plan, confirm: el('confirm').value };
-    if (mode === 'create')
-      Object.assign(payload, {
-        targetId: result.targetId,
-        region: result.target.region,
-        database: result.target.database,
-        acceptUsage: el('usage').checked
-      });
-    el('dialog').close();
-    void send(mode, payload);
-  });
 
   return {
     render(project, locked) {
       panel.hidden = !project?.canDevelopPostgres || project.offline;
       if (view?.id !== project?.id || panel.hidden) {
-        if (el('dialog').open) el('dialog').close();
+        approvalDialog.close();
         review = undefined;
         view = undefined;
         el('credentials').open = false;

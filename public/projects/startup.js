@@ -231,13 +231,12 @@ export function createStartupPanel({
       const kind = choice.kind === 'web' ? 'Web app' : choice.kind === 'api' ? 'API service' : '';
       const notes = [
         evidence,
-        translate(kind),
-        choice.orchestrates && translate('Workspace launcher'),
-        choice.port && translate(`Port ${choice.port}`),
-        choice.openPath && translate(`Path ${choice.openPath}`)
+        kind,
+        choice.orchestrates && 'Workspace launcher',
+        choice.port && `Port ${choice.port}`,
+        choice.openPath && `Path ${choice.openPath}`
       ].filter(Boolean);
-      const source = row.querySelector('.startup-suggestion-source');
-      if (source.textContent !== notes.join(' · ')) source.textContent = notes.join(' · ');
+      setText(row.querySelector('.startup-suggestion-source'), notes);
       const button = row.querySelector('button');
       setText(
         button,

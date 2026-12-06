@@ -15,6 +15,7 @@ for (const directory of ['src', 'public', 'scripts', 'test']) {
       .map(entry => join(entry.parentPath, entry.name));
     await checkLocalization(localizable, [
       fileURLToPath(new URL('public/shared/messages.js', root)),
+      fileURLToPath(new URL('public/shared/message-codes.js', root)),
       fileURLToPath(new URL('src/contracts/workspace-labels.mjs', root))
     ]);
   }

@@ -1,10 +1,12 @@
 // @ts-check
 import { timingSafeEqual } from 'node:crypto';
+import { apiError } from '../contracts/api-errors.mjs';
 import { send } from './response.mjs';
 import { limitRequestBody } from './request-deadline.mjs';
 
 /** @typedef {import('node:http').IncomingMessage} IncomingMessage */
 /** @typedef {import('node:http').ServerResponse} ServerResponse */
+/** @typedef {import('../contracts/api-errors.mjs').ApiErrorPayload} ApiErrorPayload */
 /** @typedef {'creation' | 'clone' | 'removals' | 'workspace'} RouteGuard */
 /** @typedef {{ req: IncomingMessage, res: ServerResponse, url: URL, params: string[] }} RequestContext */
 /** @typedef {RequestContext & { payload: Record<string, unknown> }} JsonContext */
@@ -65,8 +67,8 @@ function match(routes, method, pathname) {
  * @param {number} options.archiveTimeout
  * @param {() => Promise<unknown>} options.ready
  * @param {() => boolean} options.closing
- * @param {Record<RouteGuard, () => string | undefined>} options.guards
- * @param {(res: ServerResponse, pathname: string) => Promise<boolean>} options.serveAsset
+ * @param {Record<RouteGuard, () => ApiErrorPayload | string | undefined>} options.guards
+ * @param {(req: IncomingMessage, res: ServerResponse, pathname: string) => Promise<boolean>} options.serveAsset
  * @param {(error: unknown, context: { method: string | undefined, pathname: string }) => void} [options.onError]
  * @returns {(req: IncomingMessage, res: ServerResponse) => Promise<unknown>}
  */
@@ -98,7 +100,7 @@ export function createRequestHandler({
     );
     const { host, origin } = req.headers;
     const validHosts = [`127.0.0.1:${req.socket.localPort}`, `localhost:${req.socket.localPort}`];
-    if (!host || !validHosts.includes(host)) return send(res, 403, { error: 'Only local addresses are allowed.' });
+    if (!host || !validHosts.includes(host)) return send(res, 403, apiError('LOCAL_ONLY'));
     let pathname = req.url ?? '/';
     try {
       const url = new URL(pathname, 'http://' + host);
@@ -117,28 +119,28 @@ export function createRequestHandler({
       await ready();
       if (res.writableEnded || res.destroyed) return;
       if (!route) {
-        if (req.method === 'GET' && (await serveAsset(res, url.pathname))) return;
-        return send(res, 404, { error: 'Page not found.' });
+        if (req.method === 'GET' && (await serveAsset(req, res, url.pathname))) return;
+        return send(res, 404, apiError('NOT_FOUND'));
       }
       if (route.method === 'GET') return await route.handle(context);
       if (!authorized) {
         // This response is sent before any write handler runs, so the client can refresh its token and retry once.
         if (validSource) res.setHeader('X-StackForge-Write-Token', 'refresh');
-        return send(res, 403, { error: 'Invalid request origin. Refresh the local page and retry.' });
+        return send(res, 403, apiError('INVALID_ORIGIN'));
       }
       if (route.input === 'stream') return await route.handle(context);
 
       const before = blocked(route.before);
-      if (before) return send(res, 409, { error: before });
+      if (before) return send(res, 409, typeof before === 'string' ? { error: before } : before);
       /** @type {Buffer[]} */
       const chunks = [];
       let size = 0;
       for await (const chunk of req) {
         size += chunk.length;
-        if (size > 16_384) return send(res, 413, { error: 'The request body is too large.' });
+        if (size > 16_384) return send(res, 413, apiError('PAYLOAD_TOO_LARGE'));
         chunks.push(chunk);
       }
-      if (closing()) return send(res, 409, { error: 'StackForge is shutting down.' });
+      if (closing()) return send(res, 409, apiError('SHUTTING_DOWN'));
 
       /** @type {Record<string, unknown>} */
       let payload;
@@ -146,10 +148,10 @@ export function createRequestHandler({
         payload = JSON.parse(Buffer.concat(chunks).toString('utf8'));
         if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new Error();
       } catch {
-        return send(res, 400, { error: 'Invalid JSON request.' });
+        return send(res, 400, apiError('INVALID_JSON'));
       }
       const after = blocked(route.after);
-      if (after) return send(res, 409, { error: after });
+      if (after) return send(res, 409, typeof after === 'string' ? { error: after } : after);
       return await route.handle({ ...context, payload });
     } catch (error) {
       try {
@@ -159,7 +161,7 @@ export function createRequestHandler({
       }
       if (res.writableEnded || res.destroyed) return;
       if (res.headersSent) return res.destroy();
-      return send(res, 500, { error: 'StackForge could not complete this request. Try again.' });
+      return send(res, 500, apiError('INTERNAL_ERROR'));
     }
   };
 }
