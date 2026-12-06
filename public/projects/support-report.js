@@ -1,7 +1,8 @@
+import { post } from '/api.js';
 import { setText } from '/i18n.js';
 import { aiElement, localAi } from '/local-ai.js';
 
-export function createSupportReportPanel({ $, request, post, selectedProject, followAction }) {
+export function createSupportReportPanel({ $, selectedProject, followAction }) {
   const dialog = $('diagnostic-report-dialog');
   const status = $('diagnostic-report-status');
   const preview = $('diagnostic-report-content');
@@ -43,9 +44,7 @@ export function createSupportReportPanel({ $, request, post, selectedProject, fo
     setText(status, 'Preparing diagnostic report…');
     dialog.showModal();
     try {
-      const { token } = await request('/api/state', { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]) });
-      const { report, aiReview } = await post('/api/projects/' + encodeURIComponent(project.id) + '/diagnostic-report',
-        token, { source }, 30000, controller.signal);
+      const { report, aiReview } = await post('/api/projects/' + encodeURIComponent(project.id) + '/diagnostic-report', { source }, 30000, controller.signal);
       if (controller.signal.aborted || !dialog.open) return;
       preview.textContent = report;
       active.reviewId = aiReview;

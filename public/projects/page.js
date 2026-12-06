@@ -1,4 +1,5 @@
-import { setText, setupI18n } from '/i18n.js';
+import { request, post } from '/api.js';
+import { setText, setupI18n, showMessage } from '/i18n.js';
 import { createDatabasePanel } from '/projects/database.js';
 import { createStartupPanel } from '/projects/startup.js';
 import { createPreflightPanel } from '/projects/preflight.js';
@@ -45,29 +46,10 @@ let portMessage;
 let timer;
 let revision = 0;
 
-async function request(url, options) {
-  const response = await fetch(url, { signal: AbortSignal.timeout(5000), ...options });
-  const data = await response.json();
-  if (!response.ok) throw Object.assign(new Error(data.error), { diagnostic: data.diagnostic });
-  return data;
-}
-
-function post(url, token, data, timeout = 5000, signal) {
-  const deadline = AbortSignal.timeout(timeout);
-  return request(url, { method: 'POST', signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
-    headers: { 'Content-Type': 'application/json', 'X-StackForge-Token': token }, body: JSON.stringify(data) });
-}
-
 function showState(element, status) {
   if (element.dataset.state === status) return;
   element.dataset.state = status;
   setText(element, status === 'ready' ? '已就绪' : stateLabels[status]);
-}
-
-function showMessage(element, message = '') {
-  if (element.dataset.message === message) return;
-  element.dataset.message = message;
-  setText(element, message);
 }
 
 function renderServices(project) {
@@ -278,9 +260,8 @@ async function act(id, action, body = {}) {
   setText($('project-feedback'), '');
   render();
   try {
-    const { token } = await request('/api/state');
     const timeout = action === 'trash' ? 180_000 : action === 'install-terminal' ? 20_000 : 5000;
-    const runtime = await post(`/api/projects/${id}/${action}`, token, body, timeout);
+    const runtime = await post(`/api/projects/${id}/${action}`, body, timeout);
     if (removing) {
       projects = projects.filter(item => item.id !== id);
       if (selected === id) selected = projects[0]?.id;
@@ -355,20 +336,20 @@ async function importAction(browse, clone = false) {
   const message = $(clone ? 'project-clone-message' : 'project-import-message');
   setText(message, browse ? 'Choose a folder in the system dialog.' : clone ? 'Cloning repository…' : 'Adding project…');
   try {
-    const { token, defaultDir } = await request('/api/state');
     if (browse) {
-      const result = await post('/api/desktop/pick-directory', token, { initialDir: path.value.trim() || defaultDir, language: document.documentElement.lang }, 610000);
+      const { defaultDir } = await request('/api/state');
+      const result = await post('/api/desktop/pick-directory', { initialDir: path.value.trim() || defaultDir, language: document.documentElement.lang }, 610000);
       if (result.path) path.value = result.path;
       setText(message, result.path ? 'Folder selected.' : 'Folder selection cancelled.');
     } else {
       let project;
       if (clone) {
         const requestId = crypto.randomUUID();
-        cloneRequest = { requestId, token };
+        cloneRequest = { requestId };
         cancel.hidden = false;
-        project = await post('/api/projects/clone', token, { repository: repository.value.trim(), parentDir: path.value.trim(), requestId }, 190000);
+        project = await post('/api/projects/clone', { repository: repository.value.trim(), parentDir: path.value.trim(), requestId }, 190000);
       } else {
-        project = await post('/api/projects/import', token, { path: path.value.trim() });
+        project = await post('/api/projects/import', { path: path.value.trim() });
       }
       selected = project.id;
       projects = [{ ...project, status: 'stopped' }, ...projects.filter(item => item.id !== project.id)];
@@ -415,7 +396,7 @@ $('project-clone-cancel').addEventListener('click', async event => {
   cancel.disabled = true;
   setText(message, 'Cancelling clone…');
   try {
-    await post('/api/projects/clone-cancel', current.token, { requestId: current.requestId });
+    await post('/api/projects/clone-cancel', { requestId: current.requestId });
   } catch (error) {
     if (cloneRequest === current) {
       setText(message, error.message);
@@ -467,7 +448,7 @@ $('project-trash-form').addEventListener('submit', event => {
 document.addEventListener('visibilitychange', () => { if (document.hidden) clearTimeout(timer); else refresh(); });
 const selectedId = () => selected;
 const selectedProject = () => projects.find(project => project.id === selected);
-const supportReport = createSupportReportPanel({ $, request, post, selectedProject, async followAction(action) {
+const supportReport = createSupportReportPanel({ $, selectedProject, async followAction(action) {
   if (action === 'environment') { location.assign('/environment'); return; }
   const project = selectedProject();
   if (project && action === 'database' && project.imported) {
@@ -489,7 +470,7 @@ const developmentPostgres = createDevelopmentPostgres({ $, request, post, state,
   reloadDiscovery: () => database.reloadDiscovery(), openExisting: action => database.openExisting(action),
   archive: (mode, id, engine) => database.developmentArchive(mode, id, engine) });
 const cloudDatabase = createCloudDatabase({ $, request, post, state, renderPage: render, reloadDiscovery: () => database.reloadDiscovery() });
-const database = createDatabasePanel({ $, request, post, showMessage, renderOutput, stackNames, diagnosticMessages, state,
+const database = createDatabasePanel({ $, request, post, renderOutput, stackNames, diagnosticMessages, state,
   selectedId, selectedProject, renderPage: render, refresh, act, openDevelopment: developmentPostgres.open, refreshDevelopment: developmentPostgres.refresh });
 const preflight = createPreflightPanel({ $, request, selectedProject, start: async id => {
   await act(id, 'start');

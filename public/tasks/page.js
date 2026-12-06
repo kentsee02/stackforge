@@ -1,24 +1,11 @@
-import { setText, setupI18n, translate } from '/i18n.js';
+import { request, post } from '/api.js';
+import { setText, setupI18n, translate, showMessage } from '/i18n.js';
 import { activityLabels as labels, activityOutcomes as outcomes } from '/projects/activity.js';
 
 setupI18n();
 const $ = id => document.getElementById(id);
 const pending = new Set();
 let snapshot, timer, loading, feedback;
-
-function showMessage(id, message) {
-  const element = $(id);
-  if (element.dataset.message === message) return;
-  element.dataset.message = message;
-  setText(element, message);
-}
-
-async function request(url, options) {
-  const response = await fetch(url, { signal: AbortSignal.timeout(5000), ...options });
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.error);
-  return data;
-}
 
 function taskRow(task) {
   const row = document.createElement('li');
@@ -86,7 +73,7 @@ function renderList(id, rows) {
 }
 
 function render() {
-  showMessage('task-feedback', feedback);
+  showMessage($('task-feedback'), feedback);
   if (!snapshot) return;
   const { active, scheduled = [], history, limited, historyUnavailable, scheduleUnavailable } = snapshot;
   const query = $('task-search').value.trim().toLocaleLowerCase();
@@ -98,10 +85,10 @@ function render() {
   renderList('recent-tasks', visible);
   $('active-task-empty').hidden = active.length > 0;
   $('scheduled-task-empty').hidden = scheduled.length > 0 || Boolean(scheduleUnavailable);
-  showMessage('scheduled-task-notice', scheduleUnavailable ? 'Scheduled task storage is temporarily unavailable.' : '');
+  showMessage($('scheduled-task-notice'), scheduleUnavailable ? 'Scheduled task storage is temporarily unavailable.' : '');
   $('history-task-empty').hidden = visible.length > 0;
-  showMessage('history-task-empty', history.length ? 'No recent tasks match these filters.' : 'Finished tasks will appear here.');
-  showMessage('history-task-notice', historyUnavailable ? 'Some task history is temporarily unavailable.' :
+  showMessage($('history-task-empty'), history.length ? 'No recent tasks match these filters.' : 'Finished tasks will appear here.');
+  showMessage($('history-task-notice'), historyUnavailable ? 'Some task history is temporarily unavailable.' :
     limited ? 'Older records may be outside the recent activity window.' : '');
   renderTimes();
 }
@@ -128,10 +115,7 @@ async function cancel({ id, action }) {
   const button = $('task-cancel-' + id);
   if (button) button.disabled = true;
   try {
-    const { token } = await request('/api/state');
-    const result = await request('/api/tasks/cancel', { method: 'POST', headers: {
-      'Content-Type': 'application/json', 'X-StackForge-Token': token
-    }, body: JSON.stringify({ id }) });
+    const result = await post('/api/tasks/cancel', { id });
     feedback = result.cancelled ? 'Scheduled check cancelled.' : ['database-migrate', 'database-rollback'].includes(action) ?
       'Cancellation requested. Check database history before starting again.' : 'Cancellation requested.';
   } catch (error) {

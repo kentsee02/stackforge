@@ -1,3 +1,4 @@
+import { request, post } from '/api.js';
 import { setText, setupI18n } from '/i18n.js';
 setupI18n();
 import { normalizeTemplate, parseTemplateFile } from './template-store.js';
@@ -153,10 +154,8 @@ async function runChecks() {
   $('#check-environment').disabled = true;
   setText($('#environment-summary'), '正在检测当前配置所需的环境…');
   try {
-    const response = await fetch('/api/checks', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-StackForge-Token': state.token }, body: JSON.stringify(readOptions()), signal: AbortSignal.timeout(40000) });
-    const report = await response.json();
+    const report = await post('/api/checks', readOptions(), 40_000);
     if (serial !== checkSerial) return;
-    if (!response.ok) throw new Error(report.error);
     renderEnvironment(report);
   } catch (error) {
     if (serial !== checkSerial) return;
@@ -250,7 +249,7 @@ function renderHistory(jobs) {
 }
 
 async function refreshHistory() {
-  try { const response = await fetch('/api/jobs'); if (response.ok) renderHistory(await response.json()); } catch {}
+  try { renderHistory(await request('/api/jobs', { timeout: null })); } catch {}
 }
 
 function showError(message) {
@@ -282,17 +281,8 @@ function revealTask() {
 async function pollJob() {
   const polledJob = currentJob;
   try {
-    const response = await fetch(`/api/jobs/${polledJob}`);
-    const job = await response.json();
+    const job = await request(`/api/jobs/${polledJob}`, { timeout: null });
     if (currentJob !== polledJob) return;
-    if (!response.ok) {
-      if (response.status === 404) {
-        try { sessionStorage.removeItem('stackforge.job'); } catch {}
-        showError('创建任务已失效。服务可能已重启，请先检查目标目录，再重新创建。');
-        return;
-      }
-      throw new Error(job.error);
-    }
     activity.dataset.status = job.status;
     document.body.classList.add('has-task');
     setText($('#job-state'), job.status === 'running' ? `${job.progress}%` : job.status === 'complete' ? '创建成功' : statusNames[job.status] || '创建失败');
@@ -334,6 +324,11 @@ async function pollJob() {
     refreshHistory();
   } catch (error) {
     if (currentJob !== polledJob) return;
+    if (error.status === 404) {
+      try { sessionStorage.removeItem('stackforge.job'); } catch {}
+      showError('创建任务已失效。服务可能已重启，请先检查目标目录，再重新创建。');
+      return;
+    }
     setText($('#job-state'), '连接已断开');
     setText($('#job-message'), '无法读取创建状态，请检查本地服务。连接恢复后将继续显示进度。');
     pollTimer = setTimeout(pollJob, 3000);
@@ -378,9 +373,10 @@ form.addEventListener('submit', async event => {
   setText($('#job-message'), '正在执行创建前检查…');
   lockForm(true);
   try {
-    const response = await fetch('/api/projects', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-StackForge-Token': state.token }, body: JSON.stringify(options) });
-    const data = await response.json();
-    if (!response.ok) { if (data.environment) renderEnvironment(data.environment); throw new Error(data.error); }
+    const data = await post('/api/projects', options, null).catch(error => {
+      if (error.data?.environment) renderEnvironment(error.data.environment);
+      throw error;
+    });
     if ($('#remember-directory').checked && state.preferences.directory !== options.parentDir) saveDirectory();
     currentJob = data.id;
     revealTask();
@@ -474,8 +470,7 @@ $('#template-file').addEventListener('change', async event => {
 $('#retry-publish').addEventListener('click', async () => {
   lockForm(true); $('#progress').hidden = false;
   try {
-    const response = await fetch(`/api/jobs/${currentJob}/publish`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-StackForge-Token': state.token }, body: '{}' });
-    const data = await response.json(); if (!response.ok) throw new Error(data.error);
+    await post(`/api/jobs/${currentJob}/publish`, {}, null);
     try { sessionStorage.setItem('stackforge.job', JSON.stringify({ id: currentJob, options: currentOptions })); } catch {}
     clearTimeout(pollTimer); pollJob();
   } catch (error) { showError(error.message); }
@@ -483,8 +478,7 @@ $('#retry-publish').addEventListener('click', async () => {
 $('#cancel-job').addEventListener('click', async () => {
   $('#cancel-job').disabled = true;
   try {
-    const response = await fetch(`/api/jobs/${currentJob}/cancel`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-StackForge-Token': state.token }, body: '{}' });
-    const data = await response.json(); if (!response.ok) throw new Error(data.error);
+    await post(`/api/jobs/${currentJob}/cancel`, {}, null);
     clearTimeout(pollTimer); pollJob();
   } catch (error) { setText($('#job-message'), error.message); $('#cancel-job').disabled = false; }
 });
@@ -492,16 +486,18 @@ $('#resume-job').addEventListener('click', async () => {
   restoreOptions(currentOptions); lockForm(true);
   $('#resume-job').hidden = true; $('#progress').hidden = false;
   try {
-    const response = await fetch(`/api/jobs/${currentJob}/retry`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-StackForge-Token': state.token }, body: '{}' });
-    const data = await response.json(); if (!response.ok) throw new Error(data.error);
+    await post(`/api/jobs/${currentJob}/retry`, {}, null);
     try { sessionStorage.setItem('stackforge.job', JSON.stringify({ id: currentJob, options: currentOptions })); } catch {}
     clearTimeout(pollTimer); pollJob();
   } catch (error) { showError(error.message); $('#resume-job').hidden = false; }
 });
 async function openHistoryJob(id) {
-  const response = await fetch('/api/jobs/' + encodeURIComponent(id));
-  if (!response.ok) return false;
-  const job = await response.json(); currentJob = job.id; currentOptions = job.options;
+  const job = await request('/api/jobs/' + encodeURIComponent(id), { timeout: null }).catch(error => {
+    if (!error.status) throw error;
+    return undefined;
+  });
+  if (!job) return false;
+  currentJob = job.id; currentOptions = job.options;
   setText($('#open-message'), '');
   restoreOptions(job.options); clearTimeout(pollTimer);
   if (['running', 'cancelling'].includes(job.status)) lockForm(true);
@@ -564,8 +560,7 @@ function saveDirectory() {
   const preferences = { rememberDirectory: $('#remember-directory').checked, directory: $('#parent-dir').value.trim() };
   const writing = directoryWrites.catch(() => {}).then(async () => {
     try {
-      const response = await fetch('/api/preferences', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-StackForge-Token': state.token }, body: JSON.stringify(preferences) });
-      const data = await response.json(); if (!response.ok) throw new Error(data.error);
+      const data = await post('/api/preferences', preferences, null);
       renderRecentDirectories(data);
       directoryMessage(data.rememberDirectory ? 'Location saved on this computer.' : 'Location history cleared. This choice will not be remembered.');
     } catch (error) { directoryMessage('Unable to save this location: ' + error.message, true); }
@@ -587,8 +582,9 @@ $('#browse-directory').addEventListener('click', async () => {
   $('#parent-dir').readOnly = true;
   setText($('#browse-directory'), 'Choosing…'); directoryMessage('Choose a folder in the system dialog.');
   try {
-    const response = await fetch('/api/desktop/pick-directory', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-StackForge-Token': state.token }, body: JSON.stringify({ initialDir: $('#parent-dir').value.trim(), language: document.documentElement.lang }) });
-    const data = await response.json(); if (!response.ok) throw new Error(data.error);
+    const data = await post('/api/desktop/pick-directory', {
+      initialDir: $('#parent-dir').value.trim(), language: document.documentElement.lang
+    }, null);
     if (data.path) {
       $('#parent-dir').value = data.path;
       resetActivity(); updatePreview(); scheduleChecks();
@@ -609,8 +605,7 @@ for (const button of document.querySelectorAll('[data-open]')) button.addEventLi
   button.disabled = true; $('#open-message').dataset.status = 'ok';
   setText($('#open-message'), { folder: 'Opening folder…', vscode: 'Opening VS Code…', terminal: 'Opening terminal…' }[action]);
   try {
-    const response = await fetch('/api/jobs/' + id + '/open', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-StackForge-Token': state.token }, body: JSON.stringify({ action }) });
-    const data = await response.json(); if (!response.ok) throw new Error(data.error);
+    await post('/api/jobs/' + id + '/open', { action }, null);
     if (currentJob === id) setText($('#open-message'), 'Open request sent. Check the desktop window.');
   } catch (error) { if (currentJob === id) { setText($('#open-message'), error.message); $('#open-message').dataset.status = 'error'; } }
   finally { if (currentJob === id) button.disabled = !state.desktop?.[action]; }
@@ -618,9 +613,7 @@ for (const button of document.querySelectorAll('[data-open]')) button.addEventLi
 
 async function init() {
   try {
-    const response = await fetch('/api/state');
-    if (!response.ok) throw new Error('无法连接本地服务，请刷新页面。');
-    state = await response.json();
+    state = await request('/api/state', { timeout: null, fallback: '无法连接本地服务，请刷新页面。' });
     renderHistory(state.jobs || []);
     ['frontend', 'backend', 'database'].forEach(choices);
     const preferencesDirectory = state.preferences || { rememberDirectory: true, recentDirectories: [] };
@@ -658,8 +651,11 @@ async function init() {
     if (saved?.id && saved.options) {
       // Restore the generating configuration too; disabled fields must match the job.
       restoreOptions(saved.options); currentJob = saved.id; currentOptions = saved.options;
-      const check = await fetch(`/api/jobs/${currentJob}`);
-      if (check.ok) { lockForm(true); $('#logs-panel').hidden = false; $('#progress').hidden = false; pollJob(); }
+      const check = await request(`/api/jobs/${currentJob}`, { timeout: null }).catch(error => {
+        if (!error.status) throw error;
+        return undefined;
+      });
+      if (check) { lockForm(true); $('#logs-panel').hidden = false; $('#progress').hidden = false; pollJob(); }
       else { try { sessionStorage.removeItem('stackforge.job'); } catch {} }
     }
   } catch (error) { setText($('#job-state'), '服务未连接'); setText($('#job-message'), error.message); }

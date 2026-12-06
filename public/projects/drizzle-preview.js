@@ -1,3 +1,4 @@
+import { post } from '/api.js';
 import { setText } from '/i18n.js';
 import { labelledMigrationControl } from '/projects/migration-history.js';
 
@@ -82,7 +83,7 @@ const dialectStatuses = {
   connection: 'Could not verify the configured Drizzle database.'
 };
 
-export function drizzlePreview(projectId, requirement, { request, post }) {
+export function drizzlePreview(projectId, requirement) {
   const details = document.createElement('details');
   details.className = 'migration-preview drizzle-preview';
   const summary = document.createElement('summary');
@@ -181,9 +182,8 @@ export function drizzlePreview(projectId, requirement, { request, post }) {
     setText(status, approval ? selection ? 'Running the migration tool and verifying database history…' : 'Applying Drizzle migrations…' :
       'Reading migration files and database history…');
     try {
-      const { token } = await request('/api/state');
       const endpointName = approval ? 'database-drizzle-apply' : 'database-drizzle-preview';
-      const result = await post('/api/projects/' + projectId + '/' + endpointName, token,
+      const result = await post('/api/projects/' + projectId + '/' + endpointName,
         { requirementId: requirement.id, ...selection, ...approval,
           ...(!databaseChoice.hidden && databaseFile.value.trim() && { databaseFile: databaseFile.value.trim() }) },
         approval ? 170000 : 60000, operation.signal);

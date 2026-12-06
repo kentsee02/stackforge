@@ -1,3 +1,4 @@
+import { post } from '/api.js';
 import { setText } from '/i18n.js';
 import { labelledMigrationControl, migrationHistoryName, postgresHistoryMessages } from '/projects/migration-history.js';
 import { nativeMigrationControls } from '/projects/native-migration.js';
@@ -21,7 +22,7 @@ const databaseMessages = {
 
 const address = ({ host, port, name }) => `${host.includes(':') ? '[' + host + ']' : host}:${port}/${name}`;
 
-export function alembicPreview(projectId, source, targets, { request, post }) {
+export function alembicPreview(projectId, source, targets) {
   const details = document.createElement('details');
   const summary = document.createElement('summary');
   const title = document.createElement('span');
@@ -94,7 +95,7 @@ export function alembicPreview(projectId, source, targets, { request, post }) {
   let loading = false, nativeWorking = false, ready = false;
   const selection = () => ({ targetId: select.value, schema: schema.value, table: table.value });
   const canMigrate = () => ready && targets.some(target => target.id === select.value && target.projectPostgres);
-  const native = nativeMigrationControls(projectId, source, { request, post }, { selection,
+  const native = nativeMigrationControls(projectId, source, { selection,
     lock(locked) { nativeWorking = controls.disabled = refresh.disabled = locked; },
     refresh: () => load(select.value, true)
   });
@@ -118,8 +119,7 @@ export function alembicPreview(projectId, source, targets, { request, post }) {
     showDatabase();
     setText(status, targetId ? 'Checking PostgreSQL migration history…' : 'Reading Alembic revision files…');
     try {
-      const { token } = await request('/api/state');
-      const result = await post(`/api/projects/${projectId}/database-alembic-preview`, token, { sourceId: source.id, ...(targetId && selection()) }, 40000);
+      const result = await post(`/api/projects/${projectId}/database-alembic-preview`, { sourceId: source.id, ...(targetId && selection()) }, 40000);
       ready = result.status === 'ready';
       if (!afterExecution) {
         native.setRevisions(ready ? [...(result.heads.length > 1 ? ['heads'] : []), ...result.revisions.map(item => item.revision)] : []);

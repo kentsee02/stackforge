@@ -117,8 +117,7 @@ export function createCloudDatabase({ $, request, post, state, renderPage, reloa
     state.pending = { id: current.id, action: 'database-cloud' };
     renderPage();
     try {
-      const { token } = await request('/api/state');
-      const result = await post('/api/projects/' + current.id + '/database-cloud', token, { mode, ...payload }, 120000);
+      const result = await post('/api/projects/' + current.id + '/database-cloud', { mode, ...payload }, 120000);
       if (view !== current) return;
       if (mode === 'preview') openApproval('create', result);
       if (mode === 'delete-preview') openApproval('delete', result);

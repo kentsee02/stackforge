@@ -1,3 +1,4 @@
+import { request, post } from '/api.js';
 import { setText, setupI18n } from '/i18n.js';
 
 setupI18n();
@@ -15,12 +16,6 @@ const engines = {
   outdated: ['Below minimum version', 'For project databases, update Docker Engine to version 28 or later.']
 };
 let report, checking, verifying;
-
-async function json(url, options = {}) {
-  const response = await fetch(url, { ...options, signal: AbortSignal.timeout(30000) });
-  if (!response.ok) throw new Error();
-  return response.json();
-}
 
 function status(id, label, tone = '') {
   const output = $(id);
@@ -70,7 +65,7 @@ async function refresh() {
   $('integrations-refresh').disabled = true;
   setText($('integrations-message'), 'Checking local integrations…');
   try {
-    report = await json('/api/integrations');
+    report = await request('/api/integrations', { timeout: 30_000 });
     paint();
     setText($('integrations-message'), '');
   } catch {
@@ -88,9 +83,7 @@ async function verifyGithub() {
   $('github-sign-in').hidden = true;
   status('github-account', 'Verifying GitHub account…');
   try {
-    const { token } = await json('/api/state');
-    const result = await json('/api/integrations/github', { method: 'POST', body: '{}',
-      headers: { 'Content-Type': 'application/json', 'x-stackforge-token': token } });
+    const result = await post('/api/integrations/github', {}, 30_000);
     if (result.status === 'verified') status('github-account', `GitHub account verified · ${result.account}`, 'positive');
     else if (result.status === 'sign-in-required') {
       status('github-account', 'GitHub sign-in required', 'warning');

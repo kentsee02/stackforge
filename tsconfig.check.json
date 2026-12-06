@@ -12,6 +12,7 @@
     "skipLibCheck": true
   },
   "include": [
-    "src/**/*.mjs"
+    "src/**/*.mjs",
+    "public/shared/api.js"
   ]
 }

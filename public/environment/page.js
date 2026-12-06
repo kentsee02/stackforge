@@ -1,3 +1,4 @@
+import { request } from '/api.js';
 import { setText, setupI18n } from '/i18n.js';
 
 setupI18n();
@@ -111,9 +112,7 @@ async function refresh() {
   $('environment-refresh').disabled = true;
   setText($('environment-message'), 'Checking local tools…');
   try {
-    const response = await fetch('/api/environment', { signal: AbortSignal.timeout(60000) });
-    if (!response.ok) throw new Error();
-    report = await response.json();
+    report = await request('/api/environment', { timeout: 60000 });
     render();
     setText($('environment-message'), '');
   } catch {

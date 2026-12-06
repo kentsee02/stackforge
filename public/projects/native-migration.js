@@ -1,3 +1,4 @@
+import { post } from '/api.js';
 import { setText } from '/i18n.js';
 import { labelledMigrationControl } from '/projects/migration-history.js';
 
@@ -13,7 +14,7 @@ const outcomes = {
   'execution-unverified': 'The tool finished, but the expected history could not be verified. Check the database before retrying.'
 };
 
-export function nativeMigrationControls(projectId, source, { request, post }, { selection, lock, refresh }) {
+export function nativeMigrationControls(projectId, source, { selection, lock, refresh }) {
   const section = document.createElement('section');
   section.className = 'native-migration';
   const actions = document.createElement('div');
@@ -150,10 +151,10 @@ export function nativeMigrationControls(projectId, source, { request, post }, { 
   reset();
 
   async function send(mode, operation, targetSelection) {
-    const { token } = await request('/api/state');
+
     const liquibaseRollback = source.adapter === 'liquibase' && operation === 'rollback';
     const timeout = liquibaseRollback || mode === 'execute' && targetSelection.dependencyLock ? 360000 : mode === 'preview' ? 220000 : 240000;
-    return post('/api/projects/' + projectId + '/database-native-migration', token, {
+    return post('/api/projects/' + projectId + '/database-native-migration', {
       sourceId: source.id, adapter: source.adapter, operation, mode, ...targetSelection,
       ...(mode === 'execute' && { planId: plan.planId, confirmName: confirm.value,
         ...(plan.nontransactional && { acceptPartialCommit: acceptPartialCommit.checked }) })

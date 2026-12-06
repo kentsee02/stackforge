@@ -1,3 +1,5 @@
+import { request } from './api.js';
+
 export const taskNoticeKey = 'stackforge.taskNotices';
 export const normalizeTaskNotice = mode => ['attention', 'all'].includes(mode) ? mode : 'off';
 const cursorKey = 'stackforge.taskNoticeCursor';
@@ -55,9 +57,7 @@ export function startTaskNotices(setText) {
     const current = cursor;
     polling = true;
     try {
-      const response = await fetch('/api/tasks', { signal: AbortSignal.timeout(5000) });
-      if (!response.ok) return;
-      const { history } = await response.json();
+      const { history } = await request('/api/tasks', { timeout: 5000 });
       if (current !== cursor || document.hidden || !Array.isArray(history)) return;
       let completed = 0, attention = 0;
       for (const task of history) {

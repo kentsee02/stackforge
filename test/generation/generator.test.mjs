@@ -211,8 +211,16 @@ test('HTTP API restricts hosts and cross-origin writes, serializes generation an
   assert.equal(badHostStatus, 403);
   const body = JSON.stringify({ ...base, parentDir: tmpdir() });
   const headers = { 'Content-Type': 'application/json', 'X-StackForge-Token': state.token };
-  assert.equal((await fetch(origin + '/api/projects', { method: 'POST', headers: { ...headers, Origin: 'https://attacker.example' }, body })).status, 403);
-  assert.equal((await fetch(origin + '/api/projects', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body })).status, 403);
+  const wrongOrigin = await fetch(origin + '/api/projects', {
+    method: 'POST', headers: { ...headers, Origin: 'https://attacker.example' }, body
+  });
+  assert.equal(wrongOrigin.status, 403);
+  assert.equal(wrongOrigin.headers.get('X-StackForge-Write-Token'), null);
+  const expiredToken = await fetch(origin + '/api/projects', {
+    method: 'POST', headers: { ...headers, 'X-StackForge-Token': 'previous-session' }, body
+  });
+  assert.equal(expiredToken.status, 403);
+  assert.equal(expiredToken.headers.get('X-StackForge-Write-Token'), 'refresh');
   const response = await fetch(origin + '/api/projects', { method: 'POST', headers, body });
   assert.equal(response.status, 202);
   const { id } = await response.json();

@@ -81,8 +81,8 @@ export function createRequestHandler({ routes, token, ordinaryTimeout, archiveTi
       const { route, params } = match(routes, req.method, url.pathname);
       const context = { req, res, url, params };
       const contentType = route?.method === 'POST' && route.input === 'stream' ? route.contentType : 'application/json';
-      const authorized = (!origin || origin === 'http://' + host) && req.headers['x-stackforge-token'] === token &&
-        req.headers['content-type']?.split(';')[0] === contentType;
+      const validSource = (!origin || origin === 'http://' + host) && req.headers['content-type']?.split(';')[0] === contentType;
+      const authorized = validSource && req.headers['x-stackforge-token'] === token;
       const extended = authorized && route?.method === 'POST' && route.input === 'stream' && route.extendedTimeout;
       limitRequestBody(req, res, extended ? archiveTimeout : ordinaryTimeout);
       if (route?.method === 'GET' && route.early) return await route.handle(context);
@@ -94,7 +94,11 @@ export function createRequestHandler({ routes, token, ordinaryTimeout, archiveTi
         return send(res, 404, { error: '页面不存在。' });
       }
       if (route.method === 'GET') return await route.handle(context);
-      if (!authorized) return send(res, 403, { error: '请求来源无效，请刷新本机页面后重试。' });
+      if (!authorized) {
+        // This response is sent before any write handler runs, so the client can refresh its token and retry once.
+        if (validSource) res.setHeader('X-StackForge-Write-Token', 'refresh');
+        return send(res, 403, { error: '请求来源无效，请刷新本机页面后重试。' });
+      }
       if (route.input === 'stream') return await route.handle(context);
 
       const before = blocked(route.before);

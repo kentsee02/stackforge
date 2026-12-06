@@ -1,3 +1,4 @@
+import { post } from '/api.js';
 import { setText } from '/i18n.js';
 import { labelledMigrationControl, migrationHistoryName, postgresHistoryMessages } from '/projects/migration-history.js';
 import { nativeMigrationControls } from '/projects/native-migration.js';
@@ -29,7 +30,7 @@ const sqlServerMessages = {
 
 const address = ({ host, port, name }) => (host.includes(':') ? '[' + host + ']' : host) + ':' + port + '/' + name;
 
-export function efCorePreview(projectId, source, targets, { request, post }) {
+export function efCorePreview(projectId, source, targets) {
   const folder = source.source.slice(0, source.source.lastIndexOf('/') + 1);
   const details = document.createElement('details');
   details.className = 'migration-preview ef-core-preview';
@@ -122,7 +123,7 @@ export function efCorePreview(projectId, source, targets, { request, post }) {
   let loading = false, groups = [], showingHistory = false, nativeWorking = false, ready = false;
   const selection = () => ({ groupId: context.value, targetId: target.value, schema: schema.value, table: table.value });
   const canMigrate = () => ready && context.value && targets.some(item => item.id === target.value && (item.projectPostgres || item.projectSqlServer));
-  const native = nativeMigrationControls(projectId, source, { request, post }, {
+  const native = nativeMigrationControls(projectId, source, {
     selection,
     lock(locked) { nativeWorking = controls.disabled = refresh.disabled = locked; },
     refresh: () => load(selection(), true)
@@ -150,8 +151,7 @@ export function efCorePreview(projectId, source, targets, { request, post }) {
     if (selection) setText(databaseStatus, 'Checking migration history…');
     else setText(status, 'Reading EF Core migration files…');
     try {
-      const { token } = await request('/api/state');
-      const result = await post(`/api/projects/${projectId}/database-ef-core-preview`, token, { sourceId: source.id, ...selection }, 45000);
+      const result = await post(`/api/projects/${projectId}/database-ef-core-preview`, { sourceId: source.id, ...selection }, 45000);
       groups = result.groups;
       ready = result.status === 'ready';
       const previous = context.value;

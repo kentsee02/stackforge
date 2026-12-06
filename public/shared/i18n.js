@@ -53,6 +53,15 @@ export function setText(element, source) {
   }
 }
 
+export function showMessage(element, message = '') {
+  if (Array.isArray(message)) delete element.dataset.message;
+  else {
+    if (element.dataset.message === message) return;
+    element.dataset.message = message;
+  }
+  setText(element, message);
+}
+
 export function setupI18n() {
   try { locale = normalizeLocale(localStorage.getItem('stackforge.language')); } catch { locale = 'en'; }
   const select = document.querySelector('#language');

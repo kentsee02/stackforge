@@ -1,3 +1,4 @@
+import { request } from '/api.js';
 import { setText, setupI18n } from '/i18n.js';
 import { activityLabels, activityOutcomes } from '/projects/activity.js';
 
@@ -122,9 +123,7 @@ async function refresh() {
   if (loading || document.hidden) return;
   loading = true;
   try {
-    const response = await fetch('/api/dashboard', { signal: AbortSignal.timeout(5000) });
-    if (!response.ok) throw new Error();
-    snapshot = await response.json();
+    snapshot = await request('/api/dashboard', { timeout: 5000 });
     render();
     message('dashboard-feedback', '');
   } catch {

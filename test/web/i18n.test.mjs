@@ -6,6 +6,7 @@ import { messages } from '../../public/shared/messages.js';
 import { catalog } from '../../src/generation/catalog.mjs';
 import { generatedReadme, frontendFiles, expressFiles, nestFiles, devScript } from '../../src/generation/templates.mjs';
 import { createApp, identity } from '../../src/http/server.mjs';
+import { renderWorkspace } from '../../src/http/workspace-layout.mjs';
 
 test('English is the default; unsupported or missing language preferences fall back to English', () => {
   for (const value of [undefined, null, '', 'en', 'fr', 'zh-TW', '<script>']) assert.equal(normalizeLocale(value), 'en');
@@ -24,6 +25,14 @@ test('workspace entry points show the server version and load their allowlisted 
     assert.equal(response.status, 200);
     const html = await response.text();
     assert.ok(html.includes(`<span>v${identity.version}</span>`));
+    const sidebar = /<aside class="sidebar">[\s\S]+?<\/aside>/.exec(html)?.[0];
+    assert.ok(sidebar, route);
+    assert.equal([...sidebar.matchAll(/class="side-(?:active|link)[^"]*"/g)].length, 7, route);
+    assert.deepEqual([...sidebar.matchAll(/href="([^"]+)" aria-current="page"/g)].map(match => match[1]),
+      [route === '/' ? '#project-form' : route]);
+    assert.equal(sidebar.includes('id="requirements"'), route === '/');
+    assert.match(sidebar, /class="side-footer"/);
+    assert.equal([...html.matchAll(/id="language"/g)].length, 1, route);
     for (const [, asset] of html.matchAll(/(?:src|href)="(\/[^"#]+\.(?:css|js))"/g)) {
       const result = await fetch(base + asset);
       assert.equal(result.status, 200, asset);
@@ -32,7 +41,9 @@ test('workspace entry points show the server version and load their allowlisted 
     }
   }
   for (const route of ['/projects/database.js', '/projects/startup.js', '/projects/dependencies.js', '/projects/tools.js', '/projects/preflight.js', '/projects/development-postgres.js', '/projects/cloud-database.js', '/projects/drizzle-preview.js',
-    '/i18n.js', '/messages.js', '/task-notices.js', '/template-store.js', '/plex-regular.ttf']) {
+    '/api.js', '/projects/database/archives.js', '/projects/database/compose.js', '/projects/database/connections.js',
+    '/projects/database/discovery.js', '/projects/database/resources.js', '/i18n.js', '/messages.js', '/task-notices.js',
+    '/template-store.js', '/plex-regular.ttf']) {
     const asset = await fetch(base + route);
     assert.equal(asset.status, 200, route);
     await asset.arrayBuffer();
@@ -50,11 +61,15 @@ test('message catalog covers static copy and stack choices with matching runtime
     assert.deepEqual([...zh.matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort(), [...en.matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort());
     if (!zh.includes('{')) assert.equal(translate(zh), en);
   }
+  const translations = new Set(messages.flat());
   for (const page of ['create', 'dashboard', 'environment', 'integrations', 'projects', 'settings', 'tasks']) {
-    const html = await readFile(new URL(`../../public/${page}/index.html`, import.meta.url), 'utf8');
+    const source = await readFile(new URL(`../../public/${page}/index.html`, import.meta.url), 'utf8');
+    const html = await renderWorkspace(source, page === 'create' ? '/' : '/' + page, identity.version);
     assert.match(html, /<html lang="en">/);
     assert.match(html, /id="language"/);
-    for (const match of html.matchAll(/data-i18n(?:-placeholder|-aria-label|-content)?="([^"]+)"/g)) assert.ok(known.has(match[1]), match[1]);
+    for (const match of html.matchAll(/data-i18n(?:-placeholder|-aria-label|-content)?="([^"]+)"/g)) {
+      assert.ok(translations.has(match[1]), match[1]);
+    }
   }
   for (const items of Object.values(catalog)) for (const item of items) for (const field of ['name', 'detail']) assert.equal(/\p{Script=Han}/u.test(translate(item[field])), false);
 });

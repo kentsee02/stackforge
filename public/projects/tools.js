@@ -213,9 +213,8 @@ export function createProjectToolsPanel({ $, request, post, showMessage, renderO
     draft.error = undefined;
     renderSchedule();
     try {
-      const { token } = await request('/api/state');
       const { projectId, checkId, preview } = draft;
-      const data = await post('/api/tasks/schedule', token, preview ? { mode: 'confirm', projectId, previewId: preview.previewId } :
+      const data = await post('/api/tasks/schedule', preview ? { mode: 'confirm', projectId, previewId: preview.previewId } :
         { mode: 'preview', projectId, checkId, runAt: date.toISOString() }, 12000);
       if (preview) {
         scheduledFor = projectId;

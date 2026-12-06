@@ -1,3 +1,4 @@
+import { request, post } from '/api.js';
 import { setText, setupI18n } from '/i18n.js';
 import { aiConfigurationMessages, aiSettingsChangeKey } from '/local-ai.js';
 import { normalizeTaskNotice, readTaskNoticeMode, taskNoticeKey } from '/task-notices.js';
@@ -61,19 +62,6 @@ const browse = $('settings-browse');
 const directoryForm = $('settings-location-form');
 const locationFeedback = (message, error) => feedback('settings-location-feedback', message, error);
 
-async function request(url, { payload, timeout = 10000, token = state?.token } = {}) {
-  const options = { signal: AbortSignal.timeout(timeout) };
-  if (payload) {
-    options.method = 'POST';
-    options.headers = { 'Content-Type': 'application/json', 'X-StackForge-Token': token };
-    options.body = JSON.stringify(payload);
-  }
-  const response = await fetch(url, options);
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.error || 'Could not update the save location. Try again.');
-  return data;
-}
-
 function updateLocationControls() {
   $('settings-location-fields').disabled = working || !state;
   directory.disabled = !remember.checked;
@@ -92,7 +80,7 @@ async function loadLocation() {
   $('settings-location-retry').hidden = true;
   locationFeedback('Loading save location…');
   try {
-    state = await request('/api/state');
+    state = await request('/api/state', { timeout: 10_000 });
     renderLocation();
     locationFeedback('');
   } catch {
@@ -111,7 +99,7 @@ browse.addEventListener('click', async () => {
   locationFeedback('Choose a folder in the system dialog.');
   try {
     const payload = { initialDir: directory.value.trim() || state.defaultDir, language: document.documentElement.lang };
-    const { path } = await request('/api/desktop/pick-directory', { payload, timeout: 610000 });
+    const { path } = await post('/api/desktop/pick-directory', payload, 610_000);
     if (path) directory.value = path;
     locationFeedback(path ? 'Folder selected. Save to use it for new projects.' : 'Folder selection cancelled.');
   } catch (error) {
@@ -130,7 +118,7 @@ directoryForm.addEventListener('submit', async event => {
   locationFeedback('Saving location settings…');
   try {
     const payload = { rememberDirectory: remember.checked, directory: directory.value.trim() };
-    state.preferences = await request('/api/preferences', { payload });
+    state.preferences = await post('/api/preferences', payload, 10_000);
     renderLocation();
     locationFeedback(state.preferences.rememberDirectory ? 'Location saved on this computer.' : 'Location history cleared. This choice will not be remembered.');
   } catch (error) {
@@ -198,8 +186,7 @@ $('settings-ai-form').addEventListener('submit', async event => {
   updateAiControls();
   aiFeedback('Saving AI settings…');
   try {
-    const { token } = state ?? await request('/api/state');
-    await request('/api/ai/settings', { token, payload: { model }, timeout: 12000 });
+    await post('/api/ai/settings', { model }, 12_000);
     try { localStorage.setItem(aiSettingsChangeKey, crypto.randomUUID()); } catch { /* Other tabs recheck on focus. */ }
     const offline = aiState.status === 'offline';
     aiState = { ...aiState, model, status: model ? 'ready' : offline ? 'offline' : aiState.models.length ? 'unconfigured' : 'empty' };

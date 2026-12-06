@@ -1,3 +1,4 @@
+import { post } from '/api.js';
 import { setText } from '/i18n.js';
 import { labelledMigrationControl, migrationHistoryName, postgresHistoryMessages } from '/projects/migration-history.js';
 import { nativeMigrationControls } from '/projects/native-migration.js';
@@ -23,7 +24,7 @@ const mysqlMessages = {
   connection: 'Could not verify the MySQL connection.'
 };
 
-export function migrationSourcePreview(projectId, source, { request, post, historyTargets = [] }, { adapter, title, reading, rescan, scope, messages, render, tableName }) {
+export function migrationSourcePreview(projectId, source, { historyTargets = [] }, { adapter, title, reading, rescan, scope, messages, render, tableName }) {
   const prefix = source.directory === '.' ? '' : source.directory + '/';
   const relativePath = path => path.startsWith(prefix) ? path.slice(prefix.length) : path;
   const details = document.createElement('details');
@@ -82,7 +83,7 @@ export function migrationSourcePreview(projectId, source, { request, post, histo
   const selected = () => ({ targetId: select.value, schema: schema.value, table: table.value });
   const canMigrate = () => eligible && historyTargets.some(target => target.id === select.value && (target.projectPostgres || target.projectMysql));
   let nativeWorking = false;
-  const native = eligible ? nativeMigrationControls(projectId, source, { request, post }, {
+  const native = eligible ? nativeMigrationControls(projectId, source, {
     selection: selected,
     lock(locked) { nativeWorking = controls.disabled = refresh.disabled = locked; },
     refresh: () => load(select.value, true)
@@ -105,9 +106,8 @@ export function migrationSourcePreview(projectId, source, { request, post, histo
     setText(historyStatus, '');
     setText(status, targetId ? 'Checking migration history…' : reading);
     try {
-      const { token } = await request('/api/state');
       const selection = targetId ? selected() : {};
-      const result = await post('/api/projects/' + projectId + '/database-' + adapter + '-preview', token, { sourceId: source.id, ...selection }, 45000);
+      const result = await post('/api/projects/' + projectId + '/database-' + adapter + '-preview', { sourceId: source.id, ...selection }, 45000);
       const { database, ...preview } = result;
       lastPreview = preview;
       form.hidden = result.status !== 'ready' || !historyTargets.length;

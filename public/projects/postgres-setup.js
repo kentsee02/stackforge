@@ -26,7 +26,7 @@ const messages = {
   'environment-conflict': 'StackForge could not verify that Prisma and the project use the same database URL. Check the environment configuration.'
 };
 
-export function createPostgresSetup({ $, post, request, state, renderPage, reload, edit, canDevelop, openDevelopment }) {
+export function createPostgresSetup({ $, post, state, renderPage, reload, edit, canDevelop, openDevelopment }) {
   const el = suffix => $('postgres-setup-' + suffix);
   let current, result, busy = false;
 
@@ -82,14 +82,13 @@ export function createPostgresSetup({ $, post, request, state, renderPage, reloa
     render();
     renderPage();
     try {
-      const { token } = await request('/api/state');
       const endpoint = `/api/projects/${current.projectId}/database-postgres-setup`;
-      const next = await post(endpoint, token, payload, 145_000);
+      const next = await post(endpoint, payload, 145_000);
       if (mode === 'save') {
         current.requirement = await reload(current.requirement.id) ?? current.requirement;
         current.configured = true;
         el('password').value = '';
-        show(await post(endpoint, token, { mode: 'inspect', requirementId: current.requirement.id }, 45_000));
+        show(await post(endpoint, { mode: 'inspect', requirementId: current.requirement.id }, 45_000));
       } else show(next);
     } catch (error) {
       result = undefined;

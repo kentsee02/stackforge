@@ -1,3 +1,4 @@
+import { request, post } from './api.js';
 import { setText } from '/i18n.js';
 
 export const aiSettingsChangeKey = 'stackforge.ai-settings-changed';
@@ -8,13 +9,6 @@ export const aiConfigurationMessages = {
   missing: 'The saved AI model is unavailable. Choose another model.',
   unknown: 'Could not check local AI settings. Open settings and try again.'
 };
-
-async function json(url, options) {
-  const response = await fetch(url, options);
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.error ?? 'The local AI request failed.');
-  return data;
-}
 
 export function aiElement(tag, message, className) {
   const element = document.createElement(tag);
@@ -72,7 +66,7 @@ export function localAi(panel, kind, readInput, render) {
     setText(status, 'Checking local AI settings…');
     renderControls();
     try {
-      const next = await json('/api/ai/settings', { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]) });
+      const next = await request('/api/ai/settings', { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]) });
       if (pending === controller) configuration = next;
     } catch {
       if (pending === controller) configuration = { status: 'unknown' };
@@ -105,10 +99,7 @@ export function localAi(panel, kind, readInput, render) {
     setText(status, 'Waiting for the local model…');
     renderControls();
     try {
-      const { token } = await json('/api/state', { signal: controller.signal });
-      const data = await json('/api/ai/' + kind, { method: 'POST', signal: controller.signal,
-        headers: { 'Content-Type': 'application/json', 'X-StackForge-Token': token },
-        body: JSON.stringify({ ...input, locale: document.documentElement.lang }) });
+      const data = await post('/api/ai/' + kind, { ...input, locale: document.documentElement.lang }, null, controller.signal);
       if (pending !== controller) return;
       render(result, data);
       setText(status, 'AI suggestions are ready for review.');

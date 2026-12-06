@@ -1,6 +1,6 @@
 # StackForge Architecture & Modular Design Specification
 
-- Specification version 1.3 at StackForge v0.81.0
+- Specification version 1.4 at StackForge v0.82.0
 - Historical regression baseline [StackForge v0.32.0](docs/PRODUCT-BASELINE-v0.32.0.md)
 - Implementation map [StackForge code map](docs/CODE-MAP.md)
 - Work and verification [Architecture refactor checklist](docs/REFACTOR-CHECKLIST.md)
@@ -81,7 +81,7 @@ The Environment page lists local tools visible to the StackForge process, the ve
 
 ### 3.4 Databases
 
-The database module owns requirements, server and database targets, connections, project bindings, initialization, migration approvals, and backups. It interprets provider capabilities and verifies ownership before protected actions.
+The database module owns requirements, server and database targets, connections, project bindings, initialization, migration approvals, and backups. It interprets provider capabilities and verifies ownership before protected actions. Its workflow entry point composes discovery, binding verification, Compose lifecycle, migration, initialization, resource, and archive modules. Database writes and transfers share one operation registry for mutual exclusion, task status, cancellation, and shutdown.
 
 #### 3.4.1 Discovery and resource identity
 
@@ -237,6 +237,8 @@ Separate persisted settings and records, live state, discovery observations, and
 ## 8. Frontend architecture
 
 The web app has seven main entry points. The launcher opens `/dashboard`, the workspace overview. `/` is **Create project**, including templates and creation task history. `/projects` is **Projects**, including import, clone, and project details. `/tasks` shows active work and recent task outcomes across projects. `/environment` checks local tools, versions and executable paths. `/integrations` shows Git, GitHub, Docker, and desktop integration status. `/settings` manages workspace preferences. Dependencies, startup, Git status, checks, and database controls are presented in the selected project. File previews describe generated output on the creation page.
+
+The server renders shared sidebar and top bar fragments before sending each page. The browser uses one API client for requests, JSON writes, and archive transfers. The client keeps the write token in page memory. When the server flags an outdated token before dispatching a write, the client refreshes it and retries once. New shared navigation labels use English catalog keys, and localization still recognizes older keys and messages.
 
 Render server capabilities and operation states with accurate labels. Keep runtime status, server reachability, database existence, connection status, and migration status distinct. Use structured results where available and localize their presentation. Preserve runtime English and Chinese switching, trusted custom commands, and exact-target confirmations.
 

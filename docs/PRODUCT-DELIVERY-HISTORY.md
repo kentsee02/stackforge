@@ -2,6 +2,12 @@
 
 This archive preserves release work and regression notes. Current priorities are in the [product backlog](PRODUCT-BACKLOG.md). Reproducible adapter cases are in the [migration test matrix](MIGRATION-TEST-CASES.md).
 
+## v0.82.0 Shared workspace and database workflows
+
+- Use the same sidebar and top bar across the seven workspace pages. Preserve the active navigation link, the creation page requirements, and the language selector on each page.
+- Route browser requests and database archive transfers through one client. Reuse the local write token in memory. Refresh and retry once when the server rejects an outdated token before running the requested operation.
+- Split the database workflow and Projects panel by responsibility. Keep transfers and writes under one operation registry, and retain target verification, approval, and confirmation rules. [Code map](CODE-MAP.md)
+
 ## v0.81.0 Checked contracts and module boundaries
 
 - Declare HTTP methods, bodies, and operation guards at each route. Keep the existing local write authorization and database archive checks in the corresponding request flow.
