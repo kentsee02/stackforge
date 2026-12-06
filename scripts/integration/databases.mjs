@@ -14,7 +14,7 @@ import { remoteSession } from '../../src/database/adapters/remote.mjs';
 import { localTransferSession } from '../../src/database/adapters/local-transfer.mjs';
 import { discoverDatabases } from '../../src/database/discovery.mjs';
 import { databaseResource } from '../../src/database/registry.mjs';
-import { ProjectOperations } from '../../src/projects/project-operations.mjs';
+import { ProjectDatabase } from '../../src/database/docker/project-database.mjs';
 import { directoryIdentity } from '../../src/platform/project-identity.mjs';
 import { databaseResources } from '../../src/database/resources.mjs';
 import { DatabaseRegistry } from '../../src/database/registry.mjs';
@@ -164,33 +164,33 @@ async function composeRoundTrip(engine) {
   const service = (key, volume) => `  ${key}:\n    image: ${pg ? 'postgres:17' : 'mysql:8.4'}\n    environment:\n      ${environment}\n    volumes:\n      - ${volume}:${pg ? '/var/lib/postgresql/data' : '/var/lib/mysql'}\n`;
   await writeFile(file, `name: ${name}\nservices:\n${service('db', 'data')}${service('second', 'second_data')}volumes:\n  data:\n  second_data:\n`);
   composeFixtures.push({ name, root });
-  const operations = new ProjectOperations();
+  const projectDatabase = new ProjectDatabase(run);
   const project = { id: name, path: root, name, unmanaged: true, folderIdentity: directoryIdentity(await lstat(root, { bigint: true })) };
   const { requirements } = await discoverDatabases(project);
   const selection = requirements.find(item => item.key === 'db' && item.engine === engine);
   const second = requirements.find(item => item.key === 'second' && item.engine === engine);
   const { binding, instance } = databaseResource(project, selection);
   const selectedBinding = { ...binding, instance, selection };
-  await assert.rejects(operations.databaseTarget(project), /Choose an official/);
-  assert.equal((await operations.databaseTarget(project, undefined, undefined, selection)).container, undefined);
-  await operations.changeDatabase(project, 'database-start', undefined, { databaseSelection: selection });
-  const target = await operations.databaseTarget(project, undefined, undefined, selection);
-  assert.equal((await operations.databaseTarget(project, undefined, undefined, second)).container, undefined);
+  await assert.rejects(projectDatabase.databaseTarget(project), /Choose an official/);
+  assert.equal((await projectDatabase.databaseTarget(project, undefined, undefined, selection)).container, undefined);
+  await projectDatabase.changeDatabase(project, 'database-start', undefined, { databaseSelection: selection });
+  const target = await projectDatabase.databaseTarget(project, undefined, undefined, selection);
+  assert.equal((await projectDatabase.databaseTarget(project, undefined, undefined, second)).container, undefined);
   assert.equal(target.container.status, 'running');
   for (let attempt = 0; !await databaseReady({ ...target, command: run, container: target.container.id }); attempt++) {
     if (attempt > 100) throw new Error('Compose database did not become ready.');
     await delay(500);
   }
   const registry = new DatabaseRegistry();
-  const resources = databaseResources({ registry, directory: fixtures, operations });
+  const resources = databaseResources({ registry, directory: fixtures, projectDatabase });
   const dump = await resources.backup(project, selectedBinding);
   assert.equal(registry.value.backups[0].checksum, dump.metadata.checksum);
   const preview = await resources.preview(project, selectedBinding, undefined, dump.data);
   assert.equal(preview.name, name + '/db');
   assert.equal((await resources.restore(project, selectedBinding, undefined, dump.data, preview.id, preview.name)).restored, true);
-  await operations.changeDatabase(project, 'database-stop', undefined, { databaseSelection: selection });
-  assert.equal((await operations.databaseTarget(project, undefined, undefined, selection)).container.status, 'exited');
-  assert.equal((await operations.databaseTarget(project, undefined, undefined, second)).container, undefined);
+  await projectDatabase.changeDatabase(project, 'database-stop', undefined, { databaseSelection: selection });
+  assert.equal((await projectDatabase.databaseTarget(project, undefined, undefined, selection)).container.status, 'exited');
+  assert.equal((await projectDatabase.databaseTarget(project, undefined, undefined, second)).container, undefined);
   console.log(engine + ' Compose with two services verified target selection, volume, start, backup, restore and stop');
 }
 

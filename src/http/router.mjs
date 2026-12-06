@@ -1,0 +1,127 @@
+// @ts-check
+import { send } from './response.mjs';
+import { limitRequestBody } from './request-deadline.mjs';
+
+/** @typedef {import('node:http').IncomingMessage} IncomingMessage */
+/** @typedef {import('node:http').ServerResponse} ServerResponse */
+/** @typedef {'creation' | 'clone' | 'removals' | 'workspace'} RouteGuard */
+/** @typedef {{ req: IncomingMessage, res: ServerResponse, url: URL, params: string[] }} RequestContext */
+/** @typedef {RequestContext & { payload: Record<string, unknown> }} JsonContext */
+/** @template T @typedef {(context: T) => unknown} Handle */
+/** @typedef {{ method: 'GET', path: string | RegExp, handle: Handle<RequestContext>, early: boolean }} ReadRoute */
+/** @typedef {{ method: 'POST', path: string | RegExp, input: 'json', handle: Handle<JsonContext>, before?: RouteGuard[], after?: RouteGuard[] }} JsonRoute */
+/** @typedef {{ method: 'POST', path: string | RegExp, input: 'stream', contentType: string, extendedTimeout: boolean, handle: Handle<RequestContext> }} StreamRoute */
+/** @typedef {ReadRoute | JsonRoute | StreamRoute} Route */
+
+/** @returns {RegExp} @param {string} action */
+export function projectPath(action) {
+  // Internal action names are literal segments, including archive subpaths.
+  return new RegExp('^/api/projects/([^/]+)/' + action.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$');
+}
+
+/** @param {string | RegExp} path @param {Handle<RequestContext>} handle @returns {ReadRoute} */
+export function get(path, handle, { early = false } = {}) {
+  return { method: 'GET', path, handle, early };
+}
+
+/** @param {string | RegExp} path @param {Handle<JsonContext>} handle @param {{before?: RouteGuard[], after?: RouteGuard[]}} [guards] @returns {JsonRoute} */
+export function post(path, handle, guards = {}) {
+  return { method: 'POST', path, input: 'json', handle, ...guards };
+}
+
+/** @param {string | RegExp} path @param {string} contentType @param {Handle<RequestContext>} handle @returns {StreamRoute} */
+export function stream(path, contentType, handle, { extendedTimeout = false } = {}) {
+  return { method: 'POST', path, input: 'stream', contentType, extendedTimeout, handle };
+}
+
+/** @param {Route[]} routes @param {string | undefined} method @param {string} pathname */
+function match(routes, method, pathname) {
+  for (const route of routes) {
+    if (route.method !== method) continue;
+    if (typeof route.path === 'string') {
+      if (route.path === pathname) return { route, params: [] };
+    } else {
+      const segments = route.path.exec(pathname);
+      if (segments) return { route, params: segments.slice(1) };
+    }
+  }
+  return { route: undefined, params: [] };
+}
+
+/**
+ * @param {object} options
+ * @param {Route[]} options.routes
+ * @param {string} options.token
+ * @param {number} options.ordinaryTimeout
+ * @param {number} options.archiveTimeout
+ * @param {() => Promise<unknown>} options.ready
+ * @param {() => boolean} options.closing
+ * @param {Record<RouteGuard, () => string | undefined>} options.guards
+ * @param {(res: ServerResponse, pathname: string) => Promise<boolean>} options.serveAsset
+ * @returns {(req: IncomingMessage, res: ServerResponse) => Promise<unknown>}
+ */
+export function createRequestHandler({ routes, token, ordinaryTimeout, archiveTimeout, ready, closing, guards, serveAsset }) {
+  /** @param {RouteGuard[]} [names] */
+  function blocked(names = []) {
+    for (const name of names) {
+      const message = guards[name]();
+      if (message) return message;
+    }
+  }
+
+  return async (req, res) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+    const { host, origin } = req.headers;
+    const validHosts = [`127.0.0.1:${req.socket.localPort}`, `localhost:${req.socket.localPort}`];
+    if (!host || !validHosts.includes(host)) return send(res, 403, { error: '只允许从本机地址访问。' });
+    try {
+      const url = new URL(req.url ?? '/', 'http://' + host);
+      const { route, params } = match(routes, req.method, url.pathname);
+      const context = { req, res, url, params };
+      const contentType = route?.method === 'POST' && route.input === 'stream' ? route.contentType : 'application/json';
+      const authorized = (!origin || origin === 'http://' + host) && req.headers['x-stackforge-token'] === token &&
+        req.headers['content-type']?.split(';')[0] === contentType;
+      const extended = authorized && route?.method === 'POST' && route.input === 'stream' && route.extendedTimeout;
+      limitRequestBody(req, res, extended ? archiveTimeout : ordinaryTimeout);
+      if (route?.method === 'GET' && route.early) return await route.handle(context);
+
+      await ready();
+      if (res.writableEnded || res.destroyed) return;
+      if (!route) {
+        if (req.method === 'GET' && await serveAsset(res, url.pathname)) return;
+        return send(res, 404, { error: '页面不存在。' });
+      }
+      if (route.method === 'GET') return await route.handle(context);
+      if (!authorized) return send(res, 403, { error: '请求来源无效，请刷新本机页面后重试。' });
+      if (route.input === 'stream') return await route.handle(context);
+
+      const before = blocked(route.before);
+      if (before) return send(res, 409, { error: before });
+      /** @type {Buffer[]} */
+      const chunks = [];
+      let size = 0;
+      for await (const chunk of req) {
+        size += chunk.length;
+        if (size > 16_384) return send(res, 413, { error: '请求内容过大。' });
+        chunks.push(chunk);
+      }
+      if (closing()) return send(res, 409, { error: 'StackForge is shutting down.' });
+
+      /** @type {Record<string, unknown>} */
+      let payload;
+      try {
+        payload = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+        if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new Error();
+      } catch { return send(res, 400, { error: 'Invalid JSON request.' }); }
+      const after = blocked(route.after);
+      if (after) return send(res, 409, { error: after });
+      return await route.handle({ ...context, payload });
+    } catch {
+      if (res.writableEnded || res.destroyed) return;
+      if (res.headersSent) return res.destroy();
+      return send(res, 500, { error: 'StackForge could not complete this request. Try again.' });
+    }
+  };
+}

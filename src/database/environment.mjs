@@ -2,34 +2,21 @@ import { constants } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { lstat, open, realpath, rename, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join, relative, resolve, sep } from 'node:path';
+import { join, relative, resolve, sep } from 'node:path';
 import { parseEnv } from 'node:util';
 import { databaseConnectionValue, databaseKey, discoverDatabases, environmentRevision } from './discovery.mjs';
 import { resolveStartup } from '../projects/project-startup.mjs';
-import { run, throwIfCancelled } from '../platform/process.mjs';
+import { throwIfCancelled } from '../platform/process.mjs';
+import { verifyGit } from '../platform/git.mjs';
 
 const missing = 'Rescan and choose a missing database connection variable.';
 const unsafeFile = 'The project environment file could not be safely edited.';
 const existing = 'This variable is already configured. Rescan database configuration.';
-const gitProtection = 'To save here, ensure Git ignores this environment file and that the file is untracked.';
 const editChanged = 'The stored connection changed. Rescan before editing it.';
 const readStat = file => lstat(file, { bigint: true }).catch(error => {
   if (error.code !== 'ENOENT') throw error;
 });
 const sameFile = (a, b) => a && b && a.ino !== 0n && a.ino === b.ino && a.dev === b.dev && a.birthtimeNs === b.birthtimeNs;
-
-export async function verifyGit(folder, file) {
-  let parent = folder;
-  while (!await readStat(join(parent, '.git'))) {
-    const next = dirname(parent);
-    if (next === parent) return;
-    parent = next;
-  }
-  const env = { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key))), LC_ALL: 'C' };
-  try { await run('git', ['check-ignore', '--quiet', '--', file], { cwd: folder, env, timeout: 5000 }); }
-  catch { throw new Error(gitProtection); }
-  return parent;
-}
 
 async function readEnvironment(file, stat) {
   if (!stat) return '';

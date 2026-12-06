@@ -7,7 +7,7 @@ import { defaultPorts, projectPathKey } from './project-config.mjs';
 import { commandDiagnostic } from './project-diagnostics.mjs';
 import { resolveStartup } from './project-startup.mjs';
 import { developmentScript, inspectRecordedProject } from './project-folder.mjs';
-import { addProjectLogSecrets, databaseRedactor, redactedProcessOutput } from '../database/security/secrets.mjs';
+import { addProjectLogSecrets, databaseRedactor, redactedProcessOutput } from '../platform/log-redaction.mjs';
 
 export { developmentScript, inspectRecordedProject, projectDirectory, readProjectFolder, recordedProjectChanged } from './project-folder.mjs';
 

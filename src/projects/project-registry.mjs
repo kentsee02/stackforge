@@ -4,7 +4,8 @@ import { absoluteDirectory, locationExists } from '../platform/paths.mjs';
 import { directoryIdentity, sameDirectory } from '../platform/project-identity.mjs';
 import { detectFrameworks } from './detection/project-services.mjs';
 import { verifyClone } from './project-clone.mjs';
-import { importedProject, projectPathKey } from './project-config.mjs';
+import { projectPathKey } from './project-config.mjs';
+import { importedProject } from './project-record.mjs';
 import { developmentScript, inspectRecordedProject, projectDirectory, readProjectFolder } from './project-folder.mjs';
 
 export function createProjectRegistry({ projectConfig, generatedProjects, isProjectBusy, isProjectRunning,

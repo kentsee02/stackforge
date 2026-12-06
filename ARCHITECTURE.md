@@ -1,6 +1,6 @@
 # StackForge Architecture & Modular Design Specification
 
-- Specification version 1.2 at StackForge v0.80.0
+- Specification version 1.3 at StackForge v0.81.0
 - Historical regression baseline [StackForge v0.32.0](docs/PRODUCT-BASELINE-v0.32.0.md)
 - Implementation map [StackForge code map](docs/CODE-MAP.md)
 - Work and verification [Architecture refactor checklist](docs/REFACTOR-CHECKLIST.md)
@@ -53,6 +53,12 @@ Composition root -> HTTP adapters, application workflows, infrastructure impleme
 - **Infrastructure** provides filesystem, process, Git, Docker, database, credential storage, and persistence implementations.
 
 Use focused modules and explicit dependencies where a workflow crosses a boundary. The layers describe responsibilities and dependency direction. Their names need not appear in every module's directory tree.
+
+Projects and Generation receive database capabilities from the composition root. Databases can read project identity and discovery evidence. Project operations track task state, while database workflows select and verify the actual Compose resources. Platform helpers are independent of application modules. The source dependency check enforces these directions and detects cycles.
+
+HTTP route declarations identify the method, path, body handling, and applicable operation guards. The request dispatcher enforces loopback access and write authorization. Verified archive previews and restores use a bounded upload deadline. Archive handlers retain their target, staging, and transfer checks.
+
+Checked JSDoc contracts cover project records, recorded folder identities, database resource bindings, initialization plans, and HTTP dispatch. Type checking uses development dependencies and emits no files.
 
 ## 3. Module responsibilities
 

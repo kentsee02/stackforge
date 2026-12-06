@@ -1,5 +1,4 @@
 import { composeDatabase, hasNodeBackend } from '../generation/catalog.mjs';
-import { discoverDatabases } from '../database/discovery.mjs';
 import { findPathExecutable } from '../platform/paths.mjs';
 import { portAvailable } from '../platform/ports.mjs';
 import { defaultPorts } from './project-config.mjs';
@@ -47,7 +46,7 @@ function databaseChecks({ requirements, limited, connections }) {
   return items;
 }
 
-export async function startupPreflight(project, { runtime, operations, ports, findTool = findPathExecutable, probePort = portAvailable }) {
+export async function startupPreflight(project, { runtime, operations, ports, discoverDatabases, findTool = findPathExecutable, probePort = portAvailable }) {
   let identity, folder;
   try {
     ({ identity } = await resolveStartup(project, []));

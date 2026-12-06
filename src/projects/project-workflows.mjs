@@ -1,4 +1,3 @@
-import { databaseDockerEnvironment } from '../database/docker/compose.mjs';
 import { composeDatabase } from '../generation/catalog.mjs';
 import { detectFrameworks } from './detection/project-services.mjs';
 import { validatePorts } from './project-config.mjs';
@@ -24,7 +23,7 @@ export class ProjectActionError extends Error {
 }
 
 export function createProjectWorkflows({ projectConfig, operations, runtime, removals, configWrites, removeProject,
-  databaseBusy, chooseDatabase, recordDatabase, recordActivity, verifyDeletion, syncDatabaseBindings, openProject }) {
+  databaseBusy, runDatabaseAction, launcherEnvironment, discoverDatabases, recordDatabase, recordActivity, syncDatabaseBindings, openProject }) {
   async function saveSettings(project, work) {
     const saving = work();
     configWrites.set(project.path, saving);
@@ -96,13 +95,12 @@ export function createProjectWorkflows({ projectConfig, operations, runtime, rem
     try {
       const target = action === 'run-check' ? { ...project, customChecks: projectConfig.checks(project) } : project;
       const activity = action === 'run-check' && typeof payload.check === 'string' ? 'check-' + payload.check.split(':').at(-1) : action;
-      operations.start(target, action, projectConfig.ports(project), {
-        checkId: payload.check, installPlanId: detectedInstall ? payload.planId : undefined, confirmVolume: payload.confirmVolume, activity,
+      const ports = projectConfig.ports(project);
+      operations.start(target, action, {
+        checkId: payload.check, installPlanId: detectedInstall ? payload.planId : undefined, activity,
         ...(scheduled && { taskId: scheduled.id, approval: scheduled.approval }),
-        chooseDatabase: ['database-start', 'database-stop'].includes(action) && payload.bindingId !== undefined ?
-          () => chooseDatabase(project, payload.bindingId) : undefined,
-        record: scheduled?.record ?? (isDatabaseAction ? recordDatabase(project, action) : recordActivity(project, activity)),
-        verifyDeletion: action === 'database-delete' ? target => verifyDeletion(project, target) : undefined
+        runDatabase: isDatabaseAction ? options => runDatabaseAction(project, action, ports, payload, options) : undefined,
+        record: scheduled?.record ?? (isDatabaseAction ? recordDatabase(project, action) : recordActivity(project, activity))
       });
       return operations.status(project, true);
     } catch (error) { throw new ProjectActionError(error.message); }
@@ -112,11 +110,7 @@ export function createProjectWorkflows({ projectConfig, operations, runtime, rem
     try {
       if (action === 'start') {
         const ports = projectConfig.ports(project);
-        runtime.start(project, ports, !project.unmanaged && composeDatabase(project.database) ? async signal => {
-          const target = await operations.databaseTarget(project, ports, signal);
-          await target.verifyLauncher();
-          return { ...databaseDockerEnvironment(), COMPOSE_FILE: target.config.composeFile };
-        } : undefined);
+        runtime.start(project, ports, !project.unmanaged && composeDatabase(project.database) ? signal => launcherEnvironment(project, ports, signal) : undefined);
       } else runtime.stop(project);
       return runtime.status(project);
     } catch (error) {
@@ -128,11 +122,11 @@ export function createProjectWorkflows({ projectConfig, operations, runtime, rem
     if (active(runtime.status(project).status)) throw new ProjectActionError('Stop the project before preparing the clone.');
     return saveSettings(project, async () => {
       const ports = projectConfig.ports(project);
-      const plan = await previewClonePreparation(project, { runtime, operations, ports });
+      const plan = await previewClonePreparation(project, { runtime, operations, ports, discoverDatabases });
       if (payload.planId !== plan.planId) throw new Error('The preparation plan changed. Review it again.');
       if (plan.items.some(item => item.status === 'attention')) throw new Error('Resolve the preparation checks that need attention.');
       if (plan.terms && payload.acceptSqlServerTerms !== true) throw new Error('Accept the SQL Server Developer license terms.');
-      operations.start(project, 'prepare', ports, {
+      operations.start(project, 'prepare', {
         record: recordActivity(project, 'install'),
         prepare: {
           ...(plan.createEnvironment && { write: signal => writeCloneEnvironment(project, signal) }),

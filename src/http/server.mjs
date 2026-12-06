@@ -23,19 +23,22 @@ import { createProjectRegistry } from '../projects/project-registry.mjs';
 import { createProjectRemoval } from '../projects/project-removal.mjs';
 import { createProjectQueries } from '../projects/project-queries.mjs';
 import { discoverDatabases } from '../database/discovery.mjs';
+import { ProjectDatabase } from '../database/docker/project-database.mjs';
+import { hasImportedCompose } from '../database/docker/imported-database.mjs';
 import { createDatabaseWorkflows } from '../database/workflows.mjs';
 import { serveAsset } from './assets.mjs';
 import { createDatabaseRoutes } from './database-routes.mjs';
-import { isArchiveUpload } from './database-archive-routes.mjs';
 import { createProjectWorkflows } from '../projects/project-workflows.mjs';
 import { prepareProjectCheck } from '../projects/project-tools.mjs';
 import { createScheduledChecks } from '../projects/scheduled-checks.mjs';
-import { createProjectRoutes, matchProjectAction } from './project-routes.mjs';
+import { createProjectRoutes } from './project-routes.mjs';
 import { createGenerationRoutes } from './generation-routes.mjs';
 import { createTaskRoutes } from './task-routes.mjs';
+import { createAiRoutes } from './ai-routes.mjs';
+import { createRequestHandler, get, post } from './router.mjs';
 import { dashboardSnapshot } from './dashboard.mjs';
 import { send } from './response.mjs';
-import { archiveRequestTimeout, limitRequestBody, standardRequestTimeout } from './request-deadline.mjs';
+import { archiveRequestTimeout, standardRequestTimeout } from './request-deadline.mjs';
 import { aiAdvice } from '../ai/advice.mjs';
 import { localOllama } from '../ai/local-model.mjs';
 
@@ -52,7 +55,8 @@ export function createApp({
   publish = retryPublication, clone = cloneGithub, defaultDir = defaultProjectsDirectory(),
   stateDir = resolve(root, '.stackforge/jobs'), settingsFile = stateDir ? join(dirname(stateDir), 'settings.json') : false,
   desktop = createDesktop(), integrations = createIntegrationChecks({ desktop }),
-  runtime = new ProjectRuntime(), operations = new ProjectOperations(), localDatabase = {}, databaseAdapters = {},
+  runtime = new ProjectRuntime(), operations = new ProjectOperations(),
+  projectDatabase = new ProjectDatabase(operations.command), localDatabase = {}, databaseAdapters = {},
   scheduledCheckOptions = {}, localModel = localOllama(), requestTimeouts = {}
 } = {}) {
   const token = randomBytes(32).toString('hex');
@@ -66,7 +70,8 @@ export function createApp({
   let closing = false;
   const managedProjects = () => projects.list();
   const ai = aiAdvice(localModel, managedProjects);
-  const database = createDatabaseWorkflows({ stateDir, operations, databaseAdapters, projectConfig, managedProjects,
+  const database = createDatabaseWorkflows({ stateDir, projectDatabase, projectOperationActive: project => operations.active(project),
+    databaseAdapters, projectConfig, managedProjects,
     runtime, removals, configWrites, localDatabase, isClosing: () => closing });
   const databaseRoutes = createDatabaseRoutes({ database, managedProjects, runtime });
   const isProjectBusy = project => removals.has(project.path) || configWrites.has(project.path) ||
@@ -84,8 +89,8 @@ export function createApp({
     guardDevelopmentRemoval: database.guardDevelopmentRemoval });
 
   const execute = createProjectWorkflows({ projectConfig, operations, runtime, removals, configWrites, removeProject,
-    databaseBusy: database.blocksProjectAction, chooseDatabase: database.selectedCompose, recordDatabase: database.record, recordActivity: activity.begin,
-    verifyDeletion: database.verifyDeletion, syncDatabaseBindings: database.scan,
+    databaseBusy: database.blocksProjectAction, runDatabaseAction: database.runProjectAction, launcherEnvironment: database.launcherEnvironment,
+    discoverDatabases, recordDatabase: database.record, recordActivity: activity.begin, syncDatabaseBindings: database.scan,
     openProject: (...args) => desktop.openProject(...args) });
   const scheduledChecks = createScheduledChecks({ ...scheduledCheckOptions, directory: stateDir && join(dirname(stateDir), 'scheduled-checks'),
     projects: managedProjects,
@@ -97,132 +102,60 @@ export function createApp({
       return execute(current, 'run-check', { check: task.checkId }, { id: task.id, approval: task.approval, record });
     } });
   const queries = createProjectQueries({ projects, projectConfig, operations, runtime, removals, databaseOperation: database.operation,
-    activity: activity.recent, databaseActivity: database.activity, inspectEnvironment, version: identity.version,
+    activity: activity.recent, databaseActivity: database.activity, hasImportedCompose, discoverDatabases, inspectEnvironment, version: identity.version,
     scheduledActivity: async project => ({ entries: (await scheduledChecks.snapshot(project.id)).history }) });
-  const projectRoutes = createProjectRoutes({ projects, queries, databaseRoutes, removals, ai,
-    isCreatingProject: () => jobs.busy, clone, execute, redact: database.redact });
+  const projectRoutes = createProjectRoutes({ projects, queries, databaseRoutes, ai, clone, execute, redact: database.redact });
   const generationRoutes = createGenerationRoutes({ jobs, check, desktop });
   const taskRoutes = createTaskRoutes({ projects: managedProjects, jobs, operations, database, activity, scheduledChecks });
 
-  function authorized(req, contentType) {
-    const origin = req.headers.origin;
-    return (!origin || origin === `http://${req.headers.host}`) && req.headers['x-stackforge-token'] === token &&
-      req.headers['content-type']?.split(';')[0] === contentType;
-  }
+  const routes = [
+    get('/api/identity', ({ res }) => send(res, 200, identity), { early: true }),
+    get('/api/state', async ({ res }) => send(res, 200, {
+      catalog, token, defaultDir, node: process.version, platform: process.platform, version: identity.version,
+      jobs: jobs.list(), preferences: settings.value, desktop: await desktop.capabilities()
+    })),
+    get('/api/tasks', ({ res }) => taskRoutes.list(res)),
+    get('/api/environment', async ({ res }) => send(res, 200, await inspectEnvironment())),
+    get('/api/integrations', async ({ res }) => send(res, 200, await integrations.inspect())),
+    get('/api/dashboard', async ({ res }) => send(res, 200, await dashboardSnapshot({
+      projects: queries.overview, databases: database.overview, tasks: taskRoutes.snapshot
+    }))),
+    post('/api/tasks/cancel', ({ res, payload }) => taskRoutes.cancel(res, payload)),
+    post('/api/tasks/schedule', ({ res, payload }) => taskRoutes.schedule(res, payload)),
+    post('/api/integrations/github', async ({ res }) => send(res, 200, await integrations.verifyGithub())),
+    post('/api/preferences', async ({ res, payload }) => {
+      try { return send(res, 200, await settings.save(payload)); }
+      catch (error) { return send(res, 400, { error: error.message }); }
+    }),
+    post('/api/desktop/pick-directory', async ({ res, payload }) => {
+      const controller = new AbortController();
+      res.once('close', () => { if (!res.writableEnded) controller.abort(); });
+      try {
+        const path = await desktop.pickDirectory(payload.initialDir || defaultDir, {
+          language: payload.language, signal: controller.signal
+        });
+        return send(res, 200, { path });
+      } catch (error) { return send(res, 400, { error: error.message }); }
+    }, { before: ['creation'] }),
+    ...createAiRoutes({ ai, localModel, settings }),
+    ...projectRoutes.routes,
+    ...databaseRoutes.archive,
+    ...generationRoutes
+  ];
+  const guards = {
+    creation: () => jobs.busy ? '已有任务正在执行，请等待或取消。' : undefined,
+    clone: () => projectRoutes.cloning ? 'Wait for the GitHub clone to finish.' : undefined,
+    removals: () => {
+      if (removals.size) return [...removals.values()].some(removal => removal.moving)
+        ? 'Wait for the project to finish moving to the trash.' : 'Wait for StackForge to finish its current task.';
+    },
+    workspace: () => jobs.busy || removals.size ? 'Wait for StackForge to finish its current task.' : undefined
+  };
   const ordinaryTimeout = requestTimeouts.standard ?? standardRequestTimeout;
   const archiveTimeout = requestTimeouts.archive ?? archiveRequestTimeout;
-  const server = createServer({ headersTimeout: ordinaryTimeout, requestTimeout: archiveTimeout }, async (req, res) => {
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Referrer-Policy', 'no-referrer');
-    res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
-    const validHosts = [`127.0.0.1:${req.socket.localPort}`, `localhost:${req.socket.localPort}`];
-    if (!validHosts.includes(req.headers.host)) return send(res, 403, { error: '只允许从本机地址访问。' });
-    try {
-      const url = new URL(req.url, `http://${req.headers.host}`);
-      const archiveUpload = req.method === 'POST' && isArchiveUpload(url.pathname)
-        && authorized(req, 'application/octet-stream');
-      limitRequestBody(req, res, archiveUpload ? archiveTimeout : ordinaryTimeout);
-      if (req.method === 'GET' && url.pathname === '/api/identity') return send(res, 200, identity);
-      await Promise.all([jobs.ready, settings.ready, projectConfig.ready]);
-      if (res.writableEnded || res.destroyed) return;
-      if (req.method === 'GET' && url.pathname === '/api/state') return send(res, 200, { catalog, token, defaultDir, node: process.version, platform: process.platform, version: identity.version, jobs: jobs.list(), preferences: settings.value, desktop: await desktop.capabilities() });
-      if (req.method === 'GET' && url.pathname === '/api/tasks') return await taskRoutes.list(res);
-      if (req.method === 'GET' && url.pathname === '/api/environment') return send(res, 200, await inspectEnvironment());
-      if (req.method === 'GET' && url.pathname === '/api/integrations') return send(res, 200, await integrations.inspect());
-      if (req.method === 'GET' && url.pathname === '/api/ai/models') {
-        try { return send(res, 200, { models: await ai.models() }); }
-        catch (error) { return send(res, 409, { error: error.message }); }
-      }
-      if (req.method === 'GET' && url.pathname === '/api/ai/settings') {
-        const model = settings.value.aiModel ?? null;
-        const withModels = url.searchParams.get('models') === '1';
-        if (!model && !withModels) return send(res, 200, { model, status: 'unconfigured' });
-        try {
-          const models = await ai.models();
-          let status = models.length ? 'unconfigured' : 'empty';
-          if (model) {
-            try { await localModel.verify(model, undefined, models); status = 'ready'; }
-            catch { status = 'missing'; }
-          }
-          return send(res, 200, { model, status, ...(withModels && { models }) });
-        } catch {
-          return send(res, 200, { model, status: 'offline', ...(withModels && { models: [] }) });
-        }
-      }
-      if (req.method === 'GET' && url.pathname === '/api/dashboard') {
-        return send(res, 200, await dashboardSnapshot({ projects: queries.overview, databases: database.overview, tasks: taskRoutes.snapshot }));
-      }
-      if (req.method === 'GET' && await projectRoutes.get(res, url)) return;
-      if (req.method === 'POST' && await databaseRoutes.archive(req, res, url.pathname, authorized)) return;
-      if (req.method === 'GET' && generationRoutes.get(res, url)) return;
-      const projectAction = matchProjectAction(url.pathname);
-      const aiAction = /^\/api\/ai\/(diagnosis|stack|startup)$/.exec(url.pathname)?.[1];
-      if (req.method === 'POST' && (projectAction || aiAction || ['/api/ai/settings', '/api/tasks/cancel', '/api/tasks/schedule', '/api/projects', '/api/projects/import', '/api/projects/clone', '/api/projects/clone-cancel', '/api/checks', '/api/preferences', '/api/desktop/pick-directory', '/api/integrations/github'].includes(url.pathname) || /^\/api\/jobs\/[^/]+\/(publish|retry|cancel|open)$/.test(url.pathname))) {
-        if (!authorized(req, 'application/json')) return send(res, 403, { error: '请求来源无效，请刷新本机页面后重试。' });
-        if (jobs.busy && (['/api/projects', '/api/desktop/pick-directory'].includes(url.pathname) || /\/(publish|retry)$/.test(url.pathname))) return send(res, 409, { error: '已有任务正在执行，请等待或取消。' });
-        const chunks = []; let size = 0;
-        for await (const chunk of req) { size += chunk.length; if (size > 16384) return send(res, 413, { error: '请求内容过大。' }); chunks.push(chunk); }
-        if (closing) return send(res, 409, { error: 'StackForge is shutting down.' });
-        const body = Buffer.concat(chunks).toString('utf8');
-        let payload;
-        try { payload = JSON.parse(body); if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new Error(); }
-        catch { return send(res, 400, { error: 'Invalid JSON request.' }); }
-        if (url.pathname === '/api/ai/settings') {
-          const { model } = payload;
-          if (model !== null && (typeof model !== 'string' || !model || model.length > 96)) {
-            return send(res, 400, { error: 'Choose an installed local Ollama model.' });
-          }
-          try { if (model !== null) await localModel.verify(model); }
-          catch (error) { return send(res, 409, { error: error.message }); }
-          await settings.saveAiModel(model);
-          return send(res, 200, { model });
-        }
-        if (aiAction) {
-          const model = settings.value.aiModel;
-          if (!model) return send(res, 409, { error: 'Choose a default model in Local AI settings.' });
-          const controller = new AbortController();
-          res.once('close', () => { if (!res.writableFinished) controller.abort(); });
-          try {
-            const result = await ai.analyze(aiAction, { ...payload, model }, controller.signal);
-            if (!res.destroyed) return send(res, 200, result);
-          } catch (error) {
-            if (!res.destroyed) return send(res, 409, { error: error.message });
-          }
-          return;
-        }
-        if (url.pathname === '/api/tasks/cancel') return await taskRoutes.cancel(res, payload);
-        if (url.pathname === '/api/tasks/schedule') return await taskRoutes.schedule(res, payload);
-        if (url.pathname === '/api/integrations/github') return send(res, 200, await integrations.verifyGithub());
-        if (projectRoutes.cloning && (['/api/projects', '/api/projects/import', '/api/projects/clone'].includes(url.pathname) || /\/api\/jobs\/[^/]+\/retry$/.test(url.pathname))) {
-          return send(res, 409, { error: 'Wait for the GitHub clone to finish.' });
-        }
-        if (removals.size && (['/api/projects', '/api/projects/import'].includes(url.pathname) || /\/api\/jobs\/[^/]+\/(publish|retry|open)$/.test(url.pathname))) {
-          const moving = [...removals.values()].some(removal => removal.moving);
-          return send(res, 409, { error: moving ? 'Wait for the project to finish moving to the trash.' : 'Wait for StackForge to finish its current task.' });
-        }
-        if (projectAction || ['/api/projects/import', '/api/projects/clone', '/api/projects/clone-cancel'].includes(url.pathname)) {
-          return await projectRoutes.post(req, res, url.pathname, projectAction, payload);
-        }
-        if (url.pathname === '/api/preferences') {
-          try { return send(res, 200, await settings.save(payload)); }
-          catch (error) { return send(res, 400, { error: error.message }); }
-        }
-        if (url.pathname === '/api/desktop/pick-directory') {
-          const controller = new AbortController();
-          res.once('close', () => { if (!res.writableEnded) controller.abort(); });
-          try { return send(res, 200, { path: await desktop.pickDirectory(payload.initialDir || defaultDir, { language: payload.language, signal: controller.signal }) }); }
-          catch (error) { return send(res, 400, { error: error.message }); }
-        }
-        return await generationRoutes.post(res, url, payload);
-      }
-      if (req.method === 'GET' && await serveAsset(res, url.pathname)) return;
-      return send(res, 404, { error: '页面不存在。' });
-    } catch {
-      if (res.writableEnded || res.destroyed) return;
-      if (res.headersSent) return res.destroy();
-      return send(res, 500, { error: 'StackForge could not complete this request. Try again.' });
-    }
-  });
+  const handle = createRequestHandler({ routes, token, ordinaryTimeout, archiveTimeout, guards, serveAsset,
+    ready: () => Promise.all([jobs.ready, settings.ready, projectConfig.ready]), closing: () => closing });
+  const server = createServer({ headersTimeout: ordinaryTimeout, requestTimeout: archiveTimeout }, handle);
   server.once('listening', () => {
     void Promise.all([jobs.ready, projectConfig.ready]).then(() => scheduledChecks.start()).catch(() => {});
   });

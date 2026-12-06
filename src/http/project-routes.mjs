@@ -2,34 +2,36 @@ import { join } from 'node:path';
 import { createProjectClone } from '../projects/project-clone.mjs';
 import { inspectRecordedProject } from '../projects/project-folder.mjs';
 import { ProjectActionError } from '../projects/project-workflows.mjs';
-import { addProjectLogSecrets, databaseRedactor } from '../database/security/secrets.mjs';
+import { addProjectLogSecrets, databaseRedactor } from '../platform/log-redaction.mjs';
+import { get, post, projectPath } from './router.mjs';
 import { send } from './response.mjs';
 
-const savedActions = new Set(['ports', 'check-config', 'startup', 'trash', 'remove', 'install-terminal']);
+const projectViews = ['activity', 'checks', 'git', 'dependencies', 'startup-suggestions', 'startup-preflight', 'clone-prepare'];
+const changes = ['ports', 'check-config', 'startup', 'trash', 'remove', 'install-terminal'];
+const operations = ['start', 'stop', 'prepare', 'install', 'install-cancel', 'database-start',
+  'database-stop', 'database-delete', 'run-check', 'check-cancel'];
 
-export function matchProjectAction(pathname) {
-  return /^\/api\/projects\/([^/]+)\/(start|stop|startup|trash|remove|ports|prepare|install|install-cancel|install-terminal|diagnostic-report|database-start|database-stop|database-delete|database-local-check|database-initialization-plan|database-initialize|database-connection-config|database-postgres-setup|database-development|database-cloud|database-drizzle-preview|database-drizzle-apply|database-alembic-preview|database-ef-core-preview|database-flyway-preview|database-liquibase-preview|database-native-migration|database-local-status|database-remote-profile|database-sqlite-inspect|database-sqlite-create|run-check|check-cancel|check-config)$/.exec(pathname);
-}
-
-export function createProjectRoutes({ projects, queries, databaseRoutes, removals, isCreatingProject, clone, execute, ai, redact }) {
+export function createProjectRoutes({ projects, queries, databaseRoutes, clone, execute, ai, redact }) {
   const clones = createProjectClone({ clone, beforePromotion: projects.guardCloneReplacement,
     register: async (path, cloneInfo) => queries.describe(await projects.register(path, cloneInfo)) });
 
-  async function get(res, url) {
-    const reply = (status, value) => { send(res, status, value); return true; };
-    if (url.pathname === '/api/projects') {
-      return reply(200, { projects: await queries.list(url.searchParams.get('logs')) });
-    }
-    const projectView = /^\/api\/projects\/([^/]+)\/(activity|database|database-discovery|database-delete|database-development|database-cloud|checks|git|dependencies|startup-suggestions|startup-preflight|clone-prepare)$/.exec(url.pathname);
-    if (projectView) {
-      const [, id, view] = projectView;
-      const project = projects.list().find(item => item.id === id);
-      if (!project) return reply(404, { error: 'This project was not found in StackForge.' });
+  const registered = project => projects.list().some(item => item.id === project.id && item.path === project.path);
+  const registrationChanged = res => send(res, 409, { error: 'The project registration has changed. Refresh Projects and try again.' });
+
+  function forProject(run) {
+    return context => {
+      const project = projects.list().find(item => item.id === context.params[0]);
+      if (!project) return send(context.res, 404, { error: 'This project was not found in StackForge.' });
+      return run(project, context);
+    };
+  }
+
+  function inspect(view) {
+    return forProject(async (project, { res, url }) => {
       try {
-        if (view.startsWith('database')) { await databaseRoutes.view(res, project, view, url.searchParams); return true; }
         const result = await queries.inspect(project, view);
         if (view === 'startup-suggestions' && url.searchParams.get('ai') === '1') result.aiReview = ai.startupReview(project, result);
-        return reply(200, result);
+        return send(res, 200, result);
       } catch (error) {
         const projectRedactor = databaseRedactor();
         try {
@@ -38,20 +40,43 @@ export function createProjectRoutes({ projects, queries, databaseRoutes, removal
           await Promise.all(folders.map(folder => addProjectLogSecrets(projectRedactor, folder)));
         } catch { /* General redaction still applies when the recorded folder cannot be read. */ }
         const message = redact(projectRedactor.text(error.message)).split('\n')[0].trim();
-        return reply(409, { error: message });
+        return send(res, 409, { error: message });
       }
-    }
-    return false;
+    });
   }
 
-  async function post(req, res, pathname, projectAction, payload) {
-    if (pathname === '/api/projects/clone-cancel') {
+  function mutate(action, status) {
+    return post(projectPath(action), forProject(async (project, { res, payload }) => {
+      if (!registered(project)) return registrationChanged(res);
+      try { return send(res, status, await execute(project, action, payload)); }
+      catch (error) {
+        if (!(error instanceof ProjectActionError)) throw error;
+        return send(res, error.invalid ? 400 : 409, { error: error.message, diagnostic: error.diagnostic });
+      }
+    }));
+  }
+
+  const routes = [
+    get('/api/projects', async ({ res, url }) => send(res, 200, { projects: await queries.list(url.searchParams.get('logs')) })),
+    ...projectViews.map(view => get(projectPath(view), inspect(view))),
+    ...databaseRoutes.views.map(view => get(projectPath(view), forProject((project, { res, url }) =>
+      databaseRoutes.view(res, project, view, url.searchParams)))),
+    ...databaseRoutes.actions.map(action => post(projectPath(action), forProject((project, { res, payload }) =>
+      databaseRoutes.action(res, project, action, payload)))),
+    ...changes.map(action => mutate(action, 200)),
+    ...operations.map(action => mutate(action, 202)),
+    post(projectPath('diagnostic-report'), forProject(async (project, { res, payload }) => {
+      if (!['install', 'startup'].includes(payload.source)) return send(res, 400, { error: 'Choose an operation for the diagnostic report.' });
+      const report = await queries.supportReport(project, payload.source);
+      if (!registered(project)) return registrationChanged(res);
+      return send(res, 200, { report, aiReview: ai.diagnosticReview(project, payload.source, report) });
+    })),
+    post('/api/projects/clone-cancel', ({ res, payload }) => {
       try { clones.cancel(payload.requestId); }
       catch (error) { return send(res, 409, { error: error.message }); }
       return send(res, 202, { cancelling: true });
-    }
-    if (pathname === '/api/projects/clone') {
-      if (isCreatingProject() || removals.size) return send(res, 409, { error: 'Wait for StackForge to finish its current task.' });
+    }),
+    post('/api/projects/clone', async ({ res, payload }) => {
       const { requestId } = payload;
       if (requestId !== undefined && (typeof requestId !== 'string' || !/^[a-f0-9-]{36}$/.test(requestId))) {
         return send(res, 400, { error: 'Invalid JSON request.' });
@@ -64,34 +89,12 @@ export function createProjectRoutes({ projects, queries, databaseRoutes, removal
       } catch (error) {
         if (!res.destroyed) return send(res, 409, { error: error.name === 'AbortError' ? 'Cloning cancelled.' : error.message });
       }
-      return;
-    }
-    if (pathname === '/api/projects/import') {
-      if (isCreatingProject()) return send(res, 409, { error: 'Wait for StackForge to finish its current task.' });
+    }, { after: ['clone', 'workspace'] }),
+    post('/api/projects/import', async ({ res, payload }) => {
       try { return send(res, 201, await queries.describe(await projects.register(payload.path))); }
       catch (error) { return send(res, 400, { error: error.message }); }
-    }
-    const [, id, action] = projectAction;
-    const project = projects.list().find(item => item.id === id);
-    if (!project) return send(res, 404, { error: 'This project was not found in StackForge.' });
-    if (action === 'diagnostic-report') {
-      if (!['install', 'startup'].includes(payload.source)) return send(res, 400, { error: 'Choose an operation for the diagnostic report.' });
-      const report = await queries.supportReport(project, payload.source);
-      if (!projects.list().some(item => item.id === id && item.path === project.path)) {
-        return send(res, 409, { error: 'The project registration has changed. Refresh Projects and try again.' });
-      }
-      return send(res, 200, { report, aiReview: ai.diagnosticReview(project, payload.source, report) });
-    }
-    if (await databaseRoutes.action(res, project, action, payload)) return;
-    if (!projects.list().some(item => item.id === id && item.path === project.path)) {
-      return send(res, 409, { error: 'The project registration has changed. Refresh Projects and try again.' });
-    }
-    try { return send(res, savedActions.has(action) ? 200 : 202, await execute(project, action, payload)); }
-    catch (error) {
-      if (!(error instanceof ProjectActionError)) throw error;
-      return send(res, error.invalid ? 400 : 409, { error: error.message, diagnostic: error.diagnostic });
-    }
-  }
+    }, { after: ['clone', 'removals', 'workspace'] })
+  ];
 
-  return { get, post, get cloning() { return clones.active; }, shutdown: clones.shutdown };
+  return { routes, get cloning() { return clones.active; }, shutdown: clones.shutdown };
 }

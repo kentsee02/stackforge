@@ -214,6 +214,7 @@ MySQL 完整备份需要全局 `SELECT` 权限才能导出存储例程，还需�
 ## 开发
 
 ```sh
+npm ci
 npm test
 npm run check
 npm start

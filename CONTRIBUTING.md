@@ -1,6 +1,6 @@
 # Contributing to StackForge
 
-Use Node.js 22.12 or later. Run `npm test` and `npm run check` after cloning; start the local UI with `npm start`. The generator has no third-party runtime dependencies.
+Use Node.js 22.12 or later. Run `npm ci` after cloning, then run `npm test` and `npm run check`. Start the local UI with `npm start`. The generator has no third-party runtime dependencies.
 
 Use the [code map](docs/CODE-MAP.md) to find a feature and its tests. See the [architecture specification](ARCHITECTURE.md) for dependency and compatibility rules. For a new stack, declare its options in `src/generation/catalog.mjs`, then extend the templates and generator. Add meaningful coverage for supported combinations, generated output, and failure recovery. Keep the server local, preserve existing directories, exclude `.env` from commits, and never interpolate user input into shell commands.
 
@@ -11,6 +11,10 @@ Describe the problem, resulting behavior, and validation in English when submitt
 ## Formatting
 
 Follow `.editorconfig` for indentation and `.gitattributes` for line endings. Aim for lines of 120 characters or fewer in new JavaScript and CSS. Keep unrelated formatting out of behavior changes. Break up long conditions and statements where a name or an early return makes them easier to read.
+
+## Static checks
+
+`npm run check` checks JavaScript syntax, source boundaries, and the JSDoc contracts in files with `// @ts-check`. Run `npm run check:types` to check those contracts directly. The type checker runs with `noEmit`, so the server and browser continue to run the source files directly.
 
 ## Preparing a release
 

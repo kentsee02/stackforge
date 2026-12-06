@@ -1,7 +1,25 @@
-import { readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { lstat, readFile, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { run } from './process.mjs';
+
+const gitProtection = 'To save here, ensure Git ignores this environment file and that the file is untracked.';
+
+export async function verifyGit(folder, file) {
+  let parent = folder;
+  while (!await lstat(join(parent, '.git')).catch(error => {
+    if (error.code !== 'ENOENT') throw error;
+    return undefined;
+  })) {
+    const next = dirname(parent);
+    if (next === parent) return;
+    parent = next;
+  }
+  const env = { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key))), LC_ALL: 'C' };
+  try { await run('git', ['check-ignore', '--quiet', '--', file], { cwd: folder, env, timeout: 5000 }); }
+  catch { throw new Error(gitProtection); }
+  return parent;
+}
 
 export async function gitIdentity(options, command = run) {
   const read = async key => {

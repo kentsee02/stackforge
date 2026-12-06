@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createApp } from '../../src/http/server.mjs';
 import { localInstallation } from '../../src/database/adapters/local.mjs';
+import { ProjectDatabase } from '../../src/database/docker/project-database.mjs';
 import { ProjectOperations } from '../../src/projects/project-operations.mjs';
 import { discoverDatabases } from '../../src/database/discovery.mjs';
 import { run } from '../../src/platform/process.mjs';
@@ -211,17 +212,18 @@ test('Docker volume deletion rechecks registered database users and disables sha
     if (script.includes('SELECT 1')) return '1';
     assert.fail('Unexpected Docker fixture command');
   } });
+  const projectDatabase = new ProjectDatabase(operations.command);
   const target = { volume, endpoints };
-  operations.databaseDeletionTarget = async () => target;
-  operations.databaseTarget = async () => ({ ...target, engine: 'postgres', config: {}, container: { status: 'running', id: 'a'.repeat(64) } });
-  operations.database = async () => ({ status: 'stopped', capabilities: { delete: true, restore: true }, endpoints });
+  projectDatabase.databaseDeletionTarget = async () => target;
+  projectDatabase.databaseTarget = async () => ({ ...target, engine: 'postgres', config: {}, container: { status: 'running', id: 'a'.repeat(64) } });
+  projectDatabase.database = async () => ({ status: 'stopped', capabilities: { delete: true, restore: true }, endpoints });
   let mutations = 0;
-  operations.removeDatabase = async (_project, _ports, confirmation, _signal, verify) => {
+  projectDatabase.removeDatabase = async (_project, _ports, confirmation, _signal, verify) => {
     assert.equal(confirmation, volume);
     await verify(target);
     mutations++;
   };
-  const app = createApp({ stateDir: false, operations, databaseAdapters: { verifyRestore: async () => ({ objects: [] }) } }).listen(0, '127.0.0.1');
+  const app = createApp({ stateDir: false, operations, projectDatabase, databaseAdapters: { verifyRestore: async () => ({ objects: [] }) } }).listen(0, '127.0.0.1');
   await once(app, 'listening');
   t.after(async () => {
     await app.shutdownTasks();

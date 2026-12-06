@@ -16,7 +16,7 @@ import { verifyBackupImage, verifySqlRestore } from './backup/restore-check.mjs'
 const changed = 'The restore preview or confirmed database target has changed.';
 const missing = 'Choose an available database binding.';
 
-export function databaseResources({ registry, vault, directory, operations, command, resolveLocalClient, resolveDedicated, verifyRestore = verifySqlRestore,
+export function databaseResources({ registry, vault, directory, projectDatabase, command, resolveLocalClient, resolveDedicated, verifyRestore = verifySqlRestore,
   preflight = verifyRestore === verifySqlRestore ? verifyBackupImage : undefined, nativeSqlServerVerify }) {
   const sqlite = sqliteAdapter(directory);
   const previews = new Map();
@@ -133,14 +133,14 @@ export function databaseResources({ registry, vault, directory, operations, comm
     }
     if (provider !== 'development' && (provider !== 'docker' || binding && (!project.unmanaged || !binding.selection))) throw new Error(missing);
     if (provider === 'docker' && !binding && !project.unmanaged && project.database === 'sqlserver') {
-      return operations.composeSqlServerArchive(project, ports, signal);
+      return projectDatabase.sqlServerArchive(project, ports, signal);
     }
     const target = provider === 'development' ? await resolveDedicated(project, binding.id, signal) :
-      await operations.databaseTarget(project, ports, signal, binding?.selection);
+      await projectDatabase.databaseTarget(project, ports, signal, binding?.selection);
     if (provider === 'development' && ['sqlserver', 'mongodb', 'redis'].includes(target.engine)) return target;
     if (target.engine === 'sqlserver') throw new Error('Archive transfer is unavailable for this Compose SQL Server database.');
     if (target.container?.status !== 'running') throw new Error('Start the project database before backing it up or restoring it.');
-    const options = { engine: target.engine, container: target.container.id, config: target.config, command: target.command ?? operations.command, signal, project: project.name };
+    const options = { engine: target.engine, container: target.container.id, config: target.config, command: target.command ?? projectDatabase.command, signal, project: project.name };
     const inventory = () => databaseInventory(options);
     const [{ version }, capabilities] = await Promise.all([inventory(), databaseTransferCapabilities(options)]);
     return { engine: target.engine, name: target.name ?? (binding ? `${project.name}/${target.service}` : project.name), version, identity: target.container.id, inventory, endpoints: target.endpoints,

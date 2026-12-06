@@ -2,6 +2,7 @@ import { commandDiagnostic } from '../projects/project-diagnostics.mjs';
 import { createDatabaseArchiveRoutes } from './database-archive-routes.mjs';
 import { send } from './response.mjs';
 
+const views = ['database', 'database-discovery', 'database-delete', 'database-development', 'database-cloud'];
 const resourceActions = new Set(['database-connection-config', 'database-postgres-setup', 'database-local-status',
   'database-remote-profile', 'database-sqlite-inspect', 'database-sqlite-create', 'database-development', 'database-cloud',
   'database-drizzle-preview', 'database-drizzle-apply', 'database-alembic-preview', 'database-ef-core-preview',
@@ -23,14 +24,12 @@ export function createDatabaseRoutes({ database, managedProjects, runtime }) {
   }
 
   async function action(res, project, type, payload) {
-    const run = resourceActions.has(type) ? database.resourceAction : localActions.has(type) ? database.localAction : undefined;
-    if (!run) return false;
+    const run = resourceActions.has(type) ? database.resourceAction : database.localAction;
     const controller = new AbortController();
     res.once('close', () => { if (!res.writableFinished) controller.abort(); });
     try { send(res, 200, await run(project, type, payload, controller)); }
     catch (error) { if (!res.destroyed) send(res, 409, { error: database.redact(error.message).split('\n')[0] }); }
-    return true;
   }
 
-  return { view, archive, action };
+  return { views, actions: [...resourceActions, ...localActions], view, archive, action };
 }

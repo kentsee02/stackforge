@@ -2,6 +2,12 @@
 
 This archive preserves release work and regression notes. Current priorities are in the [product backlog](PRODUCT-BACKLOG.md). Reproducible adapter cases are in the [migration test matrix](MIGRATION-TEST-CASES.md).
 
+## v0.81.0 Checked contracts and module boundaries
+
+- Declare HTTP methods, bodies, and operation guards at each route. Keep the existing local write authorization and database archive checks in the corresponding request flow.
+- Inject database discovery and lifecycle capabilities from the composition root. The architecture check prevents Projects and Generation from importing database implementations.
+- Check JSDoc contracts for project records, folder identity, database bindings, initialization plans, and HTTP dispatch in CI. TypeScript is a development dependency and emits no files. [Code map](CODE-MAP.md)
+
 ## v0.80.0 Release 1.0 maintenance baseline
 
 - Give authenticated backup previews and restore uploads a bounded receive window. Keep the shorter deadline for ordinary requests. Return sanitized project-view errors and a generic response for unexpected exceptions.

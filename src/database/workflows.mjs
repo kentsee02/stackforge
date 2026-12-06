@@ -32,8 +32,9 @@ import { mysqlHistoryTable, mysqlHistoryTargets } from './migrations/mysql-histo
 import { nativeSqlMigration } from './migrations/native-sql-migrations.mjs';
 import { nativeAlembicMigration } from './migrations/native-alembic.mjs';
 import { nativeEfCoreMigration } from './migrations/native-ef-core.mjs';
+import { databaseDockerEnvironment } from './docker/compose.mjs';
 
-export function createDatabaseWorkflows({ stateDir, operations, databaseAdapters, projectConfig, managedProjects,
+export function createDatabaseWorkflows({ stateDir, projectDatabase, projectOperationActive, databaseAdapters, projectConfig, managedProjects,
   runtime, removals, configWrites, localDatabase, isClosing }) {
   const redactDatabase = databaseRedactor(process.env);
   const databaseLog = databaseOperationLog(stateDir ? join(dirname(stateDir), 'database-operations.jsonl') : false);
@@ -52,7 +53,7 @@ export function createDatabaseWorkflows({ stateDir, operations, databaseAdapters
   const development = developmentProviders({ registry: databaseRegistry, vault, dockerOptions: databaseAdapters.developmentPostgres,
     nativeOptions: databaseAdapters.nativeDevelopment, directory: stateDir ? join(dirname(stateDir), 'native-databases') : undefined,
     verifyShared });
-  const resources = databaseResources({ registry: databaseRegistry, operations, directory: stagingRoot,
+  const resources = databaseResources({ registry: databaseRegistry, projectDatabase, directory: stagingRoot,
     vault, ...databaseAdapters,
     resolveLocalClient: development.client, resolveDedicated: development.archiveTarget });
   let transfer;
@@ -176,7 +177,7 @@ export function createDatabaseWorkflows({ stateDir, operations, databaseAdapters
       if (['starting', 'running', 'stopping'].includes(runtime.status(project).status)) {
         throw new Error('Stop the project before deleting its database.');
       }
-      const target = await operations.databaseDeletionTarget(project, projectConfig.ports(project));
+      const target = await projectDatabase.databaseDeletionTarget(project, projectConfig.ports(project));
       const { volume } = target;
       await verifyDatabaseDeletion(project, target);
       return { volume };
@@ -194,7 +195,7 @@ export function createDatabaseWorkflows({ stateDir, operations, databaseAdapters
       binding = target?.id;
     }
     let result;
-    try { result = await operations.database(project, projectConfig.ports(project), logs, includeCapabilities, selection); }
+    try { result = await projectDatabase.database(project, projectConfig.ports(project), logs, includeCapabilities, selection); }
     catch (error) {
       if ((services?.length ?? 0) < 2) throw error;
       const message = redactDatabase.text(error.message);
@@ -220,7 +221,7 @@ export function createDatabaseWorkflows({ stateDir, operations, databaseAdapters
   }
 
   function transferBlocked(project) {
-    return isClosing() || transfer || databaseWrites.size || removals.has(project.path) || configWrites.has(project.path) || operations.active(project);
+    return isClosing() || transfer || databaseWrites.size || removals.has(project.path) || configWrites.has(project.path) || projectOperationActive(project);
   }
 
   function trackTransfer(project, controller, done, action) {
@@ -260,7 +261,7 @@ export function createDatabaseWorkflows({ stateDir, operations, databaseAdapters
 
   function startLegacyBackup(project, controller) {
     const record = databaseLog.begin(project, 'database-backup');
-    const done = operations.databaseBackup(project, projectConfig.ports(project), undefined, controller.signal).then(async result => {
+    const done = projectDatabase.databaseBackup(project, projectConfig.ports(project), undefined, controller.signal).then(async result => {
       await record('succeeded');
       return result;
     }, async error => {
@@ -278,7 +279,7 @@ export function createDatabaseWorkflows({ stateDir, operations, databaseAdapters
   }
 
   async function resourceAction(project, action, payload, controller) {
-    if (databaseWrites.size || transfer || removals.has(project.path) || configWrites.has(project.path) || operations.active(project)) {
+    if (databaseWrites.size || transfer || removals.has(project.path) || configWrites.has(project.path) || projectOperationActive(project)) {
       throw new Error('Wait for the current project operation to finish.');
     }
     if (action === 'database-cloud') {
@@ -573,7 +574,7 @@ export function createDatabaseWorkflows({ stateDir, operations, databaseAdapters
       }
     });
     if (action === 'database-initialize') {
-      if (databaseWrites.size || transfer || removals.size || operations.active(project) || configWrites.has(project.path)) {
+      if (databaseWrites.size || transfer || removals.size || projectOperationActive(project) || configWrites.has(project.path)) {
         throw new Error('Wait for the current project operation to finish.');
       }
       return trackWrite(project, controller, work(), action);
@@ -631,8 +632,23 @@ export function createDatabaseWorkflows({ stateDir, operations, databaseAdapters
     await cloud.removeProfile(project);
   }
 
-  return { inspect, resourceAction, localAction, startArchive, startLegacyBackup, transferBlocked, stagingRoot,
-    redact: redactDatabase.text, shutdown, scan: scanDatabases, verifyDeletion: verifyDatabaseDeletion, selectedCompose,
+  function runProjectAction(project, action, ports, payload, options) {
+    if (action === 'database-delete') {
+      return projectDatabase.removeDatabase(project, ports, payload.confirmVolume, options.signal,
+        target => verifyDatabaseDeletion(project, target));
+    }
+    const chooseDatabase = payload.bindingId === undefined ? undefined : () => selectedCompose(project, payload.bindingId);
+    return projectDatabase.changeDatabase(project, action, ports, { ...options, chooseDatabase });
+  }
+
+  async function launcherEnvironment(project, ports, signal) {
+    const target = await projectDatabase.databaseTarget(project, ports, signal);
+    await target.verifyLauncher();
+    return { ...databaseDockerEnvironment(), COMPOSE_FILE: target.config.composeFile };
+  }
+
+  return { inspect, resourceAction, localAction, runProjectAction, launcherEnvironment, startArchive, startLegacyBackup, transferBlocked, stagingRoot,
+    redact: redactDatabase.text, shutdown, scan: scanDatabases,
     operation, blocksProjectAction, cleanupReplacedClone, removeProfiles: removeDatabaseProfiles,
     removeRegistration: id => databaseRegistry.remove(id), record: databaseLog.begin, activity: databaseLog.recent,
     recentTasks: databaseLog.recentFor, tasks, cancelTask, overview: projects => databaseRegistry.overview(projects),

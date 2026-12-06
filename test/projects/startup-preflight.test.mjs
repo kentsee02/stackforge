@@ -4,6 +4,7 @@ import { lstat, mkdir, mkdtemp, realpath, rename, rm, writeFile } from 'node:fs/
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { directoryIdentity } from '../../src/platform/project-identity.mjs';
+import { discoverDatabases } from '../../src/database/discovery.mjs';
 import { startupPreflight } from '../../src/projects/project-preflight.mjs';
 
 test('startup preflight checks service evidence without exposing paths, commands, or secrets', async t => {
@@ -25,6 +26,7 @@ test('startup preflight checks service evidence without exposing paths, commands
   let install;
   const attemptedAt = Date.parse('2026-01-03T00:00:00Z');
   const dependencies = {
+    discoverDatabases,
     runtime: { status: () => ({ status, diagnostic: 'dependencies', attemptedAt }) },
     operations: { status: () => ({ dependencies: install }) },
     findTool(name, { cwd }) { lookups.push([name, cwd]); },

@@ -19,6 +19,12 @@ export async function checkArchitecture(sourceRoot, files) {
       if (from.startsWith('platform/') && !to.startsWith('platform/') && !to.startsWith('../')) {
         throw new Error('Platform helpers must be independent of application modules: ' + from + ' -> ' + to);
       }
+      if (/^(projects|generation)\//.test(from) && to.startsWith('database/')) {
+        throw new Error('Project and generation modules must receive database capabilities through the composition root: ' + from + ' -> ' + to);
+      }
+      if (from.startsWith('contracts/') && !to.startsWith('contracts/')) {
+        throw new Error('Shared contracts must be independent of application modules: ' + from + ' -> ' + to);
+      }
     }
     dependencies.set(file, targets);
   }

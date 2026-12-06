@@ -1,4 +1,4 @@
-import { sqlServerTerms } from '../database/docker/sql-server-development.mjs';
+import { sqlServerTerms } from '../contracts/sql-server-compose.mjs';
 
 const backendDatabases = ['mysql', 'postgres', 'sqlite', 'sqlserver', 'none'];
 

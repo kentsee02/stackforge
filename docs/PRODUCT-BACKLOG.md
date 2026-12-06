@@ -7,7 +7,7 @@ The [architecture specification](../ARCHITECTURE.md) defines the product boundar
 Fix defects and improve maintainability within the [release boundary](../ARCHITECTURE.md#14-release-10-boundary).
 
 - [x] **P0.** Bound slow backup uploads, protect HTTP error responses, verify Windows Maven wrapper execution, and add clean-up and formatting rules.
-- [ ] **P1.** Add checked JSDoc contracts and simplify HTTP routing and module boundaries while preserving existing operation guards.
+- [x] **P1.** Check core JSDoc contracts with `npm run check`, declare request handling and locks at the route, and enforce the Projects and Database dependency boundary. [Code map](CODE-MAP.md)
 - [ ] **P2.** Share the frontend API and workspace layout, then split database modules along their existing workflow boundaries.
 
 ## Current priority

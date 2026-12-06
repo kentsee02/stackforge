@@ -7,32 +7,11 @@ import { composeDatabase } from '../generation/catalog.mjs';
 import { archiveLimit, postgresArchiveLimit } from '../database/backup/archive.mjs';
 import { streamBackupFile } from '../database/backup/payload.mjs';
 import { hasImportedCompose } from '../database/docker/imported-database.mjs';
+import { projectPath, stream } from './router.mjs';
 import { send } from './response.mjs';
 
-const verifiedArchivePath = /^\/api\/projects\/([^/]+)\/database-archive(?:\/(preview|restore))?$/;
-
-export function isArchiveUpload(pathname) {
-  return Boolean(verifiedArchivePath.exec(pathname)?.[2]);
-}
-
 export function createDatabaseArchiveRoutes({ database, managedProjects, runtime }) {
-  async function archive(req, res, pathname, authorized) {
-    const archiveRoute = verifiedArchivePath.exec(pathname);
-    if (archiveRoute) {
-      await verifiedArchive(req, res, archiveRoute, authorized);
-      return true;
-    }
-    const databaseTransfer = /^\/api\/projects\/([^/]+)\/database-(backup|restore)$/.exec(pathname);
-    if (!databaseTransfer) return false;
-    await legacyArchive(req, res, databaseTransfer, authorized);
-    return true;
-  }
-
-  async function verifiedArchive(req, res, archiveRoute, authorized) {
-    const [, id, action = 'backup'] = archiveRoute;
-    if (!authorized(req, action === 'backup' ? 'application/json' : 'application/octet-stream')) {
-      return send(res, 403, { error: '请求来源无效，请刷新本机页面后重试。' });
-    }
+  async function verifiedArchive(req, res, id, action) {
     const project = managedProjects().find(item => item.id === id);
     if (!project) return send(res, 404, { error: 'This project was not found in StackForge.' });
     if (database.transferBlocked(project)) {
@@ -130,10 +109,7 @@ export function createDatabaseArchiveRoutes({ database, managedProjects, runtime
     }
   }
 
-  async function legacyArchive(req, res, databaseTransfer, authorized) {
-    const [, id, action] = databaseTransfer;
-    const restore = action === 'restore';
-    if (!authorized(req, restore ? 'application/octet-stream' : 'application/json')) return send(res, 403, { error: '请求来源无效，请刷新本机页面后重试。' });
+  async function legacyArchive(req, res, id, restore) {
     if (restore) {
       req.resume();
       return send(res, 409, { error: 'Preview a verified StackForge backup before restoring.' });
@@ -157,5 +133,12 @@ export function createDatabaseArchiveRoutes({ database, managedProjects, runtime
     } finally { transfer.release(); }
   }
 
-  return archive;
+  return [
+    stream(projectPath('database-archive'), 'application/json', ({ req, res, params: [id] }) =>
+      verifiedArchive(req, res, id, 'backup')),
+    ...['preview', 'restore'].map(action => stream(projectPath('database-archive/' + action), 'application/octet-stream',
+      ({ req, res, params: [id] }) => verifiedArchive(req, res, id, action), { extendedTimeout: true })),
+    stream(projectPath('database-backup'), 'application/json', ({ req, res, params: [id] }) => legacyArchive(req, res, id, false)),
+    stream(projectPath('database-restore'), 'application/octet-stream', ({ req, res }) => legacyArchive(req, res, undefined, true))
+  ];
 }

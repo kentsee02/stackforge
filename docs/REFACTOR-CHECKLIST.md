@@ -2,6 +2,8 @@
 
 The [StackForge Architecture & Modular Design Specification](../ARCHITECTURE.md) defines product boundaries and acceptance criteria. Use the [v0.32.0 baseline](PRODUCT-BASELINE-v0.32.0.md) for compatibility requirements and the [code map](CODE-MAP.md) for current implementation paths.
 
+This checklist records the v0.32.0 refactor. The [Release 1.0 maintenance backlog](PRODUCT-BACKLOG.md#release-10-maintenance) tracks later work.
+
 ## P0 — Baseline, project identity, and removal
 
 - [x] Record the creation, import, clone, startup, database, and removal capabilities and persisted formats from v0.32.0. See the [product baseline](PRODUCT-BASELINE-v0.32.0.md).
@@ -13,7 +15,7 @@ The [StackForge Architecture & Modular Design Specification](../ARCHITECTURE.md)
 
 - [x] Keep request authorization and server composition in the HTTP entry point. Route project and generation requests through their adapters and coordinate operations in the owning workflow. See the [HTTP entry point](../src/http/server.mjs), [project workflows](../src/projects/project-workflows.mjs), and [generation routes](../src/http/generation-routes.mjs).
 - [x] Keep binding, target, backup, and restore decisions in the database workflow. Separate Compose lifecycle operations from the HTTP paths for JSON and archive streaming. See [database workflows](../src/database/workflows.mjs), [Compose lifecycle](../src/database/docker/project-database.mjs), and [archive transport](../src/http/database-archive-routes.mjs).
-- [x] Share process shutdown and streaming secret redaction across callers. Keep creation jobs, project services, and finite operations under their respective owners. See [process helpers](../src/platform/process.mjs) and [redaction](../src/database/security/secrets.mjs).
+- [x] Share process shutdown and streaming secret redaction across callers. Keep creation jobs, project services, and finite operations under their respective owners. See [process helpers](../src/platform/process.mjs) and [redaction](../src/platform/log-redaction.mjs).
 - [x] Move the shared loopback port probe and command diagnostics to [ports](../src/platform/ports.mjs) and [project diagnostics](../src/projects/project-diagnostics.mjs), retaining the same probe and response keys.
 - [x] Check static source dependencies for cycles and enforce the HTTP and platform dependency boundaries through [npm run check](../scripts/check-architecture.mjs).
 

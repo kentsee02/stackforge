@@ -122,6 +122,13 @@ test('cancelling a GitHub clone stops its command, clears staging and permits a 
   const payload = { repository: 'https://github.com/owner/demo', parentDir: directory, requestId };
   const inProgress = post('/api/projects/clone', payload);
   await Promise.race([started, inProgress.then(() => assert.fail('Clone exited before Git ran'))]);
+  for (const endpoint of ['/api/projects', '/api/projects/import', '/api/projects/clone', '/api/jobs/previous/retry']) {
+    const blocked = await post(endpoint);
+    assert.equal(blocked.status, 409, endpoint);
+    assert.deepEqual(await blocked.json(), { error: 'Wait for the GitHub clone to finish.' });
+  }
+  // An unrelated project action still reaches project lookup while the clone holds its lock.
+  assert.equal((await post('/api/projects/missing/start')).status, 404);
   assert.equal((await post(cancel, { requestId }, { Origin: 'https://example.com' })).status, 403);
   assert.equal((await post(cancel, { requestId: '79e52baa-bdb6-414a-96be-fec56a17743f' })).status, 409);
   assert.equal((await post(cancel, { requestId })).status, 202);

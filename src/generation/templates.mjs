@@ -1,5 +1,5 @@
 import { composeDatabase, hasNodeBackend } from './catalog.mjs';
-import { sqlServerHealthcheck, sqlServerImage, sqlServerQueryShell, sqlServerTerms } from '../database/docker/sql-server-development.mjs';
+import { sqlServerHealthcheck, sqlServerImage, sqlServerQueryShell, sqlServerTerms } from '../contracts/sql-server-compose.mjs';
 import { taskListApiTest, taskListFrontend, taskListRoutes } from './task-list-template.mjs';
 
 export const json = value => JSON.stringify(value, null, 2) + '\n';

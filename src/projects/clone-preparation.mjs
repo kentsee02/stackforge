@@ -3,7 +3,7 @@ import { link, lstat, readFile, realpath, unlink, writeFile } from 'node:fs/prom
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { parseEnv } from 'node:util';
-import { verifyGit } from '../database/environment.mjs';
+import { verifyGit } from '../platform/git.mjs';
 import { composeDatabase } from '../generation/catalog.mjs';
 import { generatedDatabaseEnvironment } from '../generation/templates.mjs';
 import { portAvailable } from '../platform/ports.mjs';
@@ -32,11 +32,11 @@ async function inspectClone(project) {
   return { directory, manifest };
 }
 
-export async function previewClonePreparation(project, { runtime, operations, ports, probePort = portAvailable }) {
+export async function previewClonePreparation(project, { runtime, operations, ports, discoverDatabases, probePort = portAvailable }) {
   const { directory, manifest } = await inspectClone(project);
   const compose = composeDatabase(project.database);
   const [preflight, env, ...files] = await Promise.all([
-    startupPreflight(project, { runtime, operations, ports, probePort }),
+    startupPreflight(project, { runtime, operations, ports, discoverDatabases, probePort }),
     compose ? reviewFile(directory, '.env') : undefined,
     ...['scripts/dev.mjs', 'package.json', ...(compose ? ['compose.yaml'] : [])].map(name => reviewFile(directory, name))
   ]);

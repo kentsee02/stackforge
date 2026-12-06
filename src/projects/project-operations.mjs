@@ -8,17 +8,15 @@ import { commandDiagnostic, pnpmBuildPackages } from './project-diagnostics.mjs'
 import { directoryIdentity } from '../platform/project-identity.mjs';
 import { inspectRecordedProject } from './project-folder.mjs';
 import { checkChanged, prepareProjectCheck, projectCheckId, projectChecks, projectGitStatus } from './project-tools.mjs';
-import { addProjectLogSecrets, databaseRedactor, redactedProcessOutput } from '../database/security/secrets.mjs';
+import { addProjectLogSecrets, databaseRedactor, redactedProcessOutput } from '../platform/log-redaction.mjs';
 import { resolveStartup } from './project-startup.mjs';
 import { detectDependencyPlan } from './dependency-plan.mjs';
-import { ProjectDatabase } from '../database/docker/project-database.mjs';
 
 const logLimit = 64 * 1024;
 
 export class ProjectOperations {
   constructor({ command = run, install = npm } = {}) {
     this.command = command;
-    this.databaseDriver = new ProjectDatabase(command);
     this.install = install;
     this.projects = new Map();
     this.closing = false;
@@ -46,7 +44,7 @@ export class ProjectOperations {
     if (task?.status === 'failed' && task.projectId === project.id && task.buildApproval) return task.installTarget;
   }
 
-  start(project, action, ports, { checkId, approval, taskId, installPlanId, confirmVolume, activity = action, chooseDatabase, record, verifyDeletion, prepare } = {}) {
+  start(project, action, { checkId, approval, taskId, installPlanId, activity = action, runDatabase, record, prepare } = {}) {
     if (this.closing) throw new Error('StackForge is shutting down.');
     const key = projectPathKey(project.path);
     const entry = this.projects.get(key) ?? {};
@@ -80,9 +78,7 @@ export class ProjectOperations {
           await prepare.start(options);
         }
       },
-      databaseTask: () => action === 'database-delete'
-        ? this.removeDatabase(project, ports, confirmVolume, options.signal, verifyDeletion)
-        : this.changeDatabase(project, action, ports, { ...options, chooseDatabase }),
+      databaseTask: () => runDatabase(options),
       checkTask: () => this.runCheck(project, checkId, options, approval)
     };
     let outcome = 'succeeded';
@@ -241,34 +237,6 @@ export class ProjectOperations {
       else if (program && !shell) await this.command(program, args, config);
       else await this.command(command, [], { ...config, shell: true });
     }
-  }
-
-  database(project, ports, logs, includeCapabilities, selection) {
-    return this.databaseDriver.database(project, ports, logs, includeCapabilities, selection);
-  }
-
-  databaseTarget(project, ports, signal, selection) {
-    return this.databaseDriver.databaseTarget(project, ports, signal, selection);
-  }
-
-  composeSqlServerArchive(project, ports, signal) {
-    return this.databaseDriver.sqlServerArchive(project, ports, signal);
-  }
-
-  changeDatabase(project, action, ports, options) {
-    return this.databaseDriver.changeDatabase(project, action, ports, options);
-  }
-
-  databaseBackup(project, ports, file, signal) {
-    return this.databaseDriver.databaseBackup(project, ports, file, signal);
-  }
-
-  databaseDeletionTarget(project, ports, signal) {
-    return this.databaseDriver.databaseDeletionTarget(project, ports, signal);
-  }
-
-  removeDatabase(project, ports, confirmVolume, signal, verifyDeletion) {
-    return this.databaseDriver.removeDatabase(project, ports, confirmVolume, signal, verifyDeletion);
   }
 
   async shutdown() {

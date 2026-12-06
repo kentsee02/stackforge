@@ -232,6 +232,7 @@ With Ollama and a local model running, preview a diagnostic report and ask for a
 ## Development and validation
 
 ```sh
+npm ci
 npm test
 npm run check
 npm start

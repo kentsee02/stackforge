@@ -1,6 +1,5 @@
 import { locationExists } from '../platform/paths.mjs';
 import { composeDatabase } from '../generation/catalog.mjs';
-import { hasImportedCompose } from '../database/docker/imported-database.mjs';
 import { defaultPorts } from './project-config.mjs';
 import { removeOnly } from './project-removal.mjs';
 import { inspectRecordedProject } from './project-folder.mjs';
@@ -23,7 +22,7 @@ function projectDetails(project) {
 }
 
 export function createProjectQueries({ projects, projectConfig, runtime, operations, removals, databaseOperation, activity, databaseActivity,
-  scheduledActivity = () => ({ entries: [] }), inspectEnvironment, version }) {
+  hasImportedCompose, discoverDatabases, scheduledActivity = () => ({ entries: [] }), inspectEnvironment, version }) {
   async function describe(project) {
     return { ...projectDetails(project), ...(project.unmanaged && { hasComposeDatabase: await hasImportedCompose(project) }) };
   }
@@ -85,9 +84,9 @@ export function createProjectQueries({ projects, projectConfig, runtime, operati
     }
     if (view === 'startup-preflight') {
       if (!project.imported) throw new Error('Startup preflight is available for imported and cloned projects.');
-      return startupPreflight(project, { runtime, operations, ports: projectConfig.ports(project) });
+      return startupPreflight(project, { runtime, operations, ports: projectConfig.ports(project), discoverDatabases });
     }
-    if (view === 'clone-prepare') return previewClonePreparation(project, { runtime, operations, ports: projectConfig.ports(project) });
+    if (view === 'clone-prepare') return previewClonePreparation(project, { runtime, operations, ports: projectConfig.ports(project), discoverDatabases });
     if (view === 'checks') {
       const customChecks = projectConfig.checks(project);
       return { checks: await operations.checks({ ...project, customChecks }), customChecks: customChecks?.commands ?? [] };
@@ -105,6 +104,6 @@ export function createProjectQueries({ projects, projectConfig, runtime, operati
   }
 
   const supportReport = (project, source) => projectSupportReport(project, source,
-    { version, runtime, operations, ports: projectConfig.ports(project), inspectEnvironment });
+    { version, runtime, operations, ports: projectConfig.ports(project), discoverDatabases, inspectEnvironment });
   return { describe, list, inspect, overview, supportReport };
 }

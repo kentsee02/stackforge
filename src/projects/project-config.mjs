@@ -1,38 +1,16 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
-import { basename, dirname } from 'node:path';
+import { dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { absoluteDirectory } from '../platform/paths.mjs';
-import { composeDatabase, validateOptions } from '../generation/catalog.mjs';
-import { validFrameworks } from './detection/project-detection.mjs';
+import { composeDatabase } from '../generation/catalog.mjs';
 import { detectFrameworks } from './detection/project-services.mjs';
 import { recordedIdentity } from '../platform/project-identity.mjs';
 import { validateCustomChecks, validateStartup } from './project-startup.mjs';
 
+import { importedProject } from './project-record.mjs';
+
 export const projectPathKey = path => process.platform === 'win32' ? path.toLowerCase() : path;
 const projectId = /^[a-f0-9-]{36}$/;
-
-export function importedProject(id, path, source) {
-  if (!/^[a-f0-9-]{36}$/.test(id)) throw new Error('Invalid project record.');
-  path = absoluteDirectory(path);
-  const cloned = /^[a-f0-9]{32}$/.test(source?.cloneId ?? '') ? { cloneId: source.cloneId, cloneIdentity: recordedIdentity(source.cloneIdentity) } : {};
-  if (source?.unmanaged === true || source?.external === true) return {
-    id, path, name: basename(path) || path, frontend: 'none', backend: 'none', database: 'none',
-    imported: true, unmanaged: true, frameworks: validFrameworks(source.frameworks), startup: storedStartup(source.startup),
-    folderIdentity: recordedIdentity(source.folderIdentity), ...cloned
-  };
-  if (!['name', 'frontend', 'backend', 'database'].every(key => typeof source?.[key] === 'string')) throw new Error('Invalid project record.');
-  const { name, frontend, backend, database } = validateOptions({ name: source.name, parentDir: dirname(path), frontend: source.frontend, backend: source.backend, database: source.database, install: false, git: false });
-  return { id, path, name, frontend, backend, database, imported: true, folderIdentity: recordedIdentity(source.folderIdentity), ...cloned };
-}
-
-function storedStartup(value) {
-  const identity = recordedIdentity(value?.identity);
-  if (!identity) return;
-  try {
-    const services = validateStartup(value.services);
-    if (services.length) return { identity, services };
-  } catch { /* keep the project registered if its startup settings are damaged */ }
-}
 
 function withoutImport(value, id) {
   const ports = { ...value.ports };

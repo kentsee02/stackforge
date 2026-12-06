@@ -5,6 +5,7 @@ This matrix covers Drizzle, Alembic, EF Core, Flyway, and Liquibase. Each upstre
 ## Run the suites
 
 ```sh
+npm ci
 npm run check
 npm test
 npm run test:public-migrations

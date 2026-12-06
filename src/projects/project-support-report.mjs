@@ -38,10 +38,10 @@ function logSignals(task) {
   return Array.from(signals, signal => '- ' + signal);
 }
 
-export async function projectSupportReport(project, source, { version, runtime, operations, ports, inspectEnvironment }) {
+export async function projectSupportReport(project, source, { version, runtime, operations, ports, discoverDatabases, inspectEnvironment }) {
   const task = source === 'install' ? operations.status(project, true).dependencies : runtime.status(project, true);
   const [preflight, plan] = await Promise.all([
-    startupPreflight(project, { runtime, operations, ports }).catch(() => ({ items: [] })),
+    startupPreflight(project, { runtime, operations, ports, discoverDatabases }).catch(() => ({ items: [] })),
     source === 'install' && project.unmanaged
       ? detectDependencyPlan(project).catch(() => undefined) : undefined
   ]);
