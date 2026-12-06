@@ -6,7 +6,7 @@ import test from 'node:test';
 import { discoverDatabases } from '../../src/database/discovery.mjs';
 import { readAlembicDependencyLock } from '../../src/database/migrations/alembic-dependency-lock.mjs';
 import { previewAlembic } from '../../src/database/migrations/alembic-preview.mjs';
-import { resolveStartup } from '../../src/projects/project-startup.mjs';
+import { resolveStartup } from '../../src/workspace/service-directories.mjs';
 
 async function fixture(t) {
   const workspace = await realpath(await mkdtemp(join(tmpdir(), 'stackforge-alembic-')));
@@ -25,8 +25,11 @@ async function fixture(t) {
   const [source] = migrationSources;
   assert.equal(source.source, 'services/api/alembic.ini');
   const preview = (id = source.id, signal) => previewAlembic(project, id, signal);
-  const revision = (file, id, parent, extra = '') => writeFile(join(versions, file + '.py'),
-    `revision: str = '${id}'\ndown_revision: str | tuple[str, ...] | None = ${parent}\n${extra}`);
+  const revision = (file, id, parent, extra = '') =>
+    writeFile(
+      join(versions, file + '.py'),
+      `revision: str = '${id}'\ndown_revision: str | tuple[str, ...] | None = ${parent}\n${extra}`
+    );
   return { workspace, project, backend, versions, config, source, preview, revision };
 }
 
@@ -42,32 +45,53 @@ test('Alembic dependency locks bind exact hashes and paths without accepting pip
   assert.equal(lock.requirements, 'sqlalchemy-utils==0.42.1 ' + hash + '\n');
   await writeFile(file, rule + ' ' + hash + '\n');
   assert.notEqual((await readAlembicDependencyLock(project.path, filename)).fingerprint, lock.fingerprint);
-  for (const candidate of ['../python.lock', '/etc/requirements.txt', 'C:\\temp\\python.lock', '.git/python.lock', 'services/api/./python.lock']) {
+  for (const candidate of [
+    '../python.lock',
+    '/etc/requirements.txt',
+    'C:\\temp\\python.lock',
+    '.git/python.lock',
+    'services/api/./python.lock'
+  ]) {
     await assert.rejects(readAlembicDependencyLock(project.path, candidate), /exact package versions/);
   }
   for (const contents of [
-    rule, 'package>=1 ' + hash, 'package==1.* ' + hash, 'package==1 --hash=md5:' + '1'.repeat(32),
-    'package @ https://example.com/archive.whl', '-r other.txt', '--extra-index-url https://example.com',
-    '-e .', 'package[feature]==1 ' + hash, 'package==1; python_version>="3" ' + hash,
-    rule + ' ' + hash + '\nsqlalchemy-utils==0.42.1 ' + hash, 'SQLAlchemy==2.0.48 ' + hash, '  # no packages'
+    rule,
+    'package>=1 ' + hash,
+    'package==1.* ' + hash,
+    'package==1 --hash=md5:' + '1'.repeat(32),
+    'package @ https://example.com/archive.whl',
+    '-r other.txt',
+    '--extra-index-url https://example.com',
+    '-e .',
+    'package[feature]==1 ' + hash,
+    'package==1; python_version>="3" ' + hash,
+    rule + ' ' + hash + '\nsqlalchemy-utils==0.42.1 ' + hash,
+    'SQLAlchemy==2.0.48 ' + hash,
+    '  # no packages'
   ]) {
     await writeFile(file, contents);
     await assert.rejects(readAlembicDependencyLock(project.path, filename), /exact package versions/);
   }
   await writeFile(join(workspace, 'outside.lock'), rule + ' ' + hash);
   const linked = join(backend, 'linked.lock');
-  try { await symlink(join(workspace, 'outside.lock'), linked); }
-  catch (error) {
+  try {
+    await symlink(join(workspace, 'outside.lock'), linked);
+  } catch (error) {
     if (error.code === 'EPERM' && process.platform === 'win32') return;
     throw error;
   }
-  await assert.rejects(readAlembicDependencyLock(project.path, 'services/api/linked.lock'), /exact package versions/);
+  await assert.rejects(
+    readAlembicDependencyLock(project.path, 'services/api/linked.lock'),
+    /exact package versions/
+  );
 });
 
 test('Alembic preview orders a branched and merged migration graph without loading Python', async t => {
   const { versions, preview, revision } = await fixture(t);
   assert.equal((await preview()).status, 'empty');
-  await writeFile(join(versions, 'z_base.py'), `"""Description
+  await writeFile(
+    join(versions, 'z_base.py'),
+    `"""Description
 revision = 'pretend'
 """
 import app_dependencies_that_are_not_installed
@@ -75,7 +99,8 @@ import app_dependencies_that_are_not_installed
 revision = 'base'
 down_revision = None
 raise RuntimeError('MIGRATION_CONTENT_MUST_NOT_APPEAR_IN_RESPONSE')
-`);
+`
+  );
   await revision('a_left', 'left', "'base'");
   await revision('b_right', 'right', "'base'");
   const branched = await preview();
@@ -86,7 +111,10 @@ raise RuntimeError('MIGRATION_CONTENT_MUST_NOT_APPEAR_IN_RESPONSE')
   const merged = await preview();
   assert.equal(merged.status, 'ready');
   assert.deepEqual(merged.heads, ['followup']);
-  assert.deepEqual(merged.revisions.map(item => item.revision), ['base', 'left', 'right', 'merge', 'followup']);
+  assert.deepEqual(
+    merged.revisions.map(item => item.revision),
+    ['base', 'left', 'right', 'merge', 'followup']
+  );
   assert.deepEqual(merged.revisions[3].parents, ['left', 'right']);
   assert.doesNotMatch(JSON.stringify(merged), /MIGRATION_CONTENT|app_dependencies/);
 });
@@ -100,7 +128,7 @@ test('Alembic preview withholds heads for incomplete, dynamic, or invalid graphs
     "revision = 'tip'\ndown_revision = 'missing'\n",
     "revision = 'tip'\ndown_revision = 'tip'\n",
     "revision = 'base'\ndown_revision = None\n",
-    "revision = get_revision()\ndown_revision = None\n",
+    'revision = get_revision()\ndown_revision = None\n',
     "dummy = dict(\nrevision='not_a_declaration'\n)\ndown_revision = None\n",
     "revision = 'tip'\nif condition:\n    revision = 'alternate'\ndown_revision = None\n"
   ]) {
@@ -113,7 +141,10 @@ test('Alembic preview withholds heads for incomplete, dynamic, or invalid graphs
 
 test('Alembic preview refuses escaped, custom, linked, and replaced directories', async t => {
   const { workspace, project, backend, versions, config, preview } = await fixture(t);
-  for (const value of ['script_location = ../../outside', 'script_location = app/alembic\nversion_locations = shared']) {
+  for (const value of [
+    'script_location = ../../outside',
+    'script_location = app/alembic\nversion_locations = shared'
+  ]) {
     await writeFile(config, `[alembic]\n${value}\n`);
     assert.equal((await preview()).status, 'unsupported-config');
   }

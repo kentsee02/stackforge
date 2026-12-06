@@ -5,13 +5,16 @@ import { labelledMigrationControl } from '/projects/migration-history.js';
 const outcomes = {
   applied: 'Migration finished and the database history was verified.',
   'rolled-back': 'Rollback finished and the database history was verified.',
-  'dependency-install-failed': 'Could not install the approved Python wheels. Check PyPI access, wheel compatibility, and SHA-256 hashes.',
+  'dependency-install-failed':
+    'Could not install the approved Python wheels. Check PyPI access, wheel compatibility, and SHA-256 hashes.',
   'dependency-base-conflict': 'The dependency lock lists a package already supplied by the Alembic runtime.',
   'dependency-lock-incomplete': 'The dependency lock is missing a compatible transitive package.',
   'dependency-network-failed': 'Could not isolate the Alembic runtime on the project database network.',
   'execution-failed': 'The migration tool could not finish. Check the current history before retrying.',
-  'execution-partial': 'Changes may already be committed. Restore a verified backup to an empty project database before retrying.',
-  'execution-unverified': 'The tool finished, but the expected history could not be verified. Check the database before retrying.'
+  'execution-partial':
+    'Changes may already be committed. Restore a verified backup to an empty project database before retrying.',
+  'execution-unverified':
+    'The tool finished, but the expected history could not be verified. Check the database before retrying.'
 };
 
 export function nativeMigrationControls(projectId, source, { selection, lock, refresh }) {
@@ -52,7 +55,10 @@ export function nativeMigrationControls(projectId, source, { selection, lock, re
   controls.className = 'migration-history-controls';
   const acceptPartialCommit = document.createElement('input');
   acceptPartialCommit.type = 'checkbox';
-  const backupConfirmation = labelledMigrationControl('I have a verified backup and accept that some changes may commit before a failure.', acceptPartialCommit);
+  const backupConfirmation = labelledMigrationControl(
+    'I have a verified backup and accept that some changes may commit before a failure.',
+    acceptPartialCommit
+  );
   backupConfirmation.hidden = true;
   controls.append(labelledMigrationControl('Type the target database name to confirm.', confirm));
   if (source.adapter === 'alembic') controls.append(backupConfirmation);
@@ -83,14 +89,18 @@ export function nativeMigrationControls(projectId, source, { selection, lock, re
   dependencyLock.autocomplete = 'off';
   dependencyLock.spellcheck = false;
   dependencyLock.placeholder = 'requirements-alembic.lock';
-  if (source.adapter === 'alembic') actions.append(labelledMigrationControl('Use the project Alembic environment', projectRuntime),
-    labelledMigrationControl('Local Python files, comma separated', runtimeFiles),
-    labelledMigrationControl('Dependency lock file inside the project (optional)', dependencyLock));
+  if (source.adapter === 'alembic')
+    actions.append(
+      labelledMigrationControl('Use the project Alembic environment', projectRuntime),
+      labelledMigrationControl('Local Python files, comma separated', runtimeFiles),
+      labelledMigrationControl('Dependency lock file inside the project (optional)', dependencyLock)
+    );
   const runtimeClasses = document.createElement('input');
   runtimeClasses.maxLength = 240;
   runtimeClasses.autocomplete = 'off';
   runtimeClasses.spellcheck = false;
-  if (source.adapter === 'flyway') actions.append(labelledMigrationControl('Compiled Flyway classes folder (optional)', runtimeClasses));
+  if (source.adapter === 'flyway')
+    actions.append(labelledMigrationControl('Compiled Flyway classes folder (optional)', runtimeClasses));
   const rollbackCount = document.createElement('input');
   rollbackCount.type = 'number';
   rollbackCount.min = '1';
@@ -112,18 +122,26 @@ export function nativeMigrationControls(projectId, source, { selection, lock, re
     field.spellcheck = false;
     field.addEventListener('input', () => reset(true));
   }
-  if (source.adapter === 'liquibase') actions.append(
-    labelledMigrationControl('Context filter (optional)', contextFilter), labelledMigrationControl('Label filter (optional)', labelFilter),
-    labelledMigrationControl('Literal properties, comma separated as name=value', liquibaseProperties),
-    labelledMigrationControl('Changesets to roll back', rollbackCount), labelledMigrationControl('Rollback tag (optional)', rollbackTag), availableTags);
+  if (source.adapter === 'liquibase')
+    actions.append(
+      labelledMigrationControl('Context filter (optional)', contextFilter),
+      labelledMigrationControl('Label filter (optional)', labelFilter),
+      labelledMigrationControl('Literal properties, comma separated as name=value', liquibaseProperties),
+      labelledMigrationControl('Changesets to roll back', rollbackCount),
+      labelledMigrationControl('Rollback tag (optional)', rollbackTag),
+      availableTags
+    );
   function setRevisions(ids) {
     const previous = revision.value;
     const automatic = new Option('', '');
     setText(automatic, 'Automatic');
-    revision.replaceChildren(automatic, ...(source.adapter === 'flyway' ? [] : [new Option('base', 'base')]),
-      ...ids.map(id => new Option(id, id)));
+    revision.replaceChildren(
+      automatic,
+      ...(source.adapter === 'flyway' ? [] : [new Option('base', 'base')]),
+      ...ids.map(id => new Option(id, id))
+    );
     revisionLabel.hidden = source.adapter === 'flyway' && !ids.length;
-    if (ids.includes(previous) || source.adapter !== 'flyway' && previous === 'base') revision.value = previous;
+    if (ids.includes(previous) || (source.adapter !== 'flyway' && previous === 'base')) revision.value = previous;
   }
   revision.addEventListener('change', () => reset(true));
   script.addEventListener('input', () => reset(true));
@@ -151,14 +169,30 @@ export function nativeMigrationControls(projectId, source, { selection, lock, re
   reset();
 
   async function send(mode, operation, targetSelection) {
-
     const liquibaseRollback = source.adapter === 'liquibase' && operation === 'rollback';
-    const timeout = liquibaseRollback || mode === 'execute' && targetSelection.dependencyLock ? 360000 : mode === 'preview' ? 220000 : 240000;
-    return post('/api/projects/' + projectId + '/database-native-migration', {
-      sourceId: source.id, adapter: source.adapter, operation, mode, ...targetSelection,
-      ...(mode === 'execute' && { planId: plan.planId, confirmName: confirm.value,
-        ...(plan.nontransactional && { acceptPartialCommit: acceptPartialCommit.checked }) })
-    }, timeout, active.signal);
+    const timeout =
+      liquibaseRollback || (mode === 'execute' && targetSelection.dependencyLock)
+        ? 360000
+        : mode === 'preview'
+          ? 220000
+          : 240000;
+    return post(
+      '/api/projects/' + projectId + '/database-native-migration',
+      {
+        sourceId: source.id,
+        adapter: source.adapter,
+        operation,
+        mode,
+        ...targetSelection,
+        ...(mode === 'execute' && {
+          planId: plan.planId,
+          confirmName: confirm.value,
+          ...(plan.nontransactional && { acceptPartialCommit: acceptPartialCommit.checked })
+        })
+      },
+      timeout,
+      active.signal
+    );
   }
 
   async function work(callback) {
@@ -169,12 +203,17 @@ export function nativeMigrationControls(projectId, source, { selection, lock, re
     lock(true);
     controls.disabled = true;
     for (const control of actions.querySelectorAll('button, select, input')) control.disabled = true;
-    try { await callback(); }
-    catch (error) {
+    try {
+      await callback();
+    } catch (error) {
       form.hidden = true;
-      setText(status, operation.signal.aborted ? 'Cancellation requested. Check database history before starting again.' : error.message);
-    }
-    finally {
+      setText(
+        status,
+        operation.signal.aborted
+          ? 'Cancellation requested. Check database history before starting again.'
+          : error.message
+      );
+    } finally {
       cancel.hidden = true;
       active = undefined;
       lock(false);
@@ -185,79 +224,135 @@ export function nativeMigrationControls(projectId, source, { selection, lock, re
     }
   }
 
-  for (const operation of ['liquibase', 'alembic', 'ef-core'].includes(source.adapter) ? ['apply', 'rollback'] : ['apply']) {
+  for (const operation of ['liquibase', 'alembic', 'ef-core'].includes(source.adapter)
+    ? ['apply', 'rollback']
+    : ['apply']) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'secondary';
     setText(button, operation === 'apply' ? 'Preview migration plan' : 'Preview rollback plan');
     actions.append(button);
-    button.addEventListener('click', () => void work(async () => {
-      reset(true);
-      setText(status, 'Preparing the migration tool and checking database history…');
-      const tag = rollbackTag.value.trim();
-      const lockFile = dependencyLock.value.trim();
-      const targetSelection = { ...selection(), ...(revision.value && { revision: revision.value }), ...(efCore && { scriptFile: script.value.trim() }),
-        ...(source.adapter === 'alembic' && projectRuntime.checked && {
-          projectEnvironment: true, runtimeFiles: runtimeFiles.value.split(',').map(file => file.trim()).filter(Boolean)
-        }),
-        ...(source.adapter === 'alembic' && lockFile && { dependencyLock: lockFile }),
-        ...(source.adapter === 'flyway' && runtimeClasses.value.trim() && { runtimeClasses: runtimeClasses.value.trim() }),
-        ...(source.adapter === 'liquibase' && {
-          ...(contextFilter.value.trim() && { contextFilter: contextFilter.value.trim() }),
-          ...(labelFilter.value.trim() && { labelFilter: labelFilter.value.trim() }),
-          ...(liquibaseProperties.value.trim() && { liquibaseProperties: liquibaseProperties.value.split(',').map(value => value.trim()) })
-        }),
-        ...(source.adapter === 'liquibase' && operation === 'rollback' && (tag ? { rollbackTag: tag } : { rollbackCount: Number(rollbackCount.value) })) };
-      const result = await send('preview', operation, targetSelection);
-      plan = { operation, targetSelection, ...result };
-      const { host, port, name } = result.target;
-      scope.textContent = [[result.tool, result.version].filter(Boolean).join(' '), result.directory, host + ':' + port + '/' + name,
-        result.history.schema + '.' + result.history.table,
-        result.toRevision && result.fromRevision + ' → ' + result.toRevision, result.rollbackTag, result.scriptFile].filter(Boolean).join(' · ');
-      expectedHeads.hidden = !Array.isArray(result.expectedHeads);
-      if (!expectedHeads.hidden) setText(expectedHeads, ['Recorded revisions after migration', result.expectedHeads.join(', ') || 'base']);
-      files.replaceChildren(...result.migrations.map(item => {
-        const line = document.createElement('li');
-        line.textContent = item.revision + ' · ' + item.file;
-        return line;
-      }), ...(result.resources ?? []).map(file => {
-        const line = document.createElement('li');
-        setText(line, ['Migration resource', file]);
-        return line;
-      }), ...(result.dependencyLock ? [result.dependencyLock, ...result.packages.map(({ name, version }) => name + '==' + version)].map((entry, index) => {
-        const line = document.createElement('li');
-        setText(line, [index ? 'Locked Python package' : 'Dependency lock', entry]);
-        return line;
-      }) : []));
-      reverse.hidden = !result.undo && !result.sql;
-      reverse.textContent = result.sql ?? result.undo?.join('\n') ?? '';
-      const message = source.adapter === 'alembic'
-        ? 'Review the listed Python revisions. Their code runs against the selected database and can change schema or data.'
-        : efCore ? 'Review the exported SQL and selected migration range before continuing.' :
-          operation === 'apply' ? 'Review the listed files. Applying the plan runs their SQL against the selected database.' :
-          'Review the rollback SQL. It can remove schema objects or data.';
-      setText(note, message);
-      backupConfirmation.hidden = !result.nontransactional;
-      setText(recovery, result.target.engine === 'mysql'
-        ? 'Back up the MySQL database before running this plan. A failed or cancelled migration can leave schema changes committed.'
-        : result.target.engine === 'sqlserver' ? 'Back up the project SQL Server database before running the plan.'
-          : 'Download a verified backup from the project database controls before running the plan.');
-      setText(submit, operation === 'apply' ? 'Apply reviewed migrations' : 'Run reviewed rollback');
-      confirm.placeholder = name;
-      submit.disabled = true;
-      form.hidden = false;
-      setText(status, '');
-    }));
+    button.addEventListener(
+      'click',
+      () =>
+        void work(async () => {
+          reset(true);
+          setText(status, 'Preparing the migration tool and checking database history…');
+          const tag = rollbackTag.value.trim();
+          const lockFile = dependencyLock.value.trim();
+          const targetSelection = {
+            ...selection(),
+            ...(revision.value && { revision: revision.value }),
+            ...(efCore && { scriptFile: script.value.trim() }),
+            ...(source.adapter === 'alembic' &&
+              projectRuntime.checked && {
+                projectEnvironment: true,
+                runtimeFiles: runtimeFiles.value
+                  .split(',')
+                  .map(file => file.trim())
+                  .filter(Boolean)
+              }),
+            ...(source.adapter === 'alembic' && lockFile && { dependencyLock: lockFile }),
+            ...(source.adapter === 'flyway' &&
+              runtimeClasses.value.trim() && { runtimeClasses: runtimeClasses.value.trim() }),
+            ...(source.adapter === 'liquibase' && {
+              ...(contextFilter.value.trim() && { contextFilter: contextFilter.value.trim() }),
+              ...(labelFilter.value.trim() && { labelFilter: labelFilter.value.trim() }),
+              ...(liquibaseProperties.value.trim() && {
+                liquibaseProperties: liquibaseProperties.value.split(',').map(value => value.trim())
+              })
+            }),
+            ...(source.adapter === 'liquibase' &&
+              operation === 'rollback' &&
+              (tag ? { rollbackTag: tag } : { rollbackCount: Number(rollbackCount.value) }))
+          };
+          const result = await send('preview', operation, targetSelection);
+          plan = { operation, targetSelection, ...result };
+          const { host, port, name } = result.target;
+          scope.textContent = [
+            [result.tool, result.version].filter(Boolean).join(' '),
+            result.directory,
+            host + ':' + port + '/' + name,
+            result.history.schema + '.' + result.history.table,
+            result.toRevision && result.fromRevision + ' → ' + result.toRevision,
+            result.rollbackTag,
+            result.scriptFile
+          ]
+            .filter(Boolean)
+            .join(' · ');
+          expectedHeads.hidden = !Array.isArray(result.expectedHeads);
+          if (!expectedHeads.hidden)
+            setText(expectedHeads, [
+              'Recorded revisions after migration',
+              result.expectedHeads.join(', ') || 'base'
+            ]);
+          files.replaceChildren(
+            ...result.migrations.map(item => {
+              const line = document.createElement('li');
+              line.textContent = item.revision + ' · ' + item.file;
+              return line;
+            }),
+            ...(result.resources ?? []).map(file => {
+              const line = document.createElement('li');
+              setText(line, ['Migration resource', file]);
+              return line;
+            }),
+            ...(result.dependencyLock
+              ? [result.dependencyLock, ...result.packages.map(({ name, version }) => name + '==' + version)].map(
+                  (entry, index) => {
+                    const line = document.createElement('li');
+                    setText(line, [index ? 'Locked Python package' : 'Dependency lock', entry]);
+                    return line;
+                  }
+                )
+              : [])
+          );
+          reverse.hidden = !result.undo && !result.sql;
+          reverse.textContent = result.sql ?? result.undo?.join('\n') ?? '';
+          const message =
+            source.adapter === 'alembic'
+              ? 'Review the listed Python revisions. Their code runs against the selected database and can change schema or data.'
+              : efCore
+                ? 'Review the exported SQL and selected migration range before continuing.'
+                : operation === 'apply'
+                  ? 'Review the listed files. Applying the plan runs their SQL against the selected database.'
+                  : 'Review the rollback SQL. It can remove schema objects or data.';
+          setText(note, message);
+          backupConfirmation.hidden = !result.nontransactional;
+          setText(
+            recovery,
+            result.target.engine === 'mysql'
+              ? 'Back up the MySQL database before running this plan. A failed or cancelled migration can leave schema changes committed.'
+              : result.target.engine === 'sqlserver'
+                ? 'Back up the project SQL Server database before running the plan.'
+                : 'Download a verified backup from the project database controls before running the plan.'
+          );
+          setText(submit, operation === 'apply' ? 'Apply reviewed migrations' : 'Run reviewed rollback');
+          confirm.placeholder = name;
+          submit.disabled = true;
+          form.hidden = false;
+          setText(status, '');
+        })
+    );
   }
-  const canSubmit = () => plan && confirm.value === plan.target.name && (!plan.nontransactional || acceptPartialCommit.checked);
-  confirm.addEventListener('input', () => { submit.disabled = !canSubmit(); });
-  acceptPartialCommit.addEventListener('change', () => { submit.disabled = !canSubmit(); });
+  const canSubmit = () =>
+    plan && confirm.value === plan.target.name && (!plan.nontransactional || acceptPartialCommit.checked);
+  confirm.addEventListener('input', () => {
+    submit.disabled = !canSubmit();
+  });
+  acceptPartialCommit.addEventListener('change', () => {
+    submit.disabled = !canSubmit();
+  });
   form.addEventListener('submit', event => {
     event.preventDefault();
     if (!canSubmit()) return;
     void work(async () => {
-      setText(status, plan.dependencyLock ? 'Installing approved Python wheels and running the migration…' :
-        'Running the migration tool and verifying database history…');
+      setText(
+        status,
+        plan.dependencyLock
+          ? 'Installing approved Python wheels and running the migration…'
+          : 'Running the migration tool and verifying database history…'
+      );
       const result = await send('execute', plan.operation, plan.targetSelection);
       form.hidden = true;
       plan = undefined;
@@ -265,7 +360,12 @@ export function nativeMigrationControls(projectId, source, { selection, lock, re
       setText(status, outcomes[result.status]);
     });
   });
-  return { element: section, reset, setRevisions, setTags(tags = []) {
-    availableTags.replaceChildren(...tags.map(tag => new Option(tag, tag)));
-  } };
+  return {
+    element: section,
+    reset,
+    setRevisions,
+    setTags(tags = []) {
+      availableTags.replaceChildren(...tags.map(tag => new Option(tag, tag)));
+    }
+  };
 }

@@ -2,28 +2,43 @@ import { writeResponse } from '/api.js';
 import { setText, showMessage } from '/i18n.js';
 import { nativeSql, remoteSql } from './resources.js';
 
-export function createDatabaseArchiveControls({ $, state, selectedId, selectedProject, discoveredEngines, renderPage,
-  refresh, refreshDevelopment, onRestored }) {
+export function createDatabaseArchiveControls({
+  $,
+  state,
+  selectedId,
+  selectedProject,
+  discoveredEngines,
+  renderPage,
+  refresh,
+  refreshDevelopment,
+  onRestored
+}) {
   let restoring;
   let transferMessage;
 
   const encoded = value => btoa(String.fromCharCode(...new TextEncoder().encode(value)));
-  const sqlRecovery = binding => nativeSql(binding) || remoteSql(binding) ? {
-    directory: nativeSql(binding) ? $('database-native-sql-directory').value.trim() : undefined,
-    terms: $('database-native-sql-terms').checked
-  } : undefined;
+  const sqlRecovery = binding =>
+    nativeSql(binding) || remoteSql(binding)
+      ? {
+          directory: nativeSql(binding) ? $('database-native-sql-directory').value.trim() : undefined,
+          terms: $('database-native-sql-terms').checked
+        }
+      : undefined;
 
   async function archiveRequest(project, action, binding, file, approval, recovery) {
     const path = action === 'backup' ? '' : '/' + action;
     return writeResponse(`/api/projects/${project.id}/database-archive${path}`, {
       timeout: 660_000,
-      headers: { 'Content-Type': file ? 'application/octet-stream' : 'application/json',
+      headers: {
+        'Content-Type': file ? 'application/octet-stream' : 'application/json',
         ...(binding && { 'X-StackForge-Binding': binding.id }),
-        ...(approval && { 'X-StackForge-Preview': approval.id,
-          'X-StackForge-Target': encoded(approval.name) }),
-        ...(recovery && { ...(recovery.directory && { 'X-StackForge-Recovery-Directory': encoded(recovery.directory) }),
+        ...(approval && { 'X-StackForge-Preview': approval.id, 'X-StackForge-Target': encoded(approval.name) }),
+        ...(recovery && {
+          ...(recovery.directory && { 'X-StackForge-Recovery-Directory': encoded(recovery.directory) }),
           'X-StackForge-SQL-Server-Terms': recovery.terms ? 'accepted' : 'declined',
-          ...(recovery.catalog && { 'X-StackForge-Recovery-Catalog': recovery.catalog }) }) },
+          ...(recovery.catalog && { 'X-StackForge-Recovery-Catalog': recovery.catalog })
+        })
+      },
       body: file ?? '{}'
     });
   }
@@ -34,8 +49,10 @@ export function createDatabaseArchiveControls({ $, state, selectedId, selectedPr
     const recovery = sqlRecovery(binding);
     state.pending = { id: project.id, action: 'database-backup' };
     const message = value => {
-      if (binding?.development && selectedId() === project.id) showMessage($('development-postgres-transfer-message'), value);
-      else if (binding && !binding.compose && selectedId() === project.id) showMessage($('database-resource-message'), value);
+      if (binding?.development && selectedId() === project.id)
+        showMessage($('development-postgres-transfer-message'), value);
+      else if (binding && !binding.compose && selectedId() === project.id)
+        showMessage($('database-resource-message'), value);
       else transferMessage = { id: project.id, message: value };
     };
     message('Preparing backup…');
@@ -45,12 +62,14 @@ export function createDatabaseArchiveControls({ $, state, selectedId, selectedPr
       const url = URL.createObjectURL(await response.blob());
       const link = document.createElement('a');
       link.href = url;
-      link.download = /filename="([^"]+)"/.exec(response.headers.get('Content-Disposition'))?.[1] ?? 'database-backup.sfdb';
+      link.download =
+        /filename="([^"]+)"/.exec(response.headers.get('Content-Disposition'))?.[1] ?? 'database-backup.sfdb';
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 30000);
       message('Backup download started.');
-    } catch (error) { message(error.message); }
-    finally {
+    } catch (error) {
+      message(error.message);
+    } finally {
       state.pending = undefined;
       renderPage();
       refresh();
@@ -63,11 +82,16 @@ export function createDatabaseArchiveControls({ $, state, selectedId, selectedPr
     const recovery = sqlRecovery(binding);
     restoring = { project, binding, recovery };
     $('database-restore-form').reset();
-    const requirements = recovery ? 'Choose a SQL Server StackForge backup up to 64 MiB and a new database name.' : binding?.development && {
-      sqlserver: 'Choose a SQL Server StackForge backup up to 64 MiB. Restore requires an empty project-owned database.',
-      mongodb: 'Choose a MongoDB StackForge backup up to 64 MiB. Restore requires an empty project-owned database.',
-      redis: 'Choose a Redis StackForge backup up to 64 MiB. Restore requires an empty project-owned instance.'
-    }[binding.engine];
+    const requirements = recovery
+      ? 'Choose a SQL Server StackForge backup up to 64 MiB and a new database name.'
+      : binding?.development &&
+        {
+          sqlserver:
+            'Choose a SQL Server StackForge backup up to 64 MiB. Restore requires an empty project-owned database.',
+          mongodb:
+            'Choose a MongoDB StackForge backup up to 64 MiB. Restore requires an empty project-owned database.',
+          redis: 'Choose a Redis StackForge backup up to 64 MiB. Restore requires an empty project-owned instance.'
+        }[binding.engine];
     $('database-restore-file').accept = requirements ? '.sfdb' : '.sfdb,.dump,.sql';
     $('database-recovery-catalog-field').hidden = !recovery;
     $('database-recovery-catalog').required = Boolean(recovery);
@@ -87,10 +111,18 @@ export function createDatabaseArchiveControls({ $, state, selectedId, selectedPr
   function validRestore() {
     const file = $('database-restore-file').files[0];
     const catalog = $('database-recovery-catalog').value;
-    const limit = restoring?.recovery || restoring?.binding?.development && ['sqlserver', 'mongodb', 'redis'].includes(restoring.binding.engine) ? 64 : 512;
-    return file?.size > 0 && file.size <= limit * 1024 * 1024 + 4096 && !state.pending &&
+    const limit =
+      restoring?.recovery ||
+      (restoring?.binding?.development && ['sqlserver', 'mongodb', 'redis'].includes(restoring.binding.engine))
+        ? 64
+        : 512;
+    return (
+      file?.size > 0 &&
+      file.size <= limit * 1024 * 1024 + 4096 &&
+      !state.pending &&
       (!restoring?.recovery || /^[a-zA-Z0-9_][a-zA-Z0-9_-]{0,62}$/.test(catalog)) &&
-      (!restoring?.approval || $('database-restore-name').value === restoring.approval.name);
+      (!restoring?.approval || $('database-restore-name').value === restoring.approval.name)
+    );
   }
   function resetRestorePreview() {
     if (!restoring) return;
@@ -103,7 +135,9 @@ export function createDatabaseArchiveControls({ $, state, selectedId, selectedPr
   }
   $('database-restore-file').addEventListener('change', resetRestorePreview);
   $('database-recovery-catalog').addEventListener('input', resetRestorePreview);
-  $('database-restore-form').addEventListener('input', () => { $('database-restore-submit').disabled = !validRestore(); });
+  $('database-restore-form').addEventListener('input', () => {
+    $('database-restore-submit').disabled = !validRestore();
+  });
   $('database-restore-form').addEventListener('submit', async event => {
     event.preventDefault();
     if (!restoring || !validRestore()) return;
@@ -114,25 +148,39 @@ export function createDatabaseArchiveControls({ $, state, selectedId, selectedPr
     $('database-restore-file').disabled = true;
     $('database-recovery-catalog').disabled = true;
     $('database-restore-cancel').disabled = true;
-    showMessage($('database-restore-preview'), approval ? 'Restoring database…' : 'Verifying backup in isolation…');
+    showMessage(
+      $('database-restore-preview'),
+      approval ? 'Restoring database…' : 'Verifying backup in isolation…'
+    );
     renderPage();
     try {
-      const response = await archiveRequest(project, approval ? 'restore' : 'preview', binding, file, approval,
-        recovery && { ...recovery, catalog: $('database-recovery-catalog').value });
+      const response = await archiveRequest(
+        project,
+        approval ? 'restore' : 'preview',
+        binding,
+        file,
+        approval,
+        recovery && { ...recovery, catalog: $('database-recovery-catalog').value }
+      );
       const result = await response.json();
       if (approval) {
         $('database-restore-dialog').close();
-        if (binding?.development && selectedId() === project.id) showMessage($('development-postgres-transfer-message'), 'Database restored and verified.');
-        else if (binding && !binding.compose) showMessage($('database-resource-message'), 'Database restored and verified.');
+        if (binding?.development && selectedId() === project.id)
+          showMessage($('development-postgres-transfer-message'), 'Database restored and verified.');
+        else if (binding && !binding.compose)
+          showMessage($('database-resource-message'), 'Database restored and verified.');
         else transferMessage = { id: project.id, message: 'Database restored and verified.' };
         if (binding) onRestored();
       } else {
         restoring.approval = result;
         showMessage($('database-restore-preview'), [
           result.recovery ? `${result.recovery.host}:${result.recovery.port} / ${result.name}` : result.name,
-          result.recovery?.dataDirectory, result.recovery?.logDirectory === result.recovery?.dataDirectory ? '' : result.recovery?.logDirectory,
+          result.recovery?.dataDirectory,
+          result.recovery?.logDirectory === result.recovery?.dataDirectory ? '' : result.recovery?.logDirectory,
           `${discoveredEngines[result.metadata.engine]} ${result.metadata.version}`,
-          result.metadata.engine === 'redis' ? `${result.objects} keys verified in isolation` : `${result.objects}${result.limited ? '+' : ''} objects verified in isolation`,
+          result.metadata.engine === 'redis'
+            ? `${result.objects} keys verified in isolation`
+            : `${result.objects}${result.limited ? '+' : ''} objects verified in isolation`,
           result.metadata.legacy ? 'Checksum calculated for this older backup' : '',
           `SHA-256 ${result.metadata.checksum}`
         ]);
@@ -143,8 +191,9 @@ export function createDatabaseArchiveControls({ $, state, selectedId, selectedPr
         setText($('database-restore-submit'), 'Restore backup');
         $('database-restore-name').focus();
       }
-    } catch (error) { showMessage($('database-restore-preview'), error.message); }
-    finally {
+    } catch (error) {
+      showMessage($('database-restore-preview'), error.message);
+    } finally {
       state.pending = undefined;
       $('database-restore-file').disabled = false;
       $('database-recovery-catalog').disabled = false;
@@ -157,7 +206,12 @@ export function createDatabaseArchiveControls({ $, state, selectedId, selectedPr
   });
   $('database-restore-cancel').addEventListener('click', () => $('database-restore-dialog').close());
 
-  return { backup: backupAction, restore: openRestore,
-    message: id => transferMessage?.id === id ? transferMessage.message : undefined,
-    clearMessage() { transferMessage = undefined; } };
+  return {
+    backup: backupAction,
+    restore: openRestore,
+    message: id => (transferMessage?.id === id ? transferMessage.message : undefined),
+    clearMessage() {
+      transferMessage = undefined;
+    }
+  };
 }

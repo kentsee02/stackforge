@@ -12,8 +12,15 @@ await mkdir(fixtures, { recursive: true });
 const root = await mkdtemp(join(fixtures, 'workspace-'));
 let server;
 try {
-  await writeFile(join(root, 'package.json'), JSON.stringify({ name: 'example', packageManager: 'npm@11.0.0',
-    scripts: { dev: 'vite --port 5173', start: 'vite preview --port 4173' }, dependencies: { vite: '1.0.0' } }));
+  await writeFile(
+    join(root, 'package.json'),
+    JSON.stringify({
+      name: 'example',
+      packageManager: 'npm@11.0.0',
+      scripts: { dev: 'vite --port 5173', start: 'vite preview --port 4173' },
+      dependencies: { vite: '1.0.0' }
+    })
+  );
   const runtime = new ProjectRuntime();
   runtime.status = () => ({ status: 'failed', diagnostic: 'databaseUrl', log: 'DATABASE_URL is missing' });
   server = createApp({ runtime, stateDir: false, inspectEnvironment: async () => ({ tools: [] }) });
@@ -27,8 +34,16 @@ try {
     return body;
   }
   const { token } = await json('state');
-  const post = (path, body, status) => json(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-StackForge-Token': token },
-    body: JSON.stringify(body) }, status);
+  const post = (path, body, status) =>
+    json(
+      path,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-StackForge-Token': token },
+        body: JSON.stringify(body)
+      },
+      status
+    );
   assert.ok((await json('ai/settings?models=1')).models.includes(model));
   assert.deepEqual(await post('ai/settings', { model }), { model });
   assert.deepEqual(await json('ai/settings'), { model, status: 'ready' });
@@ -39,13 +54,17 @@ try {
   assert.match(failure.summary, /\p{Script=Han}/u);
   assert.ok(failure.actions.includes('database'));
   console.log('Verified a Chinese failure explanation and the verified database action.');
-  const stack = await post('ai/stack', { locale: 'en', brief: 'A local booking tool with Vue, Express, and SQLite. No Docker.' });
+  const stack = await post('ai/stack', {
+    locale: 'en',
+    brief: 'A local booking tool with Vue, Express, and SQLite. No Docker.'
+  });
   assert.ok(stack.suggestions.length && stack.suggestions.every(item => item.reason && item.requirements.length));
   console.log('Verified an English stack suggestion from the live catalog.');
   const options = await json(route + '/startup-suggestions?ai=1');
   const draft = await post('ai/startup', { reviewId: options.aiReview, locale: 'en' });
   assert.ok(draft.suggestions.length);
-  for (const suggestion of draft.suggestions) assert.ok(options.groups[suggestion.groupIndex]?.choices[suggestion.choiceIndex]);
+  for (const suggestion of draft.suggestions)
+    assert.ok(options.groups[suggestion.groupIndex]?.choices[suggestion.choiceIndex]);
   console.log('Verified a startup draft containing only detected choices.');
 } finally {
   if (server) {

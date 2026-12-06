@@ -10,11 +10,11 @@ Describe the problem, resulting behavior, and validation in English when submitt
 
 ## Formatting
 
-Follow `.editorconfig` for indentation and `.gitattributes` for line endings. Aim for lines of 120 characters or fewer in new JavaScript and CSS. Keep unrelated formatting out of behavior changes. Break up long conditions and statements where a name or an early return makes them easier to read.
+Follow `.editorconfig` for indentation and `.gitattributes` for line endings. Code style is enforced with Prettier (`npm run format` to apply, `npm run format:check` to verify) using `.prettierrc.json` (`printWidth: 115`, `endOfLine: "lf"`). `public/shared/messages.js` is listed in `.prettierignore` to preserve its compact translation pair layout. Keep unrelated formatting out of behavior changes. Break up long conditions and statements where a name or an early return makes them easier to read.
 
 ## Static checks
 
-`npm run check` checks JavaScript syntax, source boundaries, and the JSDoc contracts in files with `// @ts-check`. Run `npm run check:types` to check those contracts directly. The type checker runs with `noEmit`, so the server and browser continue to run the source files directly.
+`npm run check` runs JavaScript syntax checks, AST-based architecture boundary checks (`scripts/check-architecture.mjs`), English source-key localization checks (`scripts/check-localization.mjs`), type checks (`npm run check:types`), and Prettier formatting checks (`npm run format:check`). `npm run check:types` validates `checkJs: true` across `src/**/*.mjs` and `public/shared/api.js` (`tsconfig.check.json`) plus `strict: true` JSDoc contracts on core modules (`tsconfig.strict.json`). Type checking runs with `noEmit`, so the server and browser continue to run the source files directly.
 
 ## Preparing a release
 

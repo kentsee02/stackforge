@@ -14,7 +14,9 @@ export function limitRequestBody(req, res, timeout) {
     }
     // Flush the reply before destroying an unfinished request and its body reader.
     res.setHeader('Connection', 'close');
-    res.once('finish', () => { if (!req.complete) req.destroy(); });
+    res.once('finish', () => {
+      if (!req.complete) req.destroy();
+    });
     send(res, 408, { error: 'The request upload timed out. Try again.' });
   }, timeout);
   timer.unref();

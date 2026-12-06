@@ -14,9 +14,13 @@ export function databaseDiscovery({ bindings, databaseRegistry, development }) {
       scanEfCore(project)
     ]);
     const discovery = await scanDatabases(project, scanned, activeIds);
-    const alembicTargets = [], efCoreTargets = [], sqlMigrationTargets = [];
+    const alembicTargets = [],
+      efCoreTargets = [],
+      sqlMigrationTargets = [];
     const hasAlembic = scanned.migrationSources.some(source => source.adapter === 'alembic');
-    const hasSqlMigrations = scanned.migrationSources.some(source => ['flyway', 'liquibase'].includes(source.adapter));
+    const hasSqlMigrations = scanned.migrationSources.some(source =>
+      ['flyway', 'liquibase'].includes(source.adapter)
+    );
     if (hasAlembic || ef.sources.length || hasSqlMigrations) {
       const container = await development.historyTarget(project).catch(() => undefined);
       if (hasAlembic || hasSqlMigrations) {
@@ -25,7 +29,11 @@ export function databaseDiscovery({ bindings, databaseRegistry, development }) {
         if (hasAlembic) alembicTargets.push(...targets);
         if (hasSqlMigrations) {
           const mysql = await development.historyTarget(project, 'mysql').catch(() => undefined);
-          sqlMigrationTargets.push(...targets, ...(mysql ? [mysql] : []), ...mysqlHistoryTargets(scanned).map(item => item.public));
+          sqlMigrationTargets.push(
+            ...targets,
+            ...(mysql ? [mysql] : []),
+            ...mysqlHistoryTargets(scanned).map(item => item.public)
+          );
         }
       }
       if (ef.sources.length) {
@@ -36,11 +44,22 @@ export function databaseDiscovery({ bindings, databaseRegistry, development }) {
         efCoreTargets.push(...sqlServerHistoryTargets(scanned).map(item => item.public));
       }
     }
-    return { ...discovery, alembicTargets, efCoreTargets, sqlMigrationTargets, migrationSources: [...scanned.migrationSources, ...ef.sources], migrationScanLimited: ef.limited,
+    return {
+      ...discovery,
+      alembicTargets,
+      efCoreTargets,
+      sqlMigrationTargets,
+      migrationSources: [...scanned.migrationSources, ...ef.sources],
+      migrationScanLimited: ef.limited,
       bindings: discovery.bindings.map(item => ({
         ...item,
-        ...(item.instance.provider === 'remote' && { profileSaved: Boolean(databaseRegistry.profile(project.id, item.instanceId)) }),
-        ...(process.platform === 'win32' && item.instance.provider === 'local' && item.instance.engine === 'sqlserver' && { nativeSqlServerRecovery: true })
-      })) };
+        ...(item.instance.provider === 'remote' && {
+          profileSaved: Boolean(databaseRegistry.profile(project.id, item.instanceId))
+        }),
+        ...(process.platform === 'win32' &&
+          item.instance.provider === 'local' &&
+          item.instance.engine === 'sqlserver' && { nativeSqlServerRecovery: true })
+      }))
+    };
   };
 }

@@ -22,8 +22,12 @@ export function createCloudDatabase({ $, request, post, state, renderPage, reloa
 
   function renderApproval() {
     const creating = review?.mode === 'create';
-    el('apply').disabled = !review || view?.working || view?.locked || el('confirm').value !== el('confirm-target').textContent ||
-      creating && !el('usage').checked;
+    el('apply').disabled =
+      !review ||
+      view?.working ||
+      view?.locked ||
+      el('confirm').value !== el('confirm-target').textContent ||
+      (creating && !el('usage').checked);
   }
 
   function renderControls() {
@@ -31,14 +35,24 @@ export function createCloudDatabase({ $, request, post, state, renderPage, reloa
     const { info, working, locked, error, message } = view;
     const problem = error ?? info?.problem;
     const disabled = working || locked;
-    const status = info?.status === 'configured' && !info.options?.length ?
-      'No eligible PostgreSQL service was detected for this project.' : statuses[info?.status];
-    setText(el('status'), working ? 'Checking Neon…' : problem ?? message ?? status ?? 'Refresh to check the Neon configuration.');
+    const status =
+      info?.status === 'configured' && !info.options?.length
+        ? 'No eligible PostgreSQL service was detected for this project.'
+        : statuses[info?.status];
+    setText(
+      el('status'),
+      working ? 'Checking Neon…' : (problem ?? message ?? status ?? 'Refresh to check the Neon configuration.')
+    );
     el('status').classList.toggle('project-operation-error', !working && Boolean(problem));
     el('organization').hidden = !info?.organization;
     el('target').hidden = !info?.target;
-    if (info?.organization) setText(el('organization'), [info.organization.name, info.organization.id, info.organization.plan]);
-    if (info?.target) setText(el('target'), [info.target.name, info.target.id, info.target.host, info.target.database].filter(Boolean));
+    if (info?.organization)
+      setText(el('organization'), [info.organization.name, info.organization.id, info.organization.plan]);
+    if (info?.target)
+      setText(
+        el('target'),
+        [info.target.name, info.target.id, info.target.host, info.target.database].filter(Boolean)
+      );
     el('disconnect').hidden = !info?.organization || Boolean(info.target);
     el('credentials').hidden = info?.status === 'no-service';
     el('create').hidden = info?.status !== 'configured' || !info.options?.length || !info.regions?.length;
@@ -46,7 +60,22 @@ export function createCloudDatabase({ $, request, post, state, renderPage, reloa
     el('start').hidden = !info?.canStart;
     el('suspend').hidden = !info?.canSuspend;
     el('delete').hidden = !info?.canDelete;
-    for (const name of ['connect', 'disconnect', 'org', 'key', 'service', 'region', 'name', 'preview', 'requirement', 'save-button', 'start', 'suspend', 'delete', 'refresh']) {
+    for (const name of [
+      'connect',
+      'disconnect',
+      'org',
+      'key',
+      'service',
+      'region',
+      'name',
+      'preview',
+      'requirement',
+      'save-button',
+      'start',
+      'suspend',
+      'delete',
+      'refresh'
+    ]) {
       el(name).disabled = Boolean(disabled);
     }
     if (el('dialog').open) renderApproval();
@@ -57,11 +86,14 @@ export function createCloudDatabase({ $, request, post, state, renderPage, reloa
     const prev = select.value;
     const prompt = new Option('', '');
     if (placeholder) setText(prompt, placeholder);
-    select.replaceChildren(...(placeholder && choices.length > 1 ? [prompt] : []), ...choices.map(item => {
-      const option = new Option('', item.id);
-      setText(option, label(item));
-      return option;
-    }));
+    select.replaceChildren(
+      ...(placeholder && choices.length > 1 ? [prompt] : []),
+      ...choices.map(item => {
+        const option = new Option('', item.id);
+        setText(option, label(item));
+        return option;
+      })
+    );
     if (choices.some(item => item.id === prev)) select.value = prev;
     else if (fallback) select.value = fallback;
   }
@@ -69,7 +101,13 @@ export function createCloudDatabase({ $, request, post, state, renderPage, reloa
   function show(info) {
     view.info = info;
     if (info.organization && !el('org').value) el('org').value = info.organization.id;
-    options('service', info.options ?? [], item => item.directory === '.' ? 'Project root' : item.directory, undefined, 'Choose a database service');
+    options(
+      'service',
+      info.options ?? [],
+      item => (item.directory === '.' ? 'Project root' : item.directory),
+      undefined,
+      'Choose a database service'
+    );
     options('region', info.regions ?? [], item => item.name, info.regions?.find(item => item.default)?.id);
     options('requirement', info.connections ?? [], item => [item.variable, item.file ?? item.source]);
   }
@@ -80,7 +118,9 @@ export function createCloudDatabase({ $, request, post, state, renderPage, reloa
     Object.assign(current, { working: true, error: undefined });
     renderControls();
     try {
-      const info = await request('/api/projects/' + current.id + '/database-cloud', { signal: AbortSignal.timeout(60000) });
+      const info = await request('/api/projects/' + current.id + '/database-cloud', {
+        signal: AbortSignal.timeout(60000)
+      });
       if (view === current) show(info);
     } catch (error) {
       Object.assign(current, { error: error.message, info: undefined });
@@ -96,9 +136,24 @@ export function createCloudDatabase({ $, request, post, state, renderPage, reloa
     review = { mode, result };
     const label = creating ? 'Create Neon project' : 'Delete Neon project';
     setText(el('dialog-title'), label);
-    setText(el('dialog-target'), creating ? [result.organization.name, result.organization.plan, result.location, 'PostgreSQL ' + result.pgVersion,
-      target.directory === '.' ? 'Project root' : target.directory, target.name, ...(result.evidence ?? [])] : [target.id, target.host, target.database].filter(Boolean));
-    setText(el('confirm-hint'), creating ? 'Type the target database name to confirm.' : 'Type the exact Neon project name to confirm.');
+    setText(
+      el('dialog-target'),
+      creating
+        ? [
+            result.organization.name,
+            result.organization.plan,
+            result.location,
+            'PostgreSQL ' + result.pgVersion,
+            target.directory === '.' ? 'Project root' : target.directory,
+            target.name,
+            ...(result.evidence ?? [])
+          ]
+        : [target.id, target.host, target.database].filter(Boolean)
+    );
+    setText(
+      el('confirm-hint'),
+      creating ? 'Type the target database name to confirm.' : 'Type the exact Neon project name to confirm.'
+    );
     el('confirm-target').textContent = creating ? target.database : target.name;
     el('confirm').value = '';
     el('usage').checked = false;
@@ -124,7 +179,8 @@ export function createCloudDatabase({ $, request, post, state, renderPage, reloa
       if (mode === 'authorize') el('credentials').open = false;
       if (mode === 'disconnect') el('org').value = '';
       if (mode === 'refresh' && current.info?.status === 'deleting' && result.changed) {
-        current.message = 'Neon confirmed deletion. Update any project connection settings that used this database.';
+        current.message =
+          'Neon confirmed deletion. Update any project connection settings that used this database.';
         void reloadDiscovery();
       }
       if (mode === 'save') {
@@ -145,7 +201,9 @@ export function createCloudDatabase({ $, request, post, state, renderPage, reloa
     }
   }
 
-  panel.addEventListener('toggle', () => { if (panel.open) void load(); });
+  panel.addEventListener('toggle', () => {
+    if (panel.open) void load();
+  });
   el('authorize').addEventListener('submit', event => {
     event.preventDefault();
     const key = el('key').value;
@@ -162,7 +220,11 @@ export function createCloudDatabase({ $, request, post, state, renderPage, reloa
   });
   el('create').addEventListener('submit', event => {
     event.preventDefault();
-    void send('preview', { targetId: el('service').value, region: el('region').value, database: el('name').value });
+    void send('preview', {
+      targetId: el('service').value,
+      region: el('region').value,
+      database: el('name').value
+    });
   });
   el('save').addEventListener('submit', event => {
     event.preventDefault();
@@ -177,7 +239,13 @@ export function createCloudDatabase({ $, request, post, state, renderPage, reloa
     if (el('apply').disabled || !review) return;
     const { mode, result } = review;
     const payload = { plan: result.plan, confirm: el('confirm').value };
-    if (mode === 'create') Object.assign(payload, { targetId: result.targetId, region: result.target.region, database: result.target.database, acceptUsage: el('usage').checked });
+    if (mode === 'create')
+      Object.assign(payload, {
+        targetId: result.targetId,
+        region: result.target.region,
+        database: result.target.database,
+        acceptUsage: el('usage').checked
+      });
     el('dialog').close();
     void send(mode, payload);
   });
@@ -192,7 +260,9 @@ export function createCloudDatabase({ $, request, post, state, renderPage, reloa
         el('credentials').open = false;
         el('org').value = '';
         el('key').value = '';
-        el('name').value = project ? ('app_' + project.name.toLowerCase().replace(/[^a-z0-9_]+/g, '_')).slice(0, 48) : '';
+        el('name').value = project
+          ? ('app_' + project.name.toLowerCase().replace(/[^a-z0-9_]+/g, '_')).slice(0, 48)
+          : '';
         if (panel.hidden) panel.open = false;
         else view = { id: project.id, locked };
         if (view && panel.open) void load();

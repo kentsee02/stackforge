@@ -1,10 +1,11 @@
 import { lstat, readFile, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { sameDirectory } from '../platform/project-identity.mjs';
-import { projectPathKey } from './project-config.mjs';
-import { resolveStartup } from './project-startup.mjs';
+import { projectPathKey } from '../platform/paths.mjs';
+import { resolveStartup } from './service-directories.mjs';
 
-export const recordedProjectChanged = 'The recorded StackForge project is missing, has moved, or no longer matches its record.';
+export const recordedProjectChanged =
+  'The recorded StackForge project is missing, has moved, or no longer matches its record.';
 
 export async function projectDirectory(path) {
   const root = await lstat(path);
@@ -30,8 +31,13 @@ export async function inspectRecordedProject(project) {
   }
   try {
     const info = await readProjectFolder(project.path);
-    if (project.folderIdentity && !sameDirectory(await lstat(info.directory, { bigint: true }), project.folderIdentity)) throw new Error();
-    if (['name', 'frontend', 'backend', 'database'].some(key => info.manifest.options?.[key] !== project[key])) throw new Error();
+    if (
+      project.folderIdentity &&
+      !sameDirectory(await lstat(info.directory, { bigint: true }), project.folderIdentity)
+    )
+      throw new Error();
+    if (['name', 'frontend', 'backend', 'database'].some(key => info.manifest.options?.[key] !== project[key]))
+      throw new Error();
     return info;
   } catch {
     throw new Error(recordedProjectChanged);
@@ -41,7 +47,10 @@ export async function inspectRecordedProject(project) {
 export async function developmentScript(directory) {
   const script = join(directory, 'scripts', 'dev.mjs');
   try {
-    if (!(await lstat(script)).isFile() || projectPathKey(await realpath(script)) !== projectPathKey(script)) throw new Error();
+    if (!(await lstat(script)).isFile() || projectPathKey(await realpath(script)) !== projectPathKey(script))
+      throw new Error();
     return script;
-  } catch { throw new Error('The recorded StackForge project or its development script is missing or has moved.'); }
+  } catch {
+    throw new Error('The recorded StackForge project or its development script is missing or has moved.');
+  }
 }

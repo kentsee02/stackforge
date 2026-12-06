@@ -16,21 +16,37 @@ test('imported Compose controls verify the container and dedicated volume before
   const composeFile = join(root, 'docker-compose.yml');
   await writeFile(composeFile, 'services: {}');
   const model = {
-    name: 'example', services: {
-      postgres: { image: 'postgres:17', volumes: [{ type: 'volume', source: 'data', target: '/var/lib/postgresql/data' }],
-        environment: { POSTGRES_PASSWORD: 'test$$literal' }, depends_on: { web: { condition: 'service_started' } } },
+    name: 'example',
+    services: {
+      postgres: {
+        image: 'postgres:17',
+        volumes: [{ type: 'volume', source: 'data', target: '/var/lib/postgresql/data' }],
+        environment: { POSTGRES_PASSWORD: 'test$$literal' },
+        depends_on: { web: { condition: 'service_started' } }
+      },
       web: { image: 'nginx' }
-    }, volumes: { data: { name: 'example_data' } }
+    },
+    volumes: { data: { name: 'example_data' } }
   };
-  const id = 'a'.repeat(64), foreign = 'b'.repeat(64);
+  const id = 'a'.repeat(64),
+    foreign = 'b'.repeat(64);
   const dump = Buffer.from('PGDMPfixture');
   const labels = {
-    'com.docker.compose.project': 'example', 'com.docker.compose.service': 'postgres',
-    'com.docker.compose.project.working_dir': root, 'com.docker.compose.project.config_files': composeFile
+    'com.docker.compose.project': 'example',
+    'com.docker.compose.service': 'postgres',
+    'com.docker.compose.project.working_dir': root,
+    'com.docker.compose.project.config_files': composeFile
   };
-  let owner, state = 'exited', container = true, volume = true, shared = false, volumeDriver = 'local', sqlReady = false;
+  let owner,
+    state = 'exited',
+    container = true,
+    volume = true,
+    shared = false,
+    volumeDriver = 'local',
+    sqlReady = false;
   let entrypoint = ['docker-entrypoint.sh'];
-  let secretFile = false, secretUnavailable = false;
+  let secretFile = false,
+    secretUnavailable = false;
   const mutations = [];
   const docker = async (name, args, options) => {
     assert.equal(name, 'docker');
@@ -38,17 +54,55 @@ test('imported Compose controls verify the container and dedicated volume before
       assert.equal(args[args.indexOf('-f') + 1], composeFile);
       return JSON.stringify(model);
     }
-    if (args[0] === 'ps') return args.at(-1).startsWith('volume=') && shared ? `${id}\n${foreign}` : container ? id : '';
-    if (args.includes('{{json .Config.Env}}')) return secretFile
-      ? '["POSTGRES_PASSWORD_FILE=/run/secrets/db_password"]' : '["POSTGRES_PASSWORD=import-secret-canary"]';
-    if (args.some(arg => arg.includes('.Config.Entrypoint'))) return [entrypoint, ['postgres'], null, false,
-      null, null, null, 'default', '', '', [], null, 'runc', null, null, null].map(value => JSON.stringify(value)).join('\t');
-    if (args[0] === 'inspect') return [id, JSON.stringify(labels), '"postgres:17"', JSON.stringify({ Status: state }),
-      JSON.stringify([{ Type: 'volume', Name: 'example_data', Destination: '/var/lib/postgresql/data', RW: true }]), 'null'].join('\t');
+    if (args[0] === 'ps')
+      return args.at(-1).startsWith('volume=') && shared ? `${id}\n${foreign}` : container ? id : '';
+    if (args.includes('{{json .Config.Env}}'))
+      return secretFile
+        ? '["POSTGRES_PASSWORD_FILE=/run/secrets/db_password"]'
+        : '["POSTGRES_PASSWORD=import-secret-canary"]';
+    if (args.some(arg => arg.includes('.Config.Entrypoint')))
+      return [
+        entrypoint,
+        ['postgres'],
+        null,
+        false,
+        null,
+        null,
+        null,
+        'default',
+        '',
+        '',
+        [],
+        null,
+        'runc',
+        null,
+        null,
+        null
+      ]
+        .map(value => JSON.stringify(value))
+        .join('\t');
+    if (args[0] === 'inspect')
+      return [
+        id,
+        JSON.stringify(labels),
+        '"postgres:17"',
+        JSON.stringify({ Status: state }),
+        JSON.stringify([
+          { Type: 'volume', Name: 'example_data', Destination: '/var/lib/postgresql/data', RW: true }
+        ]),
+        'null'
+      ].join('\t');
     if (args[0] === 'volume' && args[1] === 'ls') return volume ? 'example_data\n' : '';
-    if (args[0] === 'volume' && args[1] === 'inspect') return [JSON.stringify(volumeDriver), '{}', JSON.stringify({
-      'com.docker.compose.project': 'example', 'com.docker.compose.volume': 'data', ...(owner && { 'io.stackforge.imported-compose-id': owner })
-    })].join('\t');
+    if (args[0] === 'volume' && args[1] === 'inspect')
+      return [
+        JSON.stringify(volumeDriver),
+        '{}',
+        JSON.stringify({
+          'com.docker.compose.project': 'example',
+          'com.docker.compose.volume': 'data',
+          ...(owner && { 'io.stackforge.imported-compose-id': owner })
+        })
+      ].join('\t');
     if (args[0] === 'volume' && args[1] === 'create') {
       mutations.push(args);
       owner = args.find(arg => arg.startsWith('io.stackforge.imported-compose-id=')).split('=')[1];
@@ -64,7 +118,8 @@ test('imported Compose controls verify the container and dedicated volume before
       assert.equal(pinned.services.postgres.depends_on, undefined);
       assert.equal(pinned.services.postgres.environment.POSTGRES_PASSWORD, 'test$$literal');
       assert.deepEqual(pinned.volumes.data, { external: true, name: 'example_data' });
-      labels['io.stackforge.imported-compose-id'] = pinned.services.postgres.labels['io.stackforge.imported-compose-id'];
+      labels['io.stackforge.imported-compose-id'] =
+        pinned.services.postgres.labels['io.stackforge.imported-compose-id'];
       labels['com.docker.compose.project.config_files'] = '-';
       container = true;
       state = 'running';
@@ -103,7 +158,10 @@ test('imported Compose controls verify the container and dedicated volume before
     assert.fail(args.join(' '));
   };
 
-  const app = createApp({ stateDir: join(workspace, 'state', 'jobs'), operations: new ProjectOperations({ command: docker }) }).listen(0, '127.0.0.1');
+  const app = createApp({
+    stateDir: join(workspace, 'state', 'jobs'),
+    operations: new ProjectOperations({ command: docker })
+  }).listen(0, '127.0.0.1');
   await once(app, 'listening');
   t.after(async () => {
     await app.shutdownTasks();
@@ -112,9 +170,16 @@ test('imported Compose controls verify the container and dedicated volume before
   });
   const base = 'http://127.0.0.1:' + app.address().port;
   const { token } = await (await fetch(base + '/api/state')).json();
-  const post = (path, body = {}, extra = {}) => fetch(base + path, { method: 'POST', headers: {
-    'Content-Type': 'application/json', 'X-StackForge-Token': token, ...extra
-  }, body: Buffer.isBuffer(body) ? body : JSON.stringify(body) });
+  const post = (path, body = {}, extra = {}) =>
+    fetch(base + path, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-StackForge-Token': token,
+        ...extra
+      },
+      body: Buffer.isBuffer(body) ? body : JSON.stringify(body)
+    });
   const imported = await (await post('/api/projects/import', { path: root })).json();
   assert.equal(imported.hasComposeDatabase, true);
   const route = '/api/projects/' + imported.id;
@@ -137,16 +202,27 @@ test('imported Compose controls verify the container and dedicated volume before
   assert.equal((await task('start')).status, 'succeeded');
   assert.deepEqual(await (await get('/database')).json(), { engine: 'postgres', status: 'starting' });
   sqlReady = true;
-  assert.deepEqual(await (await get('/database?logs=1')).json(), { engine: 'postgres', status: 'running', log: 'postgres is ready\n[redacted]\npassword=[redacted]' });
+  assert.deepEqual(await (await get('/database?logs=1')).json(), {
+    engine: 'postgres',
+    status: 'running',
+    log: 'postgres is ready\n[redacted]\npassword=[redacted]'
+  });
   secretFile = true;
-  assert.deepEqual(await (await get('/database?logs=1')).json(), { engine: 'postgres', status: 'running', log: 'postgres is ready\n[redacted]\npassword=[redacted]' });
+  assert.deepEqual(await (await get('/database?logs=1')).json(), {
+    engine: 'postgres',
+    status: 'running',
+    log: 'postgres is ready\n[redacted]\npassword=[redacted]'
+  });
   secretUnavailable = true;
   const hiddenLogs = await get('/database?logs=1');
   assert.equal(hiddenLogs.status, 409);
   assert.deepEqual(await hiddenLogs.json(), { error: 'Could not verify database log redaction.' });
   secretFile = false;
   assert.deepEqual(Buffer.from(await (await post(route + '/database-backup')).arrayBuffer()), dump);
-  const restoreHeaders = { 'Content-Type': 'application/octet-stream', 'X-StackForge-Confirm-Name': imported.name };
+  const restoreHeaders = {
+    'Content-Type': 'application/octet-stream',
+    'X-StackForge-Confirm-Name': imported.name
+  };
   const legacyRestore = await post(route + '/database-restore', dump, restoreHeaders);
   assert.equal(legacyRestore.status, 409);
   assert.match((await legacyRestore.json()).error, /Preview a verified/);
@@ -171,9 +247,15 @@ test('imported Compose controls verify the container and dedicated volume before
 
   volume = false;
   const spec = model.services.postgres;
-  for (const [key, value] of Object.entries({ entrypoint: ['sh'], command: ['sh'], post_start: [{ command: 'true' }],
-    pre_start: [{ command: 'true' }], pre_stop: [{ command: 'true' }], healthcheck: { test: ['CMD-SHELL', 'pg_isready; true'] },
-    environment: { POSTGRES_INITDB_ARGS: '$(true)' } })) {
+  for (const [key, value] of Object.entries({
+    entrypoint: ['sh'],
+    command: ['sh'],
+    post_start: [{ command: 'true' }],
+    pre_start: [{ command: 'true' }],
+    pre_stop: [{ command: 'true' }],
+    healthcheck: { test: ['CMD-SHELL', 'pg_isready; true'] },
+    environment: { POSTGRES_INITDB_ARGS: '$(true)' }
+  })) {
     const previous = spec[key];
     spec[key] = value;
     assert.match((await task('start')).error, /custom commands, hooks/);
@@ -184,7 +266,10 @@ test('imported Compose controls verify the container and dedicated volume before
   assert.equal((await task('start')).status, 'succeeded');
   assert.equal((await task('stop')).status, 'succeeded');
   assert.deepEqual(mutations.at(-1), ['container', 'stop', id]);
-  model.services.mysql = { image: 'mysql:8.4', volumes: [{ type: 'volume', source: 'other', target: '/var/lib/mysql' }] };
+  model.services.mysql = {
+    image: 'mysql:8.4',
+    volumes: [{ type: 'volume', source: 'other', target: '/var/lib/mysql' }]
+  };
   model.volumes.other = { name: 'example_other' };
   await writeFile(composeFile, JSON.stringify(model));
   const { services } = await (await get('/database')).json();
@@ -196,14 +281,27 @@ test('imported Compose controls verify the container and dedicated volume before
   assert.equal((await task('stop', { bindingId: postgres })).status, 'succeeded');
   await app.shutdownTasks();
   const audit = await readFile(join(workspace, 'state', 'database-operations.jsonl'), 'utf8');
-  assert.doesNotMatch(audit, /import-secret-canary|test\$\$literal|POSTGRES_PASSWORD|custom commands|PGDMPfixture/);
-  const records = audit.trim().split(/\r?\n/).map(line => JSON.parse(line));
+  assert.doesNotMatch(
+    audit,
+    /import-secret-canary|test\$\$literal|POSTGRES_PASSWORD|custom commands|PGDMPfixture/
+  );
+  const records = audit
+    .trim()
+    .split(/\r?\n/)
+    .map(line => JSON.parse(line));
   assert.ok(records.some(record => record.action === 'database-start' && record.status === 'failed'));
   assert.ok(records.some(record => record.action === 'database-backup' && record.status === 'succeeded'));
   assert.ok(records.some(record => record.action === 'database-stop' && record.status === 'succeeded'));
   for (const record of records) {
     assert.equal(record.projectId, imported.id);
-    assert.deepEqual(Object.keys(record).sort(), ['action', 'finishedAt', 'id', 'projectId', 'startedAt', 'status']);
+    assert.deepEqual(Object.keys(record).sort(), [
+      'action',
+      'finishedAt',
+      'id',
+      'projectId',
+      'startedAt',
+      'status'
+    ]);
   }
   await rename(root, root + '-old');
   await mkdir(root);
@@ -212,21 +310,27 @@ test('imported Compose controls verify the container and dedicated volume before
 });
 
 test('MySQL dump includes routines and events and rebinds their definers without changing SQL data', async () => {
-  const dump = Buffer.from([
-    '-- MySQL dump 10.13',
-    "INSERT INTO messages VALUES ('literal DEFINER=`root`@`localhost`', '你好');",
-    'CREATE DEFINER=`root`@`localhost` PROCEDURE `p`() SELECT 1;',
-    'CREATE DEFINER=`root`@`localhost` FUNCTION `f`() RETURNS INT DETERMINISTIC RETURN 1;',
-    '/*!50117 DEFINER=`root`@`localhost`*/ /*!50106 EVENT `e` ON SCHEDULE EVERY 1 DAY DO SELECT 1 */;',
-    '/*!50013 DEFINER=`root`@`localhost` SQL SECURITY DEFINER */'
-  ].join('\n'));
+  const dump = Buffer.from(
+    [
+      '-- MySQL dump 10.13',
+      "INSERT INTO messages VALUES ('literal DEFINER=`root`@`localhost`', '你好');",
+      'CREATE DEFINER=`root`@`localhost` PROCEDURE `p`() SELECT 1;',
+      'CREATE DEFINER=`root`@`localhost` FUNCTION `f`() RETURNS INT DETERMINISTIC RETURN 1;',
+      '/*!50117 DEFINER=`root`@`localhost`*/ /*!50106 EVENT `e` ON SCHEDULE EVERY 1 DAY DO SELECT 1 */;',
+      '/*!50013 DEFINER=`root`@`localhost` SQL SECURITY DEFINER */'
+    ].join('\n')
+  );
   const calls = [];
   const command = async (_name, args, options) => {
     calls.push({ args, options });
-    assert.match(args[args.indexOf('-c') + 1], /--no-defaults --no-login-paths --protocol=SOCKET --socket="\$socket"/u);
+    assert.match(
+      args[args.indexOf('-c') + 1],
+      /--no-defaults --no-login-paths --protocol=SOCKET --socket="\$socket"/u
+    );
     if (args.at(-1).includes('skip_networking')) return '1';
     if (args.at(-1).includes('mysqldump')) return dump;
-    if (args.at(-1).includes('SHOW GRANTS')) return 'STACKFORGE_SCOPE:0\tapp\nGRANT USAGE ON *.* TO `app`@`%`\nGRANT ALL PRIVILEGES ON `app`.* TO `app`@`%`';
+    if (args.at(-1).includes('SHOW GRANTS'))
+      return 'STACKFORGE_SCOPE:0\tapp\nGRANT USAGE ON *.* TO `app`@`%`\nGRANT ALL PRIVILEGES ON `app`.* TO `app`@`%`';
     if (args.includes('stackforge')) return '1';
   };
   const input = { engine: 'mysql', project: 'demo', container: 'id', config: {}, command };
@@ -256,14 +360,24 @@ test('MySQL restore accepts exact database grants and rejects roles, wildcards a
   let mode = 0;
   let grants;
   const command = async (_name, args, options) => {
-    if (options.input) { writes++; return; }
-    if (args.at(-1).includes('SHOW GRANTS')) return [`STACKFORGE_SCOPE:${mode}\tmy_app`, usage, ...grants].join('\n');
+    if (options.input) {
+      writes++;
+      return;
+    }
+    if (args.at(-1).includes('SHOW GRANTS'))
+      return [`STACKFORGE_SCOPE:${mode}\tmy_app`, usage, ...grants].join('\n');
     return '1';
   };
-  const restore = () => transferDatabase({ engine: 'mysql', project: 'demo', container: 'id', config: {}, command, file });
-  for (grants of [[target], [escaped, 'GRANT INSERT ON `other`.`data` TO `app`@`%`'],
-    [escaped, 'GRANT SELECT ON *.* TO `app`@`%`'], [escaped, 'GRANT `admin`@`%` TO `app`@`%`'],
-    [escaped + ' WITH GRANT OPTION'], []]) {
+  const restore = () =>
+    transferDatabase({ engine: 'mysql', project: 'demo', container: 'id', config: {}, command, file });
+  for (grants of [
+    [target],
+    [escaped, 'GRANT INSERT ON `other`.`data` TO `app`@`%`'],
+    [escaped, 'GRANT SELECT ON *.* TO `app`@`%`'],
+    [escaped, 'GRANT `admin`@`%` TO `app`@`%`'],
+    [escaped + ' WITH GRANT OPTION'],
+    []
+  ]) {
     await assert.rejects(restore(), /grants restricted to the target database/);
   }
   assert.equal(writes, 0);

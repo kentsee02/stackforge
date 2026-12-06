@@ -1,0 +1,123 @@
+import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { checkArchitecture } from '../../scripts/check-architecture.mjs';
+import { checkLocalization } from '../../scripts/check-localization.mjs';
+
+async function writeTree(root, entries) {
+  const files = [];
+  for (const [relativePath, content] of Object.entries(entries)) {
+    const file = join(root, relativePath);
+    await mkdir(join(file, '..'), { recursive: true });
+    await writeFile(file, content, 'utf8');
+    files.push(file);
+  }
+  return files;
+}
+
+test('checkArchitecture enforces module boundaries and cycle rules while allowing valid shared layers', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'stackforge-arch-'));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 4 }));
+
+  const validRoot = join(root, 'valid');
+  const validFiles = await writeTree(validRoot, {
+    'contracts/types.mjs': 'export {};\n',
+    'platform/io.mjs': "import '../contracts/types.mjs';\nexport const read = () => {};\n",
+    'workspace/scan.mjs':
+      "import '../platform/io.mjs';\nimport '../contracts/types.mjs';\nexport const scan = () => {};\n",
+    'database/helper.mjs':
+      "/** @typedef {import('./service.mjs').DbState} DbState */\nexport const help = () => {};\n",
+    'database/service.mjs':
+      "import '../workspace/scan.mjs';\nimport '../contracts/types.mjs';\nimport '../platform/io.mjs';\nimport './helper.mjs';\n/** @typedef {{ ok: boolean }} DbState */\nexport const run = () => {};\n",
+    'projects/manager.mjs':
+      "import '../workspace/scan.mjs';\nimport '../contracts/types.mjs';\nexport const manage = () => {};\n"
+  });
+  await checkArchitecture(validRoot, validFiles);
+
+  const dbToProjects = join(root, 'db-to-projects');
+  await assert.rejects(
+    checkArchitecture(
+      dbToProjects,
+      await writeTree(dbToProjects, {
+        'projects/config.mjs': 'export const key = 1;\n',
+        'database/repo.mjs': "import { key } from '../projects/config.mjs';\nexport { key };\n"
+      })
+    ),
+    /Database modules must use shared workspace contracts/
+  );
+
+  const workspaceToProjects = join(root, 'workspace-to-projects');
+  await assert.rejects(
+    checkArchitecture(
+      workspaceToProjects,
+      await writeTree(workspaceToProjects, {
+        'projects/runtime.mjs': 'export const run = () => {};\n',
+        'workspace/scan.mjs': "import { run } from '../projects/runtime.mjs';\nexport { run };\n"
+      })
+    ),
+    /Workspace scanning must be independent of application modules/
+  );
+
+  const workspaceToDatabase = join(root, 'workspace-to-database');
+  await assert.rejects(
+    checkArchitecture(
+      workspaceToDatabase,
+      await writeTree(workspaceToDatabase, {
+        'database/store.mjs': 'export const store = {};\n',
+        'workspace/scan.mjs': "import { store } from '../database/store.mjs';\nexport { store };\n"
+      })
+    ),
+    /Workspace scanning must be independent of application modules/
+  );
+
+  const projectsToDatabase = join(root, 'projects-to-database');
+  await assert.rejects(
+    checkArchitecture(
+      projectsToDatabase,
+      await writeTree(projectsToDatabase, {
+        'database/store.mjs': 'export const store = {};\n',
+        'projects/workflow.mjs': "import { store } from '../database/store.mjs';\nexport { store };\n"
+      })
+    ),
+    /Project and generation modules must receive database capabilities through the composition root/
+  );
+
+  const cycle = join(root, 'cycle');
+  await assert.rejects(
+    checkArchitecture(
+      cycle,
+      await writeTree(cycle, {
+        'projects/a.mjs': "import './b.mjs';\nexport const a = 1;\n",
+        'projects/b.mjs': "import './a.mjs';\nexport const b = 2;\n"
+      })
+    ),
+    /Circular source dependency/
+  );
+});
+
+test('checkLocalization enforces English keys in code and HTML while permitting regexes and the catalog', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'stackforge-i18n-check-'));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 4 }));
+
+  const catalog = join(root, 'messages.js');
+  const validFiles = await writeTree(root, {
+    'messages.js': "export const messages = [['中文词条', 'English entry']];\n",
+    'legacy.mjs': "export const legacyPattern = /已完成|已停止/;\nexport const message = 'Project stopped.';\n",
+    'view.html': '<p data-i18n="Project stopped.">Project stopped.</p>\n'
+  });
+  await checkLocalization(validFiles, catalog);
+
+  const stringLiteral = join(root, 'bad-string.mjs');
+  await writeFile(stringLiteral, "export const error = '项目不存在';\n", 'utf8');
+  await assert.rejects(checkLocalization([stringLiteral], catalog), /Use an English source key/);
+
+  const templateLiteral = join(root, 'bad-template.js');
+  await writeFile(templateLiteral, 'export const label = value => `状态：${value}`;\n', 'utf8');
+  await assert.rejects(checkLocalization([templateLiteral], catalog), /Use an English source key/);
+
+  const htmlFile = join(root, 'bad-view.html');
+  await writeFile(htmlFile, '<p>中文界面</p>\n', 'utf8');
+  await assert.rejects(checkLocalization([htmlFile], catalog), /Use English source text and catalog translations/);
+});

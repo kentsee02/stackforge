@@ -2,16 +2,17 @@ import { createHash } from 'node:crypto';
 import { lstat, readFile, realpath } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { directoryIdentity } from '../platform/project-identity.mjs';
-import { projectPathKey } from './project-config.mjs';
-import { inspectRecordedProject } from './project-folder.mjs';
-import { scanProjectServices } from './detection/project-services.mjs';
-import { findMavenWrapper } from './detection/project-detection.mjs';
-import { resolveStartup } from './project-startup.mjs';
+import { projectPathKey } from '../platform/paths.mjs';
+import { inspectRecordedProject } from '../workspace/project-folder.mjs';
+import { scanProjectServices } from '../workspace/repository/project-services.mjs';
+import { findMavenWrapper } from '../workspace/repository/project-detection.mjs';
+import { resolveStartup } from '../workspace/service-directories.mjs';
 import { checkNames, inspectToolchains, mavenProject } from './detection/project-toolchains.mjs';
 
 const mavenGoals = ['package', 'test'];
 const checkKey = value => createHash('sha256').update(value).digest('hex').slice(0, 24);
-export const projectCheckId = /^(?:(?:root|frontend|backend|(?:service|tool|custom):[a-f0-9]{24}):(?:build|test|lint)|maven:(?:package|test))$/;
+export const projectCheckId =
+  /^(?:(?:root|frontend|backend|(?:service|tool|custom):[a-f0-9]{24}):(?:build|test|lint)|maven:(?:package|test))$/;
 export const checkChanged = 'The scheduled project check changed. Review it and schedule it again.';
 
 export async function projectChecks(project) {
@@ -26,19 +27,38 @@ export async function projectChecks(project) {
       const key = scope === 'service' ? 'service:' + checkKey(directory) : scope;
       for (const name of checkNames) {
         if (typeof scripts?.[name] === 'string' && scripts[name].trim()) {
-          checks.push({ id: `${key}:${name}`, scope, directory, tool, name, cwd, command: `${tool} run ${name}`,
-            evidence: 'package.json', script: scripts[name] });
+          checks.push({
+            id: `${key}:${name}`,
+            scope,
+            directory,
+            tool,
+            name,
+            cwd,
+            command: `${tool} run ${name}`,
+            evidence: 'package.json',
+            script: scripts[name]
+          });
         }
       }
     }
-    const wrapper = mavenProject(pom) && await findMavenWrapper(cwd, root);
+    const wrapper = mavenProject(pom) && (await findMavenWrapper(cwd, root));
     if (wrapper) {
       const managed = scope === 'backend' && project.backend === 'spring';
       for (const name of mavenGoals) {
         const kind = name === 'package' ? 'build' : 'test';
         const id = managed ? `maven:${name}` : `tool:${checkKey(directory + '\0maven')}:${kind}`;
-        checks.push({ id, scope, directory, tool: 'maven', name, cwd, wrapper, args: ['-B', name],
-          command: `Maven Wrapper ${name}`, evidence: 'pom.xml · ' + wrapper });
+        checks.push({
+          id,
+          scope,
+          directory,
+          tool: 'maven',
+          name,
+          cwd,
+          wrapper,
+          args: ['-B', name],
+          command: `Maven Wrapper ${name}`,
+          evidence: 'pom.xml · ' + wrapper
+        });
       }
     }
     const toolchains = await inspectToolchains(cwd, root);
@@ -61,20 +81,39 @@ async function definitionFile(root, cwd, filename) {
   const path = resolve(cwd, filename);
   const inside = relative(root, path);
   if (inside.split(sep)[0] === '..' || isAbsolute(inside)) throw new Error(checkChanged);
-  const info = await lstat(path).catch(error => { if (error.code !== 'ENOENT') throw error; });
+  const info = await lstat(path).catch(error => {
+    if (error.code !== 'ENOENT') throw error;
+  });
   if (!info) return [inside, null];
-  if (!info.isFile() || info.size > 4 * 1024 * 1024 || projectPathKey(await realpath(path)) !== projectPathKey(path)) {
+  if (
+    !info.isFile() ||
+    info.size > 4 * 1024 * 1024 ||
+    projectPathKey(await realpath(path)) !== projectPathKey(path)
+  ) {
     throw new Error(checkChanged);
   }
-  return [inside, createHash('sha256').update(await readFile(path)).digest('hex')];
+  return [
+    inside,
+    createHash('sha256')
+      .update(await readFile(path))
+      .digest('hex')
+  ];
 }
 
 export async function prepareProjectCheck(project, id, review = false) {
   const check = (await projectChecks(project)).find(item => item.id === id);
   if (!check) throw new Error('This project check is no longer available.');
-  const expected = check.tool === 'custom' ? project.customChecks.identity : project.startup?.identity ?? project.cloneIdentity ?? project.folderIdentity;
-  const { identity, root, commands: [verified] } = await resolveStartup(project, [check], expected);
-  if (projectPathKey(verified.cwd) !== projectPathKey(check.cwd)) throw new Error('This project check is no longer available.');
+  const expected =
+    check.tool === 'custom'
+      ? project.customChecks.identity
+      : (project.startup?.identity ?? project.cloneIdentity ?? project.folderIdentity);
+  const {
+    identity,
+    root,
+    commands: [verified]
+  } = await resolveStartup(project, [check], expected);
+  if (projectPathKey(verified.cwd) !== projectPathKey(check.cwd))
+    throw new Error('This project check is no longer available.');
   if (!review) return { check };
   const directory = directoryIdentity(await lstat(verified.cwd, { bigint: true }));
   if (!directory) throw new Error(checkChanged);
@@ -83,28 +122,54 @@ export async function prepareProjectCheck(project, id, review = false) {
     const launcher = dirname(check.wrapper);
     files.push(join(launcher, '.mvn/wrapper/maven-wrapper.properties'), join(launcher, '.mvn/maven.config'));
   }
-  if (check.tool === 'Gradle') files.push(join(dirname(check.program), 'gradle/wrapper/gradle-wrapper.properties'), 'settings.gradle', 'settings.gradle.kts');
-  const definitions = await Promise.all([...new Set(files)].map(filename => definitionFile(root, check.cwd, filename)));
-  const approval = createHash('sha256').update(JSON.stringify([identity, directory, projectPathKey(root), check, definitions])).digest('hex');
+  if (check.tool === 'Gradle')
+    files.push(
+      join(dirname(check.program), 'gradle/wrapper/gradle-wrapper.properties'),
+      'settings.gradle',
+      'settings.gradle.kts'
+    );
+  const definitions = await Promise.all(
+    [...new Set(files)].map(filename => definitionFile(root, check.cwd, filename))
+  );
+  const approval = createHash('sha256')
+    .update(JSON.stringify([identity, directory, projectPathKey(root), check, definitions]))
+    .digest('hex');
   return { check, approval };
 }
 
 export async function projectGitStatus(project, command) {
   const { directory } = await inspectRecordedProject(project);
-  try { await lstat(join(directory, '.git')); }
-  catch (error) { if (error.code === 'ENOENT') return { status: 'absent' }; throw error; }
+  try {
+    await lstat(join(directory, '.git'));
+  } catch (error) {
+    if (error.code === 'ENOENT') return { status: 'absent' };
+    throw error;
+  }
 
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key)));
   const options = { cwd: directory, env, stdoutOnly: true, timeout: 5000 };
   try {
     const root = (await command('git', ['rev-parse', '--show-toplevel'], options)).replace(/\r?\n$/, '');
     if (projectPathKey(await realpath(root)) !== projectPathKey(directory)) return { status: 'absent' };
-    const output = await command('git', ['--no-optional-locks', '-c', 'core.fsmonitor=false', 'status',
-      '--porcelain=v2', '--branch', '--ahead-behind', '--untracked-files=normal', '--ignore-submodules=dirty'],
-    { ...options, stdoutLimit: 1024 * 1024 });
+    const output = await command(
+      'git',
+      [
+        '--no-optional-locks',
+        '-c',
+        'core.fsmonitor=false',
+        'status',
+        '--porcelain=v2',
+        '--branch',
+        '--ahead-behind',
+        '--untracked-files=normal',
+        '--ignore-submodules=dirty'
+      ],
+      { ...options, stdoutLimit: 1024 * 1024 }
+    );
     if (!output.startsWith('# branch.oid ')) throw new Error();
     const lines = output.split(/\r?\n/);
-    const header = name => lines.find(line => line.startsWith(`# branch.${name} `))?.slice(`# branch.${name} `.length);
+    const header = name =>
+      lines.find(line => line.startsWith(`# branch.${name} `))?.slice(`# branch.${name} `.length);
     const head = header('head');
     if (!head) throw new Error();
     const comparison = /^\+(\d+) -(\d+)$/.exec(header('ab'));

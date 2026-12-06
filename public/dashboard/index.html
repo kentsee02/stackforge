@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#eef3f3">
-  <title data-i18n="StackForge · 仪表盘">StackForge · Dashboard</title>
+  <title data-i18n="StackForge · Dashboard">StackForge · Dashboard</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M16 7H7v26h9m8-26h9v26h-9M16 27l8-14' fill='none' stroke='%231b6c80' stroke-width='3'/%3E%3C/svg%3E">
   <script src="/appearance.js"></script>
   <link rel="stylesheet" href="/style.css">
@@ -12,41 +12,41 @@
   <script type="module" src="/dashboard.js"></script>
 </head>
 <body class="dashboard-page">
-  <a class="skip-link" href="#main" data-i18n="跳到主要内容">Skip to content</a>
+  <a class="skip-link" href="#main" data-i18n="Skip to content">Skip to content</a>
   <!-- workspace-sidebar -->
   <div class="body-shell">
     <!-- workspace-topbar -->
     <main id="main" class="sheet dashboard-sheet">
       <div class="title-row dashboard-title">
-        <h1 data-i18n="仪表盘">Dashboard</h1>
-        <div class="dashboard-actions"><button id="dashboard-refresh" class="secondary" type="button" data-i18n="刷新概览">Refresh overview</button><a class="secondary" href="/environment" data-i18n="环境">Environment</a><a class="secondary" href="/integrations" data-i18n="集成">Integrations</a><a class="primary" href="/#project-form" data-i18n="创建项目">Create project</a></div>
+        <h1 data-i18n="Dashboard">Dashboard</h1>
+        <div class="dashboard-actions"><button id="dashboard-refresh" class="secondary" type="button" data-i18n="Refresh overview">Refresh overview</button><a class="secondary" href="/environment" data-i18n="Environment">Environment</a><a class="secondary" href="/integrations" data-i18n="Integrations">Integrations</a><a class="primary" href="/#project-form" data-i18n="Create project">Create project</a></div>
       </div>
-      <p id="dashboard-feedback" class="hint dashboard-feedback" role="status" data-i18n="正在加载工作空间概览…">Loading workspace overview…</p>
+      <p id="dashboard-feedback" class="hint dashboard-feedback" role="status" data-i18n="Loading workspace overview…">Loading workspace overview…</p>
       <dl class="dashboard-totals">
-        <div><dt><a href="#dashboard-projects" data-i18n="正在运行的项目">Running projects</a></dt><dd id="dashboard-running">—</dd></div>
-        <div><dt><a href="#dashboard-services" data-i18n="已就绪服务">Ready services</a></dt><dd id="dashboard-ready">—</dd></div>
-        <div><dt><a href="#dashboard-databases" data-i18n="需要检查的数据库配置">Database setups to review</a></dt><dd id="dashboard-database-attention">—</dd></div>
-        <div><dt><a href="#dashboard-tasks" data-i18n="正在处理的任务">Active tasks</a></dt><dd id="dashboard-active">—</dd></div>
+        <div><dt><a href="#dashboard-projects" data-i18n="Running projects">Running projects</a></dt><dd id="dashboard-running">—</dd></div>
+        <div><dt><a href="#dashboard-services" data-i18n="Ready services">Ready services</a></dt><dd id="dashboard-ready">—</dd></div>
+        <div><dt><a href="#dashboard-databases" data-i18n="Database setups to review">Database setups to review</a></dt><dd id="dashboard-database-attention">—</dd></div>
+        <div><dt><a href="#dashboard-tasks" data-i18n="Active tasks">Active tasks</a></dt><dd id="dashboard-active">—</dd></div>
       </dl>
       <div class="dashboard-grid">
         <section id="dashboard-projects" class="dashboard-panel" aria-labelledby="dashboard-projects-title">
-          <div class="dashboard-panel-head"><h2 id="dashboard-projects-title" data-i18n="项目管理">Projects</h2><a href="/projects" data-i18n="查看所有项目">All projects</a></div>
+          <div class="dashboard-panel-head"><h2 id="dashboard-projects-title" data-i18n="Projects">Projects</h2><a href="/projects" data-i18n="All projects">All projects</a></div>
           <p id="dashboard-projects-message" class="hint dashboard-panel-message"></p>
           <ul id="overview-projects" class="dashboard-list" role="list" hidden></ul>
         </section>
         <section id="dashboard-services" class="dashboard-panel" aria-labelledby="dashboard-services-title">
-          <div class="dashboard-panel-head"><h2 id="dashboard-services-title" data-i18n="已就绪服务">Ready services</h2></div>
+          <div class="dashboard-panel-head"><h2 id="dashboard-services-title" data-i18n="Ready services">Ready services</h2></div>
           <p id="dashboard-services-message" class="hint dashboard-panel-message"></p>
           <ul id="overview-services" class="dashboard-list" role="list" hidden></ul>
         </section>
         <section id="dashboard-databases" class="dashboard-panel" aria-labelledby="dashboard-databases-title">
-          <div class="dashboard-panel-head"><h2 id="dashboard-databases-title" data-i18n="数据库概览">Databases</h2></div>
-          <p class="hint dashboard-panel-note" data-i18n="根据已保存的检测和连接记录显示。">Based on saved discovery and connection checks.</p>
+          <div class="dashboard-panel-head"><h2 id="dashboard-databases-title" data-i18n="Databases">Databases</h2></div>
+          <p class="hint dashboard-panel-note" data-i18n="Based on saved discovery and connection checks.">Based on saved discovery and connection checks.</p>
           <p id="dashboard-databases-message" class="hint dashboard-panel-message"></p>
           <ul id="overview-databases" class="dashboard-list" role="list" hidden></ul>
         </section>
         <section id="dashboard-tasks" class="dashboard-panel" aria-labelledby="dashboard-tasks-title">
-          <div class="dashboard-panel-head"><h2 id="dashboard-tasks-title" data-i18n="近期任务">Recent tasks</h2><a href="/tasks" data-i18n="查看所有任务">All tasks</a></div>
+          <div class="dashboard-panel-head"><h2 id="dashboard-tasks-title" data-i18n="Recent tasks">Recent tasks</h2><a href="/tasks" data-i18n="All tasks">All tasks</a></div>
           <p id="dashboard-tasks-message" class="hint dashboard-panel-message"></p>
           <ul id="overview-tasks" class="dashboard-list" role="list" hidden></ul>
         </section>

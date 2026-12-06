@@ -34,18 +34,30 @@ export const activityLabels = {
   'database-remote-profile-save': 'Save remote database profile',
   'database-remote-profile-remove': 'Remove remote database profile'
 };
-export const activityOutcomes = { succeeded: 'Completed', failed: 'Operation failed', cancelled: 'Cancelled',
-  running: 'Running', cancelling: 'Cancelling…', 'partially-completed': 'Local project created, publishing incomplete' };
+export const activityOutcomes = {
+  succeeded: 'Completed',
+  failed: 'Operation failed',
+  cancelled: 'Cancelled',
+  running: 'Running',
+  cancelling: 'Cancelling…',
+  'partially-completed': 'Local project created, publishing incomplete'
+};
 
 export function createActivityPanel({ $, request, showMessage }) {
   const panel = $('project-activity');
   const list = $('project-activity-list');
   const status = $('project-activity-status');
   const button = $('project-activity-refresh');
-  let current, operation, updatedAt = 0, requestKey;
+  let current,
+    operation,
+    updatedAt = 0,
+    requestKey;
 
   function renderTimes() {
-    const format = new Intl.DateTimeFormat(document.documentElement.lang, { dateStyle: 'medium', timeStyle: 'medium' });
+    const format = new Intl.DateTimeFormat(document.documentElement.lang, {
+      dateStyle: 'medium',
+      timeStyle: 'medium'
+    });
     for (const time of list.querySelectorAll('time')) time.textContent = format.format(new Date(time.dateTime));
   }
 
@@ -59,32 +71,42 @@ export function createActivityPanel({ $, request, showMessage }) {
       button.disabled = true;
     }
     try {
-      const { entries, limited } = await request(`/api/projects/${encodeURIComponent(id)}/activity`,
-        { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]) });
+      const { entries, limited } = await request(`/api/projects/${encodeURIComponent(id)}/activity`, {
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)])
+      });
       if (operation !== controller || controller.signal.aborted) return;
       const key = JSON.stringify(entries);
       if (key !== requestKey) {
         requestKey = key;
-        list.replaceChildren(...entries.map(entry => {
-          const row = document.createElement('li');
-          const name = document.createElement('strong');
-          const outcome = document.createElement('span');
-          const time = document.createElement('time');
-          setText(name, activityLabels[entry.action]);
-          outcome.className = 'small project-check-status';
-          outcome.dataset.status = entry.status;
-          setText(outcome, activityOutcomes[entry.status]);
-          time.dateTime = entry.finishedAt;
-          row.append(name, outcome, time);
-          return row;
-        }));
+        list.replaceChildren(
+          ...entries.map(entry => {
+            const row = document.createElement('li');
+            const name = document.createElement('strong');
+            const outcome = document.createElement('span');
+            const time = document.createElement('time');
+            setText(name, activityLabels[entry.action]);
+            outcome.className = 'small project-check-status';
+            outcome.dataset.status = entry.status;
+            setText(outcome, activityOutcomes[entry.status]);
+            time.dateTime = entry.finishedAt;
+            row.append(name, outcome, time);
+            return row;
+          })
+        );
         renderTimes();
       }
       list.hidden = !entries.length;
-      showMessage(status, limited ? 'Older records may be outside the recent activity window.' :
-        entries.length ? '' : 'Finished installs, checks and database actions will appear here.');
+      showMessage(
+        status,
+        limited
+          ? 'Older records may be outside the recent activity window.'
+          : entries.length
+            ? ''
+            : 'Finished installs, checks and database actions will appear here.'
+      );
     } catch {
-      if (operation === controller && !controller.signal.aborted) showMessage(status, 'Could not load project activity. Try refreshing.');
+      if (operation === controller && !controller.signal.aborted)
+        showMessage(status, 'Could not load project activity. Try refreshing.');
     } finally {
       if (operation === controller) {
         operation = undefined;

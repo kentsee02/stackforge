@@ -15,8 +15,14 @@ $protected=[System.Security.Cryptography.ProtectedData]::${method}($bytes,$null,
 export function databaseVault(directory, { command = run, platform = process.platform } = {}) {
   async function windows(method, input) {
     const encoded = Buffer.from(windowsScript(method), 'utf16le').toString('base64');
-    return (await command('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded],
-      { input: Buffer.from(input), stdoutOnly: true, stdoutLimit: 64 * 1024, timeout: 25000 })).trim();
+    return (
+      await command('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded], {
+        input: Buffer.from(input),
+        stdoutOnly: true,
+        stdoutLimit: 64 * 1024,
+        timeout: 25000
+      })
+    ).trim();
   }
   function labels(id) {
     return ['application', 'StackForge', 'profile', id];
@@ -33,21 +39,39 @@ export function databaseVault(directory, { command = run, platform = process.pla
           try {
             await writeFile(temp, blob, { flag: 'wx', mode: 0o600 });
             await rename(temp, join(directory, id));
-          } finally { await rm(temp, { force: true }); }
+          } finally {
+            await rm(temp, { force: true });
+          }
         } else if (platform === 'linux' && directory) {
-          await command('secret-tool', ['store', '--label=StackForge database', ...labels(id)],
-            { input: Buffer.from(password), timeout: 8000 });
+          await command('secret-tool', ['store', '--label=StackForge database', ...labels(id)], {
+            input: Buffer.from(password),
+            timeout: 8000
+          });
         } else throw new Error();
         return id;
-      } catch { throw new Error(unavailable); }
+      } catch {
+        throw new Error(unavailable);
+      }
     },
     async read(id) {
       if (!directory || !referenceId.test(id ?? '')) throw new Error(unavailable);
       try {
-        if (platform === 'win32') return Buffer.from(await windows('Unprotect', await readFile(join(directory, id), 'utf8')), 'base64').toString();
-        if (platform === 'linux') return (await command('secret-tool', ['lookup', ...labels(id)],
-          { timeout: 8000, stdoutOnly: true, stdoutLimit: 4096 })).replace(/\r?\n$/, '');
-      } catch { /* Never expose native store output. */ }
+        if (platform === 'win32')
+          return Buffer.from(
+            await windows('Unprotect', await readFile(join(directory, id), 'utf8')),
+            'base64'
+          ).toString();
+        if (platform === 'linux')
+          return (
+            await command('secret-tool', ['lookup', ...labels(id)], {
+              timeout: 8000,
+              stdoutOnly: true,
+              stdoutLimit: 4096
+            })
+          ).replace(/\r?\n$/, '');
+      } catch {
+        /* Never expose native store output. */
+      }
       throw new Error(unavailable);
     },
     async remove(id) {
@@ -55,7 +79,9 @@ export function databaseVault(directory, { command = run, platform = process.pla
       try {
         if (platform === 'win32') await rm(join(directory, id), { force: true });
         if (platform === 'linux') await command('secret-tool', ['clear', ...labels(id)], { timeout: 8000 });
-      } catch { throw new Error(unavailable); }
+      } catch {
+        throw new Error(unavailable);
+      }
     }
   };
 }

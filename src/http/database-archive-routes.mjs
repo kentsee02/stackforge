@@ -22,10 +22,14 @@ export function createDatabaseArchiveRoutes({ database, managedProjects, runtime
     }
     const size = Number(req.headers['content-length']);
     if (action !== 'backup' && (!Number.isSafeInteger(size) || size < 1 || size > postgresArchiveLimit)) {
-      return send(res, 413, { error: 'Choose a PostgreSQL backup up to 512 MiB or another supported backup up to 64 MiB.' });
+      return send(res, 413, {
+        error: 'Choose a PostgreSQL backup up to 512 MiB or another supported backup up to 64 MiB.'
+      });
     }
     const controller = new AbortController();
-    res.once('close', () => { if (!res.writableFinished || !req.complete) controller.abort(); });
+    res.once('close', () => {
+      if (!res.writableFinished || !req.complete) controller.abort();
+    });
     if (action !== 'backup') addAbortSignal(controller.signal, req);
     let staging;
     async function temporaryFile() {
@@ -40,9 +44,12 @@ export function createDatabaseArchiveRoutes({ database, managedProjects, runtime
       await rm(directory, { recursive: true, force: true, maxRetries: 4 }).catch(() => {});
     }
     async function receiveBackup(engine) {
-      if (engine === 'sqlserver' && size > archiveLimit) throw new Error('Choose a SQL Server StackForge backup up to 64 MiB.');
-      if (engine === 'mongodb' && size > archiveLimit) throw new Error('Choose a MongoDB StackForge backup up to 64 MiB.');
-      if (engine === 'redis' && size > archiveLimit) throw new Error('Choose a Redis StackForge backup up to 64 MiB.');
+      if (engine === 'sqlserver' && size > archiveLimit)
+        throw new Error('Choose a SQL Server StackForge backup up to 64 MiB.');
+      if (engine === 'mongodb' && size > archiveLimit)
+        throw new Error('Choose a MongoDB StackForge backup up to 64 MiB.');
+      if (engine === 'redis' && size > archiveLimit)
+        throw new Error('Choose a Redis StackForge backup up to 64 MiB.');
       let bytes = 0;
       async function* checked(source) {
         for await (const chunk of source) {
@@ -58,7 +65,9 @@ export function createDatabaseArchiveRoutes({ database, managedProjects, runtime
         return Buffer.concat(chunks, bytes);
       }
       const path = await temporaryFile();
-      await pipeline(Readable.from(checked(req)), createWriteStream(path, { flags: 'wx', mode: 0o600 }), { signal: controller.signal });
+      await pipeline(Readable.from(checked(req)), createWriteStream(path, { flags: 'wx', mode: 0o600 }), {
+        signal: controller.signal
+      });
       if ((await stat(path)).size !== size) throw new Error('The backup upload was incomplete.');
       return { path, offset: 0, bytes };
     }
@@ -66,11 +75,19 @@ export function createDatabaseArchiveRoutes({ database, managedProjects, runtime
     const directory = Buffer.from(req.headers['x-stackforge-recovery-directory'] ?? '', 'base64').toString('utf8');
     const acceptTerms = req.headers['x-stackforge-sql-server-terms'] === 'accepted';
     const transfer = database.startArchive(project, action, controller, {
-      bindingId: req.headers['x-stackforge-binding'], temporaryFile, receiveBackup,
+      bindingId: req.headers['x-stackforge-binding'],
+      temporaryFile,
+      receiveBackup,
       approval: req.headers['x-stackforge-preview'],
       confirmedTarget: Buffer.from(req.headers['x-stackforge-target'] ?? '', 'base64').toString(),
-      recovery: directory || acceptTerms ? { directory, catalog: action === 'backup' ? undefined : req.headers['x-stackforge-recovery-catalog'],
-        acceptTerms } : undefined
+      recovery:
+        directory || acceptTerms
+          ? {
+              directory,
+              catalog: action === 'backup' ? undefined : req.headers['x-stackforge-recovery-catalog'],
+              acceptTerms
+            }
+          : undefined
     });
     try {
       const result = await transfer.done;
@@ -79,9 +96,12 @@ export function createDatabaseArchiveRoutes({ database, managedProjects, runtime
         transfer.release();
       }
       if (action !== 'backup') return send(res, 200, result);
-      res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store',
+      res.writeHead(200, {
+        'Content-Type': 'application/octet-stream',
+        'Cache-Control': 'no-store',
         'Content-Disposition': `attachment; filename="${result.filename}"`,
-        'Content-Length': result.header ? result.header.length + result.data.bytes : result.data.length });
+        'Content-Length': result.header ? result.header.length + result.data.bytes : result.data.length
+      });
       if (result.header) {
         async function* download() {
           yield result.header;
@@ -101,7 +121,8 @@ export function createDatabaseArchiveRoutes({ database, managedProjects, runtime
     } catch (error) {
       await removeStaging();
       transfer.release();
-      if (!res.destroyed && !res.headersSent) return send(res, 409, { error: database.redact(error.message).split('\n')[0] });
+      if (!res.destroyed && !res.headersSent)
+        return send(res, 409, { error: database.redact(error.message).split('\n')[0] });
       res.destroy();
     } finally {
       await removeStaging();
@@ -115,30 +136,50 @@ export function createDatabaseArchiveRoutes({ database, managedProjects, runtime
       return send(res, 409, { error: 'Preview a verified StackForge backup before restoring.' });
     }
     const project = managedProjects().find(item => item.id === id);
-    if (!project || (!composeDatabase(project.database) && !await hasImportedCompose(project))) return send(res, 404, { error: 'This project has no Compose database.' });
+    if (!project || (!composeDatabase(project.database) && !(await hasImportedCompose(project))))
+      return send(res, 404, { error: 'This project has no Compose database.' });
     if (database.transferBlocked(project)) {
       return send(res, 409, { error: 'Wait for the current project operation to finish.' });
     }
     const controller = new AbortController();
-    res.once('close', () => { if (!res.writableFinished) controller.abort(); });
+    res.once('close', () => {
+      if (!res.writableFinished) controller.abort();
+    });
     req.resume();
     const transfer = database.startLegacyBackup(project, controller);
     try {
       const result = await transfer.done;
-      res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store',
-        'Content-Disposition': `attachment; filename="${result.filename}"`, 'Content-Length': result.data.length });
+      res.writeHead(200, {
+        'Content-Type': 'application/octet-stream',
+        'Cache-Control': 'no-store',
+        'Content-Disposition': `attachment; filename="${result.filename}"`,
+        'Content-Length': result.data.length
+      });
       return res.end(result.data);
     } catch (error) {
       if (!res.destroyed) return send(res, 409, { error: database.redact(error.message).split('\n')[0].trim() });
-    } finally { transfer.release(); }
+    } finally {
+      transfer.release();
+    }
   }
 
   return [
     stream(projectPath('database-archive'), 'application/json', ({ req, res, params: [id] }) =>
-      verifiedArchive(req, res, id, 'backup')),
-    ...['preview', 'restore'].map(action => stream(projectPath('database-archive/' + action), 'application/octet-stream',
-      ({ req, res, params: [id] }) => verifiedArchive(req, res, id, action), { extendedTimeout: true })),
-    stream(projectPath('database-backup'), 'application/json', ({ req, res, params: [id] }) => legacyArchive(req, res, id, false)),
-    stream(projectPath('database-restore'), 'application/octet-stream', ({ req, res }) => legacyArchive(req, res, undefined, true))
+      verifiedArchive(req, res, id, 'backup')
+    ),
+    ...['preview', 'restore'].map(action =>
+      stream(
+        projectPath('database-archive/' + action),
+        'application/octet-stream',
+        ({ req, res, params: [id] }) => verifiedArchive(req, res, id, action),
+        { extendedTimeout: true }
+      )
+    ),
+    stream(projectPath('database-backup'), 'application/json', ({ req, res, params: [id] }) =>
+      legacyArchive(req, res, id, false)
+    ),
+    stream(projectPath('database-restore'), 'application/octet-stream', ({ req, res }) =>
+      legacyArchive(req, res, undefined, true)
+    )
   ];
 }

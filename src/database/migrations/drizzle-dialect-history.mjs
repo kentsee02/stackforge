@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { databaseName, databaseConnectionValue } from '../discovery.mjs';
 import { localSession, localhostEndpoint, validateLocalTarget } from '../adapters/local.mjs';
 import { queryLocalSqlServer, sqlServerAuth } from '../adapters/sql-server-session.mjs';
-import { resolveStartup } from '../../projects/project-startup.mjs';
+import { resolveStartup } from '../../workspace/service-directories.mjs';
 import { run } from '../../platform/process.mjs';
 import { drizzleHistoryEntries, matchDrizzleHistory } from './drizzle-history.mjs';
 import { reviewedSqlServerDrizzle } from './drizzle-sql-server.mjs';
@@ -20,14 +20,23 @@ function authFrom(config, engine) {
   const canonical = engine === 'sqlserver' ? input : databaseConnectionValue(input, engine);
   if (!canonical) return;
   const uri = URL.parse(canonical);
-  if (!uri || engine === 'sqlserver' && !['sqlserver:', 'mssql:'].includes(uri.protocol) ||
-      canonical.length > 4096 || uri.hash) return;
-  try { return { user: decodeURIComponent(uri.username), password: decodeURIComponent(uri.password), uri }; }
-  catch { /* Invalid escaping is an incomplete connection. */ }
+  if (
+    !uri ||
+    (engine === 'sqlserver' && !['sqlserver:', 'mssql:'].includes(uri.protocol)) ||
+    canonical.length > 4096 ||
+    uri.hash
+  )
+    return;
+  try {
+    return { user: decodeURIComponent(uri.username), password: decodeURIComponent(uri.password), uri };
+  } catch {
+    /* Invalid escaping is an incomplete connection. */
+  }
 }
 
 function fieldsStatus(tables, columns) {
-  if (!Array.isArray(tables) || tables.length !== 1 || !['BASE TABLE', 'r'].includes(tables[0])) return { conflict: true };
+  if (!Array.isArray(tables) || tables.length !== 1 || !['BASE TABLE', 'r'].includes(tables[0]))
+    return { conflict: true };
   if (columns.join(',') === 'created_at,hash,id') return { upgrade: true };
   if (columns.join(',') !== 'applied_at,created_at,hash,id,name') return { conflict: true };
   return {};
@@ -37,7 +46,9 @@ async function cockroachState(session, target, config) {
   const read = async sql => JSON.parse(await session.query(sql, target.name));
   const [name, version] = await read('SELECT json_build_array(current_database(), version())');
   if (name !== target.name || !/^CockroachDB\b/.test(version ?? '')) throw typeMismatch();
-  const identity = await read('SELECT json_build_array(crdb_internal.cluster_id()::text, oid::text) FROM pg_catalog.pg_database WHERE datname = current_database()');
+  const identity = await read(
+    'SELECT json_build_array(crdb_internal.cluster_id()::text, oid::text) FROM pg_catalog.pg_database WHERE datname = current_database()'
+  );
   if (!/^[\da-f-]{36}$/i.test(identity[0] ?? '') || !/^\d+$/.test(identity[1] ?? '')) throw typeMismatch();
   const { historySchema: schema, historyTable: table } = config;
   if (/^pg_|^(?:information_schema|crdb_internal)$/i.test(schema)) return { conflict: true };
@@ -63,20 +74,29 @@ async function singleStoreState(session, target, config) {
   const [name, version, node] = (await read('SELECT DATABASE(), @@memsql_version, @@memsql_id;')).split('\t');
   if (name !== target.name || !/^\d+\.\d+/.test(version ?? '') || !node) throw typeMismatch();
   const table = config.historyTable;
-  const rowsOf = value => value ? value.split(/\r?\n/) : [];
-  const output = rowsOf(await read(`SELECT TABLE_TYPE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='${table}';
-    SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME<>'${table}';`));
+  const rowsOf = value => (value ? value.split(/\r?\n/) : []);
+  const output = rowsOf(
+    await read(`SELECT TABLE_TYPE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='${table}';
+    SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME<>'${table}';`)
+  );
   const count = output.pop();
   if (!/^\d+$/.test(count ?? '')) throw typeMismatch();
   if (!output.length) return { rows: [], conflict: count !== '0' };
-  const columns = rowsOf(await read(`SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE()
-    AND TABLE_NAME='${table}' ORDER BY COLUMN_NAME;`));
+  const columns = rowsOf(
+    await read(`SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE()
+    AND TABLE_NAME='${table}' ORDER BY COLUMN_NAME;`)
+  );
   const layout = fieldsStatus(output, columns);
   if (layout.upgrade || layout.conflict) return layout;
-  const lines = rowsOf(await read(`SELECT DATABASE(), @@memsql_version, @@memsql_id;
-    SELECT CAST(created_at AS CHAR), HEX(hash), HEX(name) FROM \`${table}\` ORDER BY id LIMIT 201;`));
+  const lines = rowsOf(
+    await read(`SELECT DATABASE(), @@memsql_version, @@memsql_id;
+    SELECT CAST(created_at AS CHAR), HEX(hash), HEX(name) FROM \`${table}\` ORDER BY id LIMIT 201;`)
+  );
   if (lines.shift() !== [name, version, node].join('\t')) throw typeMismatch();
-  const decode = text => typeof text === 'string' && /^(?:[a-f\d]{2}){1,150}$/i.test(text) ? Buffer.from(text, 'hex').toString('utf8') : null;
+  const decode = text =>
+    typeof text === 'string' && /^(?:[a-f\d]{2}){1,150}$/i.test(text)
+      ? Buffer.from(text, 'hex').toString('utf8')
+      : null;
   const rows = lines.map(line => {
     const [when, hash, tag] = line.split('\t');
     return [when, decode(hash), decode(tag)];
@@ -114,37 +134,66 @@ END;`;
 }
 
 export function parseSqlServerDrizzleHistory(output, name) {
-  const [database, header, ...values] = output.trim().split(/\r?\n/).map(line => line.trimEnd());
+  const [database, header, ...values] = output
+    .trim()
+    .split(/\r?\n/)
+    .map(line => line.trimEnd());
   if (!new RegExp('^target:' + name + ':[1-9]\\d*$').test(database)) throw typeMismatch();
   if (header === 'permission') throw Object.assign(new Error(verifyFailed), { issue: 'permission' });
   if (header === 'upgrade') return { upgrade: true };
   if (header === 'absent:0') return { rows: [], database, relation: null };
   const relation = /^present:([1-9]\d*):([01])$/.exec(header ?? '');
-  if (!relation || !values.length && relation[2] === '1') return { conflict: true };
-  return { database, relation: relation[1], rows: values.map(line => {
-    const [when, hash, hex, extra] = line.split('|');
-    const tag = !extra && /^(?:[a-f\d]{4}){1,150}$/i.test(hex ?? '') ? Buffer.from(hex, 'hex').toString('utf16le') : null;
-    return [when, hash, tag];
-  }) };
+  if (!relation || (!values.length && relation[2] === '1')) return { conflict: true };
+  return {
+    database,
+    relation: relation[1],
+    rows: values.map(line => {
+      const [when, hash, hex, extra] = line.split('|');
+      const tag =
+        !extra && /^(?:[a-f\d]{4}){1,150}$/i.test(hex ?? '') ? Buffer.from(hex, 'hex').toString('utf16le') : null;
+      return [when, hash, tag];
+    })
+  };
 }
 
-export async function previewAdditionalDrizzle({ project, identity, requirement, config, migration, respond, signal,
-  command = run, probe, resolveClient, resolveManaged, approval, rollback, verifyTarget, readFiles }) {
-  if (rollback || approval && config.engine !== 'mssql') throw new Error(writeUnverified);
+export async function previewAdditionalDrizzle({
+  project,
+  identity,
+  requirement,
+  config,
+  migration,
+  respond,
+  signal,
+  command = run,
+  probe,
+  resolveClient,
+  resolveManaged,
+  approval,
+  rollback,
+  verifyTarget,
+  readFiles
+}) {
+  if (rollback || (approval && config.engine !== 'mssql')) throw new Error(writeUnverified);
   if (migration.format !== 'v1') return respond('files-unavailable');
   const engine = requirement.engine;
   let target, client, auth;
   if (requirement.status === 'configured') {
     if (!loopback.includes(requirement.host)) return respond('dialect-remote-target');
-    const host = requirement.host === 'localhost' ? await localhostEndpoint(requirement.port, probe) : requirement.host;
+    const host =
+      requirement.host === 'localhost' ? await localhostEndpoint(requirement.port, probe) : requirement.host;
     if (!host) return respond('loopback-ambiguous');
     target = { host, name: requirement.name, port: requirement.port, engine };
     auth = authFrom(config, engine);
   } else if (config.engine === 'mssql') {
     target = await resolveManaged?.('sqlserver', requirement.directory);
   }
-  if (!target || !databaseName.test(target.name ?? '') || !target.port ||
-      engine === 'sqlserver' && /^(?:master|tempdb|model|msdb)$/i.test(target.name)) return respond('dialect-preview');
+  if (
+    !target ||
+    !databaseName.test(target.name ?? '') ||
+    !target.port ||
+    (engine === 'sqlserver' && /^(?:master|tempdb|model|msdb)$/i.test(target.name))
+  )
+    return respond('dialect-preview');
   const fields = { target: { host: target.host, port: target.port, name: target.name } };
   if (!auth && !target.projectSqlServer) return respond('dialect-preview', fields);
   await resolveStartup(project, [], identity);
@@ -154,38 +203,80 @@ export async function previewAdditionalDrizzle({ project, identity, requirement,
       if (/^(?:sys|information_schema)$/i.test(config.historySchema)) return respond('history-conflict', fields);
       client = await resolveClient?.(target);
       const credentials = sqlServerAuth(auth);
-      if (!client?.sqlServerQuery && (!credentials || target.projectSqlServer)) return respond('dialect-preview', fields);
+      if (!client?.sqlServerQuery && (!credentials || target.projectSqlServer))
+        return respond('dialect-preview', fields);
       const sql = sqlServerDrizzleHistorySql(config);
       const url = auth?.uri;
-      if (url && [...url.searchParams.keys()].some(key => !['trustServerCertificate', 'encrypt'].includes(key))) return respond('dialect-preview', fields);
-      const trustServerCertificate = config.connectionFields?.options?.trustServerCertificate === true || url?.searchParams.get('trustServerCertificate') === 'true';
-      readState = async () => parseSqlServerDrizzleHistory(client?.sqlServerQuery ? await client.sqlServerQuery(sql) :
-        await queryLocalSqlServer(target, credentials, sql, { command, signal, trustServerCertificate }), target.name);
+      if (url && [...url.searchParams.keys()].some(key => !['trustServerCertificate', 'encrypt'].includes(key)))
+        return respond('dialect-preview', fields);
+      const trustServerCertificate =
+        config.connectionFields?.options?.trustServerCertificate === true ||
+        url?.searchParams.get('trustServerCertificate') === 'true';
+      readState = async () =>
+        parseSqlServerDrizzleHistory(
+          client?.sqlServerQuery
+            ? await client.sqlServerQuery(sql)
+            : await queryLocalSqlServer(target, credentials, sql, { command, signal, trustServerCertificate }),
+          target.name
+        );
       state = await readState();
     } else {
       const checked = validateLocalTarget(target, target);
       const ssl = config.connectionFields?.ssl;
-      const sslmode = auth.uri?.searchParams.get('sslmode') ?? (ssl === true ? 'require' : ssl === false ? 'disable' : ssl ?? 'prefer');
-      if (engine === 'postgres' && (!['disable', 'prefer', 'require', 'verify-full'].includes(sslmode) ||
-          auth.uri && [...auth.uri.searchParams.keys()].some(key => key !== 'sslmode')) ||
-          engine === 'mysql' && (auth.uri?.search || ssl !== undefined && ssl !== false)) return respond('dialect-preview', fields);
+      const sslmode =
+        auth.uri?.searchParams.get('sslmode') ??
+        (ssl === true ? 'require' : ssl === false ? 'disable' : (ssl ?? 'prefer'));
+      if (
+        (engine === 'postgres' &&
+          (!['disable', 'prefer', 'require', 'verify-full'].includes(sslmode) ||
+            (auth.uri && [...auth.uri.searchParams.keys()].some(key => key !== 'sslmode')))) ||
+        (engine === 'mysql' && (auth.uri?.search || (ssl !== undefined && ssl !== false)))
+      )
+        return respond('dialect-preview', fields);
       const noLoginFile = join(tmpdir(), 'stackforge-login-disabled-' + randomUUID());
-      const invoke = engine === 'postgres' ? command : (program, args, options) => command(program,
-        args.filter(arg => arg !== '--no-login-paths'), { ...options, env: { ...options.env, MYSQL_TEST_LOGIN_FILE: noLoginFile } });
+      const invoke =
+        engine === 'postgres'
+          ? command
+          : (program, args, options) =>
+              command(
+                program,
+                args.filter(arg => arg !== '--no-login-paths'),
+                { ...options, env: { ...options.env, MYSQL_TEST_LOGIN_FILE: noLoginFile } }
+              );
       const session = localSession({ ...checked, sslmode }, auth, invoke, signal);
       state = await (engine === 'postgres' ? cockroachState : singleStoreState)(session, checked, config);
     }
   } catch (error) {
     if (error.name === 'AbortError') throw error;
-    return respond(error.issue ?? (error.code === 'dialect-target-mismatch' ? error.code : 'dialect-connection'), fields);
+    return respond(
+      error.issue ?? (error.code === 'dialect-target-mismatch' ? error.code : 'dialect-connection'),
+      fields
+    );
   }
   if (state.upgrade) return respond('history-upgrade-required', fields);
   const { files } = migration;
   const applied = !state.conflict && matchDrizzleHistory(files, state.rows, true);
   if (!applied) return respond('history-conflict', fields);
   fields.migrations = drizzleHistoryEntries(files, applied, requirement);
-  if (engine === 'sqlserver' && client?.migrationScope) return reviewedSqlServerDrizzle({ project, identity, requirement, target, client, config,
-    migration, readFiles, readState, state, applied, approval, verifyTarget, respond, fields, signal });
+  if (engine === 'sqlserver' && client?.migrationScope)
+    return reviewedSqlServerDrizzle({
+      project,
+      identity,
+      requirement,
+      target,
+      client,
+      config,
+      migration,
+      readFiles,
+      readState,
+      state,
+      applied,
+      approval,
+      verifyTarget,
+      respond,
+      fields,
+      signal
+    });
   if (approval) throw new Error(writeUnverified);
   return respond(applied.size === files.length ? 'current' : 'pending', fields);
 }

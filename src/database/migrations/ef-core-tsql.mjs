@@ -1,15 +1,19 @@
 import { sqlServerDatabaseGuid } from '../docker/sql-server-development.mjs';
 
-const lexer = /^[ \t]*GO[ \t]*(?:--[^\r\n]*)?(?=\r?$)|--[^\r\n]*|\/\*|\r?\n|[ \t]+|N?'(?:[^']|'')*'|\[(?:[^\]]|\]\])*\]|"(?:[^"]|"")*"|[A-Za-z_@][\w@$]*|[0-9]+|[();.,:=+\-*/%&|<>~!^]/gimy;
-const supported = /^(?:(?:create|alter|drop) (?:table|schema|index|sequence|view)|create (?:unique index|nonclustered index|clustered index)|insert into|update|delete from)\b/;
-const unsafe = /\b(?:exec|execute|revert|use|transaction|commit|rollback|grant|deny|revoke|login|database|backup|restore|bulk|openrowset|opendatasource|openquery|waitfor|setuser)\b/;
+const lexer =
+  /^[ \t]*GO[ \t]*(?:--[^\r\n]*)?(?=\r?$)|--[^\r\n]*|\/\*|\r?\n|[ \t]+|N?'(?:[^']|'')*'|\[(?:[^\]]|\]\])*\]|"(?:[^"]|"")*"|[A-Za-z_@][\w@$]*|[0-9]+|[();.,:=+\-*/%&|<>~!^]/gimy;
+const supported =
+  /^(?:(?:create|alter|drop) (?:table|schema|index|sequence|view)|create (?:unique index|nonclustered index|clustered index)|insert into|update|delete from)\b/;
+const unsafe =
+  /\b(?:exec|execute|revert|use|transaction|commit|rollback|grant|deny|revoke|login|database|backup|restore|bulk|openrowset|opendatasource|openquery|waitfor|setuser)\b/;
 const wrapper = /^\s*IF\s+OBJECT_ID\s*\(\s*N?'[^']+'\s*\)\s+IS\s+NULL\s+BEGIN\s+([\s\S]+?)\s+END\s*;?\s*$/i;
 
 export function efSqlServerStatements(sql) {
   function scan(text, batchOnly = false) {
     const pattern = new RegExp(lexer);
     const statements = [];
-    let start = 0, words = [];
+    let start = 0,
+      words = [];
     function finish(end, next) {
       const statement = text.slice(start, end).trim();
       const command = words.join(' ');
@@ -36,7 +40,10 @@ export function efSqlServerStatements(sql) {
           depth += boundary[0] === '/*' ? 1 : -1;
         }
         pattern.lastIndex = markers.lastIndex;
-      } else if (/^[ \t]*GO[ \t]*(?:--.*)?$/i.test(token) && (match.index === 0 || text[match.index - 1] === '\n')) {
+      } else if (
+        /^[ \t]*GO[ \t]*(?:--.*)?$/i.test(token) &&
+        (match.index === 0 || text[match.index - 1] === '\n')
+      ) {
         if (!batchOnly || !finish(match.index, pattern.lastIndex)) return;
       } else if (token === ';' && !batchOnly) {
         if (!finish(match.index, pattern.lastIndex)) return;
@@ -53,7 +60,7 @@ export function efSqlServerStatements(sql) {
   for (const batch of batches ?? []) {
     const conditional = wrapper.exec(batch);
     const entries = scan(conditional?.[1] ?? batch);
-    if (!entries || conditional && (entries.length !== 1 || !/^\s*CREATE\s+TABLE\b/i.test(entries[0]))) return;
+    if (!entries || (conditional && (entries.length !== 1 || !/^\s*CREATE\s+TABLE\b/i.test(entries[0])))) return;
     statements.push(...(conditional ? [batch] : entries));
   }
   return statements.length && statements.length <= 1024 ? statements : undefined;
@@ -61,9 +68,21 @@ export function efSqlServerStatements(sql) {
 
 const literal = value => "N'" + value.replaceAll("'", "''") + "'";
 
-export function sqlServerMigrationTransaction({ target, identity, applicationName, lock, prepare, statements, verify }) {
-  const statementsSql = statements.map(sql =>
-    "SET @sql=CONVERT(nvarchar(max),0x" + Buffer.from(sql, 'utf16le').toString('hex') + "); EXEC sys.sp_executesql @sql;");
+export function sqlServerMigrationTransaction({
+  target,
+  identity,
+  applicationName,
+  lock,
+  prepare,
+  statements,
+  verify
+}) {
+  const statementsSql = statements.map(
+    sql =>
+      'SET @sql=CONVERT(nvarchar(max),0x' +
+      Buffer.from(sql, 'utf16le').toString('hex') +
+      '); EXEC sys.sp_executesql @sql;'
+  );
   return `SET NOCOUNT ON; SET XACT_ABORT ON; SET LOCK_TIMEOUT 5000;
   SET CONTEXT_INFO 0x${applicationName.slice(-24)};
   BEGIN TRY
@@ -89,9 +108,18 @@ export function sqlServerMigrationTransaction({ target, identity, applicationNam
 
 export async function efSqlServerIdentity(query, target, history) {
   const relation = '[' + history.schema + '].[' + history.table + ']';
-  const output = (await query("SET NOCOUNT ON; SELECT DB_NAME(), " + sqlServerDatabaseGuid +
-    ", IIF(EXISTS (SELECT 1 FROM sys.objects WHERE is_ms_shipped=0 AND type IN ('U','V','SO','P','FN','IF','TF','SN','TT')" +
-    " AND schema_id=SCHEMA_ID(N'" + history.schema + "') AND object_id<>ISNULL(OBJECT_ID(N'" + relation + "'),-1)), 1, 0);")).trim();
+  const output = (
+    await query(
+      'SET NOCOUNT ON; SELECT DB_NAME(), ' +
+        sqlServerDatabaseGuid +
+        ", IIF(EXISTS (SELECT 1 FROM sys.objects WHERE is_ms_shipped=0 AND type IN ('U','V','SO','P','FN','IF','TF','SN','TT')" +
+        " AND schema_id=SCHEMA_ID(N'" +
+        history.schema +
+        "') AND object_id<>ISNULL(OBJECT_ID(N'" +
+        relation +
+        "'),-1)), 1, 0);"
+    )
+  ).trim();
   const [name, id, populated] = output.split(/\s+/);
   if (name !== target.name || !/^[a-f\d-]{36}$/i.test(id ?? '') || !/^[01]$/.test(populated ?? '')) {
     throw new Error('Could not verify the project SQL Server database.');
@@ -99,11 +127,22 @@ export async function efSqlServerIdentity(query, target, history) {
   return { id, populated: populated === '1' };
 }
 
-export function efSqlServerTransaction({ target, history, before, relationId, current, expected, statements, applicationName }) {
+export function efSqlServerTransaction({
+  target,
+  history,
+  before,
+  relationId,
+  current,
+  expected,
+  statements,
+  applicationName
+}) {
   const relation = '[' + history.schema + '].[' + history.table + ']';
   const lookup = "OBJECT_ID(N'" + relation + "')";
   function verify(ids, original) {
-    const query = 'SELECT @rows=(SELECT MigrationId FROM ' + relation +
+    const query =
+      'SELECT @rows=(SELECT MigrationId FROM ' +
+      relation +
       ' WITH (TABLOCKX,HOLDLOCK) ORDER BY MigrationId COLLATE Latin1_General_100_BIN2 FOR JSON PATH);';
     const match = literal(JSON.stringify([...ids].sort().map(MigrationId => ({ MigrationId }))));
     return `IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE object_id=${lookup} AND is_memory_optimized=0)
@@ -114,7 +153,16 @@ export function efSqlServerTransaction({ target, history, before, relationId, cu
       EXEC sys.sp_executesql ${literal(query)},N'@rows nvarchar(max) OUTPUT',@rows OUTPUT;
       IF ISNULL(@rows,N'[]') COLLATE Latin1_General_100_BIN2<>${match} THROW 51000, 'Unexpected history', 1;`;
   }
-  const prepare = relationId ? verify(current, relationId) : `IF ${lookup} IS NOT NULL THROW 51000, 'History table changed', 1;`;
-  return sqlServerMigrationTransaction({ target, identity: before.id, applicationName, lock: 'StackForge:EF Core', prepare, statements,
-    verify: verify(expected, relationId) });
+  const prepare = relationId
+    ? verify(current, relationId)
+    : `IF ${lookup} IS NOT NULL THROW 51000, 'History table changed', 1;`;
+  return sqlServerMigrationTransaction({
+    target,
+    identity: before.id,
+    applicationName,
+    lock: 'StackForge:EF Core',
+    prepare,
+    statements,
+    verify: verify(expected, relationId)
+  });
 }

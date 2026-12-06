@@ -9,7 +9,11 @@ import { createApp } from '../../src/http/server.mjs';
 import { maven, npm, run } from '../../src/platform/process.mjs';
 import { composeDatabase } from '../../src/generation/catalog.mjs';
 import { cloneGithub } from '../../src/projects/project-clone.mjs';
-import { sqlServerContainerQuery, sqlServerDevelopment, sqlServerImage } from '../../src/database/docker/sql-server-development.mjs';
+import {
+  sqlServerContainerQuery,
+  sqlServerDevelopment,
+  sqlServerImage
+} from '../../src/database/docker/sql-server-development.mjs';
 
 const cases = {
   'fastapi-api': { frontend: 'none', backend: 'fastapi', database: 'none' },
@@ -40,13 +44,17 @@ const fixtures = resolve('work', 'create-stacks');
 await mkdir(fixtures, { recursive: true });
 const root = await realpath(await mkdtemp(join(fixtures, 'Run with spaces ')));
 let sourceRepo;
-const app = createApp({ stateDir: join(root, 'workspace', 'jobs'),
-  clone: (repository, parent, options) => cloneGithub(repository, parent, { ...options,
-    command: (_, args, config) => {
-      assert.ok(sourceRepo);
-      return run('git', ['clone', '--', sourceRepo, args.at(-1)], config);
-    }
-  }) });
+const app = createApp({
+  stateDir: join(root, 'workspace', 'jobs'),
+  clone: (repository, parent, options) =>
+    cloneGithub(repository, parent, {
+      ...options,
+      command: (_, args, config) => {
+        assert.ok(sourceRepo);
+        return run('git', ['clone', '--', sourceRepo, args.at(-1)], config);
+      }
+    })
+});
 app.listen(0, '127.0.0.1');
 await once(app, 'listening');
 const origin = 'http://127.0.0.1:' + app.address().port;
@@ -59,9 +67,15 @@ async function get(path) {
 }
 const { token } = await get('state');
 async function post(path, body, status) {
-  const response = await fetch(origin + '/api/' + path, { method: 'POST', headers: {
-    'Content-Type': 'application/json', 'X-StackForge-Token': token
-  }, body: JSON.stringify(body), signal: AbortSignal.timeout(30000) });
+  const response = await fetch(origin + '/api/' + path, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-StackForge-Token': token
+    },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(30000)
+  });
   const data = await response.json();
   assert.equal(response.status, status, path + ' ' + (data.error ?? ''));
   return data;
@@ -99,17 +113,33 @@ async function exerciseInstallRecovery(route, path, readProject) {
   const manifest = JSON.parse(manifestText);
   const pauseScript = join(path, 'scripts', 'pause-install.mjs');
   const pauseMarker = join(path, 'scripts', 'install-paused');
-  const uvicornEntry = (await run('uv', ['run', '--no-sync', 'python', '-c', 'import uvicorn.__main__; print(uvicorn.__main__.__file__)'],
-    { cwd: join(path, 'backend'), stdoutOnly: true })).trim();
+  const uvicornEntry = (
+    await run(
+      'uv',
+      ['run', '--no-sync', 'python', '-c', 'import uvicorn.__main__; print(uvicorn.__main__.__file__)'],
+      { cwd: join(path, 'backend'), stdoutOnly: true }
+    )
+  ).trim();
   assert.ok(uvicornEntry.startsWith(join(path, 'backend', '.venv') + (process.platform === 'win32' ? '\\' : '/')));
-  await writeFile(pauseScript, "import { writeFileSync } from 'node:fs'; writeFileSync('scripts/install-paused', ''); setInterval(() => {}, 1000);\n");
+  await writeFile(
+    pauseScript,
+    "import { writeFileSync } from 'node:fs'; writeFileSync('scripts/install-paused', ''); setInterval(() => {}, 1000);\n"
+  );
   manifest.scripts.preinstall = 'node scripts/pause-install.mjs';
   await writeFile(manifestPath, JSON.stringify(manifest));
   try {
     await post(route + '/install', {}, 202);
-    await until(() => stat(pauseMarker).catch(() => null), 'npm did not enter the interruptible install script.', 60000);
+    await until(
+      () => stat(pauseMarker).catch(() => null),
+      'npm did not enter the interruptible install script.',
+      60000
+    );
     await post(route + '/install-cancel', {}, 202);
-    await until(async () => (await readProject()).dependencies?.status === 'cancelled', 'Installation cancellation did not finish.', 20000);
+    await until(
+      async () => (await readProject()).dependencies?.status === 'cancelled',
+      'Installation cancellation did not finish.',
+      20000
+    );
   } finally {
     await writeFile(manifestPath, manifestText);
     await unlink(pauseScript);
@@ -121,10 +151,14 @@ async function exerciseInstallRecovery(route, path, readProject) {
     await unlink(entry);
   }
   await post(route + '/start', {}, 202);
-  const failed = await until(async () => {
-    const project = await readProject();
-    return project.status === 'failed' && project;
-  }, 'The broken dependencies did not prevent startup.', 20000);
+  const failed = await until(
+    async () => {
+      const project = await readProject();
+      return project.status === 'failed' && project;
+    },
+    'The broken dependencies did not prevent startup.',
+    20000
+  );
   assert.ok(['dependencies', 'pythonDependencies'].includes(failed.diagnostic), failed.log);
   await post(route + '/install', {}, 202);
   await until(async () => {
@@ -138,8 +172,11 @@ async function exerciseInstallRecovery(route, path, readProject) {
 
 async function exerciseSqlite(route, path, backend) {
   const source = {
-    aspnet: 'backend/Api/appsettings.json', fastapi: 'backend/app/database.py', spring: 'backend/src/main/resources/application.properties',
-    express: 'backend/src/sqlite.ts', nestjs: 'backend/src/sqlite.ts'
+    aspnet: 'backend/Api/appsettings.json',
+    fastapi: 'backend/app/database.py',
+    spring: 'backend/src/main/resources/application.properties',
+    express: 'backend/src/sqlite.ts',
+    nestjs: 'backend/src/sqlite.ts'
   }[backend];
   const { bindings, requirements } = await get(route + '/database-discovery');
   const declared = requirements.find(item => item.path === 'backend/data/app.sqlite' && item.source === source);
@@ -149,11 +186,22 @@ async function exerciseSqlite(route, path, backend) {
   const inspection = await post(route + '/database-sqlite-inspect', { bindingId: file.id }, 200);
   assert.ok(inspection.details.objects.some(object => object.name === 'notes'));
   const sqlitePath = join(path, file.instance.path);
-  const query = code => run(process.execPath, ['--experimental-sqlite', '--input-type=module', '-e', `
+  const query = code =>
+    run(
+      process.execPath,
+      [
+        '--experimental-sqlite',
+        '--input-type=module',
+        '-e',
+        `
     import { DatabaseSync } from 'node:sqlite';
     const database = new DatabaseSync(process.argv[1]);
     try { ${code} } finally { database.close(); }
-  `, sqlitePath], { stdoutOnly: true });
+  `,
+        sqlitePath
+      ],
+      { stdoutOnly: true }
+    );
   await query(`database.prepare('INSERT INTO notes (body) VALUES (?)').run('archive test');`);
   if (backend === 'express') {
     await query(`
@@ -164,7 +212,11 @@ async function exerciseSqlite(route, path, backend) {
   }
   const endpoint = origin + '/api/' + route + '/database-archive';
   const headers = { 'X-StackForge-Token': token, 'X-StackForge-Binding': file.id };
-  const backup = await fetch(endpoint, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: '{}' });
+  const backup = await fetch(endpoint, {
+    method: 'POST',
+    headers: { ...headers, 'Content-Type': 'application/json' },
+    body: '{}'
+  });
   assert.equal(backup.status, 200);
   const bytes = Buffer.from(await backup.arrayBuffer());
   await rename(sqlitePath, join(path, 'backend/data/original.sqlite'));
@@ -173,8 +225,15 @@ async function exerciseSqlite(route, path, backend) {
   assert.equal(preview.status, 200, await preview.clone().text());
   const plan = await preview.json();
   assert.equal(plan.name, file.instance.path);
-  const restored = await fetch(endpoint + '/restore', { method: 'POST',
-    headers: { ...uploadHeaders, 'X-StackForge-Preview': plan.id, 'X-StackForge-Target': Buffer.from(plan.name).toString('base64') }, body: bytes });
+  const restored = await fetch(endpoint + '/restore', {
+    method: 'POST',
+    headers: {
+      ...uploadHeaders,
+      'X-StackForge-Preview': plan.id,
+      'X-StackForge-Target': Buffer.from(plan.name).toString('base64')
+    },
+    body: bytes
+  });
   assert.equal(restored.status, 200, await restored.clone().text());
   const verified = await post(route + '/database-sqlite-inspect', { bindingId: file.id }, 200);
   assert.ok(verified.details.objects.some(object => object.name === 'notes'));
@@ -188,11 +247,16 @@ async function exerciseSqlite(route, path, backend) {
 
 async function exerciseClone(path) {
   sourceRepo = path;
-  const clone = await post('projects/clone', { repository: 'https://github.com/fixture/copied-project', parentDir: root }, 201);
+  const clone = await post(
+    'projects/clone',
+    { repository: 'https://github.com/fixture/copied-project', parentDir: root },
+    201
+  );
   assert.equal(clone.canPrepareClone, true);
   const route = 'projects/' + clone.id;
   const envFile = join(clone.path, '.env');
-  const readClone = async () => (await get('projects?logs=' + clone.id)).projects.find(item => item.id === clone.id);
+  const readClone = async () =>
+    (await get('projects?logs=' + clone.id)).projects.find(item => item.id === clone.id);
   let env;
   try {
     await assert.rejects(stat(envFile), { code: 'ENOENT' });
@@ -202,7 +266,9 @@ async function exerciseClone(path) {
     try {
       await post(route + '/ports', { ports }, 200);
       assert.ok((await get(route + '/clone-prepare')).items.some(item => item.code === 'port-in-use'));
-    } finally { await new Promise(done => taken.close(done)); }
+    } finally {
+      await new Promise(done => taken.close(done));
+    }
     const preview = await get(route + '/clone-prepare');
     assert.equal(preview.createEnvironment, true);
     assert.ok(!preview.items.some(item => item.status === 'attention'));
@@ -216,10 +282,14 @@ async function exerciseClone(path) {
       await post(route + '/prepare', { planId: plan.planId }, 202);
       await until(async () => {
         const project = await readClone();
-        if (project.dependencies?.status === 'failed') throw new Error(project.dependencies.error + '\n' + project.log);
+        if (project.dependencies?.status === 'failed')
+          throw new Error(project.dependencies.error + '\n' + project.log);
         return project.dependencies?.status === 'succeeded' && project.ready;
       }, 'Clone preparation did not finish.');
-      assert.deepEqual(await (await fetch('http://127.0.0.1:' + ports.backend + '/api/db')).json(), { status: 'ok', database: 'postgres' });
+      assert.deepEqual(await (await fetch('http://127.0.0.1:' + ports.backend + '/api/db')).json(), {
+        status: 'ok',
+        database: 'postgres'
+      });
       const current = await readFile(envFile, 'utf8');
       if (env) assert.equal(current, env);
       else {
@@ -233,10 +303,13 @@ async function exerciseClone(path) {
       await post(route + '/stop', {}, 202);
       await until(async () => (await readClone()).status === 'stopped', 'Clone did not stop.');
     }
-    console.log('Verified fresh clone preparation, stale approval rejection, port conflicts, PostgreSQL, and unchanged configuration on retry.');
+    console.log(
+      'Verified fresh clone preparation, stale approval rejection, port conflicts, PostgreSQL, and unchanged configuration on retry.'
+    );
   } finally {
     if ((await readClone()).status === 'running') await post(route + '/stop', {}, 202);
-    if (await stat(envFile).catch(() => null)) await run('docker', ['compose', 'down', '--volumes'], { cwd: clone.path, timeout: 120000 });
+    if (await stat(envFile).catch(() => null))
+      await run('docker', ['compose', 'down', '--volumes'], { cwd: clone.path, timeout: 120000 });
   }
 }
 
@@ -248,14 +321,25 @@ async function exerciseSqlServerArchive(source, sourcePath) {
     return id;
   };
   const query = (container, sql, database = 'app') => sqlServerContainerQuery(cli, container, database, sql);
-  const archive = (route, operation, body, approval) => fetch(`${origin}/api/${route}/database-archive${operation ? '/' + operation : ''}`, {
-    method: 'POST', signal: AbortSignal.timeout(300000),
-    headers: { 'X-StackForge-Token': token, 'Content-Type': body ? 'application/octet-stream' : 'application/json',
-      ...(approval && { 'X-StackForge-Preview': approval.id, 'X-StackForge-Target': Buffer.from(approval.name).toString('base64') }) },
-    body: body ?? '{}'
-  });
+  const archive = (route, operation, body, approval) =>
+    fetch(`${origin}/api/${route}/database-archive${operation ? '/' + operation : ''}`, {
+      method: 'POST',
+      signal: AbortSignal.timeout(300000),
+      headers: {
+        'X-StackForge-Token': token,
+        'Content-Type': body ? 'application/octet-stream' : 'application/json',
+        ...(approval && {
+          'X-StackForge-Preview': approval.id,
+          'X-StackForge-Target': Buffer.from(approval.name).toString('base64')
+        })
+      },
+      body: body ?? '{}'
+    });
   const sourceId = await containerAt(sourcePath);
-  await query(sourceId, "CREATE TABLE dbo.notes (body nvarchar(100)); INSERT dbo.notes VALUES (N'disposable backup row');");
+  await query(
+    sourceId,
+    "CREATE TABLE dbo.notes (body nvarchar(100)); INSERT dbo.notes VALUES (N'disposable backup row');"
+  );
   const saved = await archive(source);
   assert.equal(saved.status, 200, saved.ok ? '' : await saved.text());
   const bytes = Buffer.from(await saved.arrayBuffer());
@@ -264,8 +348,20 @@ async function exerciseSqlServerArchive(source, sourcePath) {
   await until(async () => (await get(source + '/database')).status === 'stopped', 'Backup source did not stop.');
 
   const name = 'archive-target';
-  const { id: jobId } = await post('projects', { name, parentDir: root, frontend: 'none', backend: 'express', database: 'sqlserver',
-    acceptSqlServerTerms: true, install: false, git: false }, 202);
+  const { id: jobId } = await post(
+    'projects',
+    {
+      name,
+      parentDir: root,
+      frontend: 'none',
+      backend: 'express',
+      database: 'sqlserver',
+      acceptSqlServerTerms: true,
+      install: false,
+      git: false
+    },
+    202
+  );
   const { path } = await until(async () => {
     const job = await get('jobs/' + jobId);
     if (job.status === 'failed') throw new Error(job.error);
@@ -282,7 +378,10 @@ async function exerciseSqlServerArchive(source, sourcePath) {
       if (project.databaseTask?.status === 'failed') throw new Error(project.databaseTask.error);
       return project.databaseTask?.status === 'succeeded';
     }, 'Restore container startup task did not finish.');
-    await until(async () => (await get(target + '/database')).status === 'running', 'Restore container did not start.');
+    await until(
+      async () => (await get(target + '/database')).status === 'running',
+      'Restore container did not start.'
+    );
     const container = await containerAt(path);
     const { databaseId: key } = JSON.parse(await readFile(join(path, 'stackforge.json'), 'utf8'));
     const initialize = () => sqlServerDevelopment(cli, container, { key, name: 'app' }).initialize();
@@ -301,20 +400,37 @@ async function exerciseSqlServerArchive(source, sourcePath) {
     const second = await preview();
     const mounts = JSON.parse(await cli(['inspect', '--format', '{{json .Mounts}}', container]));
     const volume = mounts.find(item => item.Destination === '/var/opt/mssql').Name;
-    const user = await cli(['create', '--name', 'stackforge-test-share-' + randomBytes(6).toString('hex'),
-      '--mount', `type=volume,src=${volume},dst=/stackforge-test`, '--entrypoint', '/bin/true', sqlServerImage]);
+    const user = await cli([
+      'create',
+      '--name',
+      'stackforge-test-share-' + randomBytes(6).toString('hex'),
+      '--mount',
+      `type=volume,src=${volume},dst=/stackforge-test`,
+      '--entrypoint',
+      '/bin/true',
+      sqlServerImage
+    ]);
     try {
       const shared = await archive(target, 'restore', bytes, second);
       assert.equal(shared.status, 409);
       assert.match((await shared.json()).error, /shared/i);
-    } finally { await cli(['rm', user.trim()]); }
+    } finally {
+      await cli(['rm', user.trim()]);
+    }
     const approval = await preview();
     const restored = await archive(target, 'restore', bytes, approval);
     assert.equal(restored.status, 200, await restored.clone().text());
-    assert.equal((await query(container, 'SET NOCOUNT ON; SELECT body FROM dbo.notes;')).trim(), 'disposable backup row');
+    assert.equal(
+      (await query(container, 'SET NOCOUNT ON; SELECT body FROM dbo.notes;')).trim(),
+      'disposable backup row'
+    );
     assert.equal((await get(target + '/database?capabilities=1')).capabilities.backup, true);
-    console.log('Verified real SQL Server Compose backup and restore, including shared volume and changed catalog rejection.');
-  } finally { await cli(['compose', 'down', '--volumes'], { cwd: path, timeout: 120000 }); }
+    console.log(
+      'Verified real SQL Server Compose backup and restore, including shared volume and changed catalog rejection.'
+    );
+  } finally {
+    await cli(['compose', 'down', '--volumes'], { cwd: path, timeout: 120000 });
+  }
 }
 
 async function exerciseTaskList(route, frontend, readProject) {
@@ -331,7 +447,9 @@ async function exerciseTaskList(route, frontend, readProject) {
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await page.getByRole('checkbox', { name: 'Run acceptance tests' }).click();
     await page.locator('input[type="checkbox"]:checked').waitFor();
-    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
+    assert.ok(
+      await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)
+    );
     await page.screenshot({ path: join(root, 'task-list-mobile.png') });
     await page.close();
     await post(route + '/stop', {}, 202);
@@ -344,8 +462,12 @@ async function exerciseTaskList(route, frontend, readProject) {
     await reopened.getByRole('button', { name: 'Delete Run acceptance tests' }).click();
     await reopened.getByText('No tasks yet.').waitFor();
     assert.deepEqual(await (await fetch(frontend + '/api/tasks')).json(), []);
-    console.log('Verified task creation, editing, completion, persistence after restart, and deletion from the generated frontend.');
-  } finally { await browser.close(); }
+    console.log(
+      'Verified task creation, editing, completion, persistence after restart, and deletion from the generated frontend.'
+    );
+  } finally {
+    await browser.close();
+  }
 }
 
 try {
@@ -354,12 +476,25 @@ try {
     const withFrontend = options.frontend !== 'none';
     const withDatabase = options.database !== 'none';
     const withCompose = Boolean(composeDatabase(options.database));
-    const { id: jobId } = await post('projects', { ...options, name, parentDir: root, install: true,
-      ...(options.database === 'sqlserver' && { acceptSqlServerTerms: true }),
-      git: true, commit: true, authorName: 'StackForge QA', authorEmail: 'stackforge-qa@example.invalid' }, 202);
+    const { id: jobId } = await post(
+      'projects',
+      {
+        ...options,
+        name,
+        parentDir: root,
+        install: true,
+        ...(options.database === 'sqlserver' && { acceptSqlServerTerms: true }),
+        git: true,
+        commit: true,
+        authorName: 'StackForge QA',
+        authorEmail: 'stackforge-qa@example.invalid'
+      },
+      202
+    );
     const result = await until(async () => {
       const job = await get('jobs/' + jobId);
-      if (job.status === 'failed') throw new Error([job.error, JSON.stringify(job.logs ?? []).slice(-3500)].join('\n'));
+      if (job.status === 'failed')
+        throw new Error([job.error, JSON.stringify(job.logs ?? []).slice(-3500)].join('\n'));
       return job.status === 'complete' && job.result;
     }, 'Creation timed out: ' + name);
     const project = (await get('projects')).projects.find(item => item.name === name);
@@ -369,7 +504,11 @@ try {
       continue;
     }
     const route = 'projects/' + project.id;
-    const ports = await freePorts(['backend', ...(withFrontend ? ['frontend'] : []), ...(withCompose ? ['database'] : [])]);
+    const ports = await freePorts([
+      'backend',
+      ...(withFrontend ? ['frontend'] : []),
+      ...(withCompose ? ['database'] : [])
+    ]);
     await post(route + '/ports', { ports }, 200);
     const tracked = (await run('git', ['ls-files'], { cwd: result.path, stdoutOnly: true })).split(/\r?\n/);
     assert.ok(tracked.every(path => !/^\.env$|(?:^|\/)\.venv\/|(?:^|\/)__pycache__\//.test(path)));
@@ -381,12 +520,15 @@ try {
     }
     if (withCompose) assert.match(await readFile(join(result.path, 'compose.yaml'), 'utf8'), /127\.0\.0\.1:/);
     else assert.equal(Boolean(project.hasComposeDatabase), false);
-    const readProject = async () => (await get('projects?logs=' + project.id)).projects.find(item => item.id === project.id);
+    const readProject = async () =>
+      (await get('projects?logs=' + project.id)).projects.find(item => item.id === project.id);
     if (name === 'fastapi-sqlite') await exerciseInstallRecovery(route, result.path, readProject);
     await npm(['run', 'build'], { cwd: result.path });
     await npm(['test'], { cwd: result.path });
-    if (options.backend === 'spring') await maven(['-B', 'verify'], { cwd: join(result.path, 'backend'), timeout: 240000 });
-    if (options.database === 'sqlite') await assert.rejects(stat(join(result.path, 'backend/data/app.sqlite')), { code: 'ENOENT' });
+    if (options.backend === 'spring')
+      await maven(['-B', 'verify'], { cwd: join(result.path, 'backend'), timeout: 240000 });
+    if (options.database === 'sqlite')
+      await assert.rejects(stat(join(result.path, 'backend/data/app.sqlite')), { code: 'ENOENT' });
     const { checks } = await get(route + '/checks');
     assert.ok(checks.some(check => check.name === 'test'));
     try {
@@ -406,11 +548,15 @@ try {
         else assert.ok((await docs.json()).paths['/api/health']);
       }
       if (withDatabase) {
-        const result = await until(async () => {
-          const response = await fetch(rootUrl + '/api/db', { signal: AbortSignal.timeout(6000) });
-          const body = await response.json();
-          return response.ok && body;
-        }, 'Database query did not become ready: ' + name, 30000).catch(async error => {
+        const result = await until(
+          async () => {
+            const response = await fetch(rootUrl + '/api/db', { signal: AbortSignal.timeout(6000) });
+            const body = await response.json();
+            return response.ok && body;
+          },
+          'Database query did not become ready: ' + name,
+          30000
+        ).catch(async error => {
           throw new Error(error.message + '\n' + (await readProject()).log);
         });
         assert.deepEqual(result, { status: 'ok', database: options.database });
@@ -428,21 +574,29 @@ try {
         const stopped = await get(route + '/database?capabilities=1');
         assert.equal(stopped.capabilities?.start, true, stopped.startHint);
         await post(route + '/database-start', {}, 202);
-        await until(async () => {
-          const current = await readProject();
-          if (current.databaseTask?.status === 'failed') throw new Error(current.databaseTask.error);
-          return (await get(route + '/database')).status === 'running';
-        }, 'SQL Server did not restart.', 90000);
+        await until(
+          async () => {
+            const current = await readProject();
+            if (current.databaseTask?.status === 'failed') throw new Error(current.databaseTask.error);
+            return (await get(route + '/database')).status === 'running';
+          },
+          'SQL Server did not restart.',
+          90000
+        );
         assert.equal((await get(route + '/database?logs=1')).status, 'running');
         if (name === 'compose-sqlserver-archive') await exerciseSqlServerArchive(route, result.path);
       }
       if (options.database === 'sqlite') {
         if (!options.starter) await exerciseSqlite(route, result.path, options.backend);
-        assert.match(await run('git', ['check-ignore', 'backend/data/app.sqlite'], { cwd: result.path }), /app\.sqlite/);
+        assert.match(
+          await run('git', ['check-ignore', 'backend/data/app.sqlite'], { cwd: result.path }),
+          /app\.sqlite/
+        );
       }
     } finally {
       // The fixture owns a unique generated Compose namespace and runs in an isolated directory.
-      if (withCompose) await run('docker', ['compose', 'down', '--volumes'], { cwd: result.path, timeout: 120000 });
+      if (withCompose)
+        await run('docker', ['compose', 'down', '--volumes'], { cwd: result.path, timeout: 120000 });
     }
     console.log(name + ': creation, dependency lock, build, tests, API, docs and managed start/stop passed.');
   }

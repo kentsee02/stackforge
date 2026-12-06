@@ -8,8 +8,10 @@ import { gitIdentity, githubAccount } from '../platform/git.mjs';
 import { meetsToolMinimum } from '../platform/tool-versions.mjs';
 
 const help = {
-  node: 'https://nodejs.org/en/download', git: 'https://git-scm.com/downloads',
-  java: 'https://adoptium.net/temurin/releases/?version=21', docker: 'https://docs.docker.com/desktop/',
+  node: 'https://nodejs.org/en/download',
+  git: 'https://git-scm.com/downloads',
+  java: 'https://adoptium.net/temurin/releases/?version=21',
+  docker: 'https://docs.docker.com/desktop/',
   uv: 'https://docs.astral.sh/uv/getting-started/installation/',
   dotnet: 'https://dotnet.microsoft.com/download/dotnet/10.0',
   github: 'https://cli.github.com/'
@@ -24,85 +26,283 @@ export async function checkEnvironment(input, services = {}) {
   const fetchImpl = services.fetchImpl ?? fetch;
   const probePort = services.portAvailable ?? portAvailable;
   const checks = [];
-  const add = (id, label, status, detail, fix = '', url) => checks.push({ id, label, status, detail, fix, ...(url && { url }) });
+  const add = (id, label, status, detail, fix = '', url) =>
+    checks.push({ id, label, status, detail, fix, ...(url && { url }) });
   async function executable(id, label, task, required, fix, minimum = id) {
     try {
       const output = (await task()).trim();
-      if (!meetsToolMinimum(minimum, output)) throw new Error('版本不满足要求');
-      add(id, label, 'ok', output.split(/\r?\n/).find(Boolean)?.slice(0, 180) || '可用');
+      if (!meetsToolMinimum(minimum, output)) throw new Error('The version does not meet requirements');
+      add(id, label, 'ok', output.split(/\r?\n/).find(Boolean)?.slice(0, 180) || 'Available');
     } catch {
-      add(id, label, required ? 'error' : 'warning', '未安装、版本不满足要求或当前不可用', fix, help[id]);
+      add(
+        id,
+        label,
+        required ? 'error' : 'warning',
+        'Not installed, unsupported version, or currently unavailable',
+        fix,
+        help[id]
+      );
     }
   }
   const tasks = [];
-  add('node', 'Node.js', meetsToolMinimum('node', services.nodeVersion ?? process.versions.node) ? 'ok' : 'error', services.nodeVersion ?? process.version, '安装 Node.js 22.12+，推荐 24 LTS。', help.node);
+  add(
+    'node',
+    'Node.js',
+    meetsToolMinimum('node', services.nodeVersion ?? process.versions.node) ? 'ok' : 'error',
+    services.nodeVersion ?? process.version,
+    'Install Node.js 22.12 or later; Node.js 24 LTS is recommended.',
+    help.node
+  );
   const usesNpm = options.frontend !== 'none' || hasNodeBackend(options.backend);
   const database = composeDatabase(options.database);
-  if (usesNpm) tasks.push(executable('npm', 'npm', () => npm(['--version'], { timeout: 8000 }), options.install, '重新安装含 npm 的官方 Node.js。'));
-  if (options.backend === 'spring') tasks.push(executable('java', 'Java JDK 21+', () => command('javac', ['-version'], { timeout: 8000 }), options.install, '安装 JDK 21+，并将 JAVA_HOME 和 JDK bin 加入环境变量。'));
-  if (options.backend === 'fastapi') tasks.push(executable('uv', 'uv 0.10.8+', () => command('uv', ['--version'], { timeout: 8000 }),
-    options.install, '安装 uv 0.10.8 或更新版本，并将它加入 PATH。'));
-  if (options.backend === 'aspnet') tasks.push(executable('dotnet', '.NET 10 SDK', async () => {
-    const output = await command('dotnet', ['--list-sdks'], { timeout: 8000 });
-    const sdk = output.split(/\r?\n/).find(line => /^10\.\d+\.\d+\s/.test(line));
-    if (!sdk) throw new Error('No .NET 10 SDK');
-    return sdk.split(' ')[0];
-  }, options.install, '安装 .NET 10 SDK，并将 dotnet 加入 PATH。'));
+  if (usesNpm)
+    tasks.push(
+      executable(
+        'npm',
+        'npm',
+        () => npm(['--version'], { timeout: 8000 }),
+        options.install,
+        'Reinstall the official Node.js distribution, including npm.'
+      )
+    );
+  if (options.backend === 'spring')
+    tasks.push(
+      executable(
+        'java',
+        'Java JDK 21+',
+        () => command('javac', ['-version'], { timeout: 8000 }),
+        options.install,
+        'Install JDK 21 or later. Set JAVA_HOME and add the JDK bin directory to PATH.'
+      )
+    );
+  if (options.backend === 'fastapi')
+    tasks.push(
+      executable(
+        'uv',
+        'uv 0.10.8+',
+        () => command('uv', ['--version'], { timeout: 8000 }),
+        options.install,
+        'Install uv 0.10.8 or later and add it to PATH.'
+      )
+    );
+  if (options.backend === 'aspnet')
+    tasks.push(
+      executable(
+        'dotnet',
+        '.NET 10 SDK',
+        async () => {
+          const output = await command('dotnet', ['--list-sdks'], { timeout: 8000 });
+          const sdk = output.split(/\r?\n/).find(line => /^10\.\d+\.\d+\s/.test(line));
+          if (!sdk) throw new Error('No .NET 10 SDK');
+          return sdk.split(' ')[0];
+        },
+        options.install,
+        'Install the .NET 10 SDK and add dotnet to PATH.'
+      )
+    );
   if (options.database === 'sqlserver' && !options.acceptSqlServerTerms) {
-    add('sqlserver-terms', 'SQL Server Developer 许可', 'error', '请接受 SQL Server Developer 许可条款。');
+    add(
+      'sqlserver-terms',
+      'SQL Server Developer license',
+      'error',
+      'Accept the SQL Server Developer license terms.'
+    );
   }
-  if (options.git) tasks.push(executable('git', 'Git 2.28+', () => command('git', ['--version'], { timeout: 8000 }), true, '安装 Git 2.28+，然后重启工具；初始化本地仓库不需要登录。'));
-  if (options.commit) tasks.push((async () => {
-    const identity = await gitIdentity(options, command);
-    add('identity', 'Git 提交身份', identity.name && identity.email ? 'ok' : 'error', identity.name && identity.email ? `${identity.name} <${identity.email}>` : '缺少提交者姓名或邮箱', '在 Git 选项中填写姓名和邮箱；只应用到新项目，或取消首次提交。');
-  })());
+  if (options.git)
+    tasks.push(
+      executable(
+        'git',
+        'Git 2.28+',
+        () => command('git', ['--version'], { timeout: 8000 }),
+        true,
+        'Install Git 2.28 or later and restart this tool. Local initialization does not require sign-in.'
+      )
+    );
+  if (options.commit)
+    tasks.push(
+      (async () => {
+        const identity = await gitIdentity(options, command);
+        add(
+          'identity',
+          'Git commit identity',
+          identity.name && identity.email ? 'ok' : 'error',
+          identity.name && identity.email
+            ? `${identity.name} <${identity.email}>`
+            : 'Author name or email is missing',
+          'Enter a name and email in Git options (new project only), or disable the first commit.'
+        );
+      })()
+    );
   if (database) {
-    tasks.push(executable('docker', 'Docker Compose v2', () => command('docker', ['compose', 'version', '--short'], { timeout: 8000 }), false, '安装 Docker Desktop 或 Compose v2；仍可先生成数据库配置。', 'docker-compose'));
-    tasks.push((async () => {
-      try { const version = await command('docker', ['info', '--format', '{{.ServerVersion}}'], { timeout: 8000 }); add('docker-engine', 'Docker 引擎', 'ok', version.trim()); }
-      catch { add('docker-engine', 'Docker 引擎', 'warning', '尚未启动或不可访问', '启动 Docker Desktop 后再运行生成项目的 npm run dev。', help.docker); }
-    })());
+    tasks.push(
+      executable(
+        'docker',
+        'Docker Compose v2',
+        () => command('docker', ['compose', 'version', '--short'], { timeout: 8000 }),
+        false,
+        'Install Docker Desktop or Compose v2. Database configuration can still be generated first.',
+        'docker-compose'
+      )
+    );
+    tasks.push(
+      (async () => {
+        try {
+          const version = await command('docker', ['info', '--format', '{{.ServerVersion}}'], { timeout: 8000 });
+          add('docker-engine', 'Docker engine', 'ok', version.trim());
+        } catch {
+          add(
+            'docker-engine',
+            'Docker engine',
+            'warning',
+            'Not running or not accessible',
+            'Start Docker Desktop before running npm run dev in the generated project.',
+            help.docker
+          );
+        }
+      })()
+    );
   }
   const urls = [
-    ...(usesNpm ? [['npm-network', 'npm 下载源', 'https://registry.npmjs.org/vite/latest']] : []),
-    ...(options.backend === 'fastapi' && options.install ? [['pypi-network', 'PyPI 下载源', 'https://pypi.org/simple/fastapi/']] : []),
-    ...(options.backend === 'aspnet' && options.install ? [['nuget-network', 'NuGet 下载源', 'https://api.nuget.org/v3/index.json']] : []),
-    ...(options.backend === 'spring' ? [['spring-network', 'Spring Initializr', 'https://start.spring.io/metadata/client'], ...(options.install ? [['maven-network', 'Maven Central', 'https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-starter-parent/maven-metadata.xml']] : [])] : [])
+    ...(usesNpm ? [['npm-network', 'npm registry', 'https://registry.npmjs.org/vite/latest']] : []),
+    ...(options.backend === 'fastapi' && options.install
+      ? [['pypi-network', 'PyPI package registry', 'https://pypi.org/simple/fastapi/']]
+      : []),
+    ...(options.backend === 'aspnet' && options.install
+      ? [['nuget-network', 'NuGet package registry', 'https://api.nuget.org/v3/index.json']]
+      : []),
+    ...(options.backend === 'spring'
+      ? [
+          ['spring-network', 'Spring Initializr', 'https://start.spring.io/metadata/client'],
+          ...(options.install
+            ? [
+                [
+                  'maven-network',
+                  'Maven Central',
+                  'https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-starter-parent/maven-metadata.xml'
+                ]
+              ]
+            : [])
+        ]
+      : [])
   ];
-  for (const [id, label, url] of urls) tasks.push((async () => {
-    try { const response = await fetchImpl(url, { signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(8000)]) : AbortSignal.timeout(8000) }); await response.body?.cancel(); if (!response.ok) throw new Error(); add(id, label, 'ok', '连接正常'); }
-    catch { add(id, label, 'error', '无法连接下载源', '检查网络、代理与防火墙后点击重新检测。'); }
-  })());
-  for (const [port, label] of [...(options.frontend !== 'none' ? [[5173, '前端端口 5173']] : []), ...(options.backend !== 'none' ? [[8080, '后端端口 8080']] : []), ...(database ? [[database.port, '数据库端口']] : [])]) tasks.push((async () => {
-    const available = await probePort(port);
-    add(`port-${port}`, label, available ? 'ok' : 'warning', available ? `${port} 可用` : `${port} 已占用或无法绑定`, '启动前停止占用端口的服务；数据库可在生成的 .env 中修改 DB_PORT。');
-  })());
-  tasks.push((async () => {
-    try {
-      if (!isAbsolute(options.parentDir)) throw new Error('保存目录必须为绝对路径。');
-      let existing = resolve(options.parentDir);
-      while (true) {
-        try { const item = await stat(existing); if (!item.isDirectory()) throw new Error('保存位置不是目录。'); await access(existing, constants.W_OK); break; }
-        catch (error) { if (error.code !== 'ENOENT') throw error; const next = dirname(existing); if (next === existing) throw error; existing = next; }
-      }
-      try { await stat(resolve(options.parentDir, options.name)); add('destination', '保存位置', 'error', '目标项目目录已存在', '更换项目名或保存目录，工具不会覆盖已有文件。'); }
-      catch (error) { if (error.code !== 'ENOENT') throw error; add('destination', '保存位置', 'ok', '可创建新目录'); }
-    } catch (error) { add('destination', '保存位置', 'error', error.message, '选择可写的绝对路径。'); }
-  })());
-  if (options.publish) tasks.push((async () => {
-    try {
-      await command('gh', ['--version'], { timeout: 8000 });
-      const account = await githubAccount(command);
-      add('github', 'GitHub 认证', 'ok', `当前账号：${account}`);
+  for (const [id, label, url] of urls)
+    tasks.push(
+      (async () => {
+        try {
+          const response = await fetchImpl(url, {
+            signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(8000)]) : AbortSignal.timeout(8000)
+          });
+          await response.body?.cancel();
+          if (!response.ok) throw new Error();
+          add(id, label, 'ok', 'Connection successful');
+        } catch {
+          add(
+            id,
+            label,
+            'error',
+            'Cannot connect to the download source',
+            'Check your network, proxy, and firewall, then select Check again.'
+          );
+        }
+      })()
+    );
+  for (const [port, label] of [
+    ...(options.frontend !== 'none' ? [[5173, 'Frontend port 5173']] : []),
+    ...(options.backend !== 'none' ? [[8080, 'Backend port 8080']] : []),
+    ...(database ? [[database.port, 'Database port']] : [])
+  ])
+    tasks.push(
+      (async () => {
+        const available = await probePort(port);
+        add(
+          `port-${port}`,
+          label,
+          available ? 'ok' : 'warning',
+          available ? `${port} is available` : `${port} is in use or cannot be bound`,
+          'Stop services using these ports before starting. Change DB_PORT in the generated .env for the database.'
+        );
+      })()
+    );
+  tasks.push(
+    (async () => {
       try {
-        await command('gh', ['api', '--hostname', 'github.com', `repos/${account}/${options.repoName}`, '--jq', '.id'], { timeout: 15000 });
-        add('repo-name', 'GitHub 仓库名称', 'error', `${account}/${options.repoName} 已存在`, '更换仓库名；工具只创建新仓库，不推送到已有仓库。');
+        if (!isAbsolute(options.parentDir)) throw new Error('The destination must be an absolute path.');
+        let existing = resolve(options.parentDir);
+        while (true) {
+          try {
+            const item = await stat(existing);
+            if (!item.isDirectory()) throw new Error('The destination is not a directory.');
+            await access(existing, constants.W_OK);
+            break;
+          } catch (error) {
+            if (error.code !== 'ENOENT') throw error;
+            const next = dirname(existing);
+            if (next === existing) throw error;
+            existing = next;
+          }
+        }
+        try {
+          await stat(resolve(options.parentDir, options.name));
+          add(
+            'destination',
+            'Destination',
+            'error',
+            'The project directory already exists',
+            'Choose another project name or destination. Existing files will not be overwritten.'
+          );
+        } catch (error) {
+          if (error.code !== 'ENOENT') throw error;
+          add('destination', 'Destination', 'ok', 'A new directory can be created');
+        }
       } catch (error) {
-        if (/HTTP 404/.test(error.message)) add('repo-name', 'GitHub 仓库名称', 'ok', `${account}/${options.repoName} 可用`);
-        else add('repo-name', 'GitHub 仓库名称', 'error', '无法确认仓库名称是否可用', '检查 GitHub 认证权限和网络后重试。');
+        add('destination', 'Destination', 'error', error.message, 'Choose a writable absolute path.');
       }
-    } catch { add('github', 'GitHub 认证', 'error', 'GitHub CLI 未安装或尚未认证', '安装 gh，执行 gh auth login --hostname github.com，然后重新检测。', help.github); }
-  })());
+    })()
+  );
+  if (options.publish)
+    tasks.push(
+      (async () => {
+        try {
+          await command('gh', ['--version'], { timeout: 8000 });
+          const account = await githubAccount(command);
+          add('github', 'GitHub authentication', 'ok', `Current account: ${account}`);
+          try {
+            await command(
+              'gh',
+              ['api', '--hostname', 'github.com', `repos/${account}/${options.repoName}`, '--jq', '.id'],
+              { timeout: 15000 }
+            );
+            add(
+              'repo-name',
+              'GitHub repository name',
+              'error',
+              `${account}/${options.repoName} already exists`,
+              'Choose another name. This tool creates new repositories and does not push to existing ones.'
+            );
+          } catch (error) {
+            if (/HTTP 404/.test(error.message))
+              add('repo-name', 'GitHub repository name', 'ok', `${account}/${options.repoName} is available`);
+            else
+              add(
+                'repo-name',
+                'GitHub repository name',
+                'error',
+                'Cannot verify repository name availability',
+                'Check GitHub authentication, permissions, and your network, then retry.'
+              );
+          }
+        } catch {
+          add(
+            'github',
+            'GitHub authentication',
+            'error',
+            'GitHub CLI is not installed or not signed in',
+            'Install gh, run gh auth login --hostname github.com, then check again.',
+            help.github
+          );
+        }
+      })()
+    );
   await Promise.all(tasks);
   throwIfCancelled(signal);
   const priority = { error: 0, warning: 1, ok: 2 };

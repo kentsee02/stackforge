@@ -44,23 +44,48 @@ function pythonRevisions(ids) {
   return '(' + ids.map(id => JSON.stringify(id)).join(', ') + ')';
 }
 
-export async function planAlembicDependencies({ revisions, heads, operation, selected, scope, image, directory, signal }) {
+export async function planAlembicDependencies({
+  revisions,
+  heads,
+  operation,
+  selected,
+  scope,
+  image,
+  directory,
+  signal
+}) {
   const invalid = 'Choose a revision in the requested migration direction.';
-  const files = new Map([['run.py', planner], ['heads.json', JSON.stringify(heads)], ['alembic/env.py', environment]]);
+  const files = new Map([
+    ['run.py', planner],
+    ['heads.json', JSON.stringify(heads)],
+    ['alembic/env.py', environment]
+  ]);
   for (const { file, revision, parents, dependencies } of revisions) {
-    files.set('alembic/versions/' + posix.basename(file), [
-      'revision = ' + JSON.stringify(revision),
-      'down_revision = ' + pythonRevisions(parents),
-      'depends_on = ' + pythonRevisions(dependencies),
-      'branch_labels = None',
-      'def upgrade(): pass',
-      'def downgrade(): pass'
-    ].join('\n') + '\n');
+    files.set(
+      'alembic/versions/' + posix.basename(file),
+      [
+        'revision = ' + JSON.stringify(revision),
+        'down_revision = ' + pythonRevisions(parents),
+        'depends_on = ' + pythonRevisions(dependencies),
+        'branch_labels = None',
+        'def upgrade(): pass',
+        'def downgrade(): pass'
+      ].join('\n') + '\n'
+    );
   }
   let plan;
   try {
-    const output = await runMigrationContainer({ ...scope, offline: true, image, args: [operation, selected], files, directory,
-      signal, env: { PYTHONHASHSEED: '0' }, verify: () => scope.verify() });
+    const output = await runMigrationContainer({
+      ...scope,
+      offline: true,
+      image,
+      args: [operation, selected],
+      files,
+      directory,
+      signal,
+      env: { PYTHONHASHSEED: '0' },
+      verify: () => scope.verify()
+    });
     plan = JSON.parse(output);
   } catch (error) {
     if (error.name === 'AbortError') throw error;

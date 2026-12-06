@@ -10,18 +10,31 @@ export function developmentProviders({ registry, directory, vault, verifyShared,
       await registry.ready;
       if (isNative(project)) return native.inspect(project, signal);
       const info = await docker.inspect(project, signal);
-      if (info.status !== 'absent') return info;
-      const engines = [...new Set(info.options.filter(option => option.canCreate && ['postgres', 'mysql'].includes(option.engine)).map(option => option.engine))];
-      const results = await Promise.all(engines.map(async engine => {
-        const { status, version } = await native.tools(engine, signal);
-        return [engine, { status, version }];
-      }));
+      if (info.status !== 'absent' || !('options' in info)) return info;
+      const engines = [
+        ...new Set(
+          info.options
+            .filter(option => option.canCreate && ['postgres', 'mysql'].includes(option.engine))
+            .map(option => option.engine)
+        )
+      ];
+      const results = await Promise.all(
+        engines.map(async engine => {
+          const { status, version } = await native.tools(engine, signal);
+          return [engine, { status, version }];
+        })
+      );
       return { ...info, native: Object.fromEntries(results) };
     },
     async action(project, payload, signal) {
       await registry.ready;
-      if (payload.provider !== undefined && !['docker', 'native'].includes(payload.provider)) throw new Error('Choose a database provider.');
-      return (isNative(project) || payload.provider === 'native' ? native : docker).action(project, payload, signal);
+      if (payload.provider !== undefined && !['docker', 'native'].includes(payload.provider))
+        throw new Error('Choose a database provider.');
+      return (isNative(project) || payload.provider === 'native' ? native : docker).action(
+        project,
+        payload,
+        signal
+      );
     },
     async client(project, target, signal, expectedTargetId) {
       await registry.ready;

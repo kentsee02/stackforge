@@ -25,7 +25,13 @@ async function startServer() {
   const { token } = await fetch(origin + '/api/state').then(result => result.json());
   api = async (path, body, status = 200) => {
     const response = await fetch(origin + '/api/projects/' + path, {
-      ...(body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-StackForge-Token': token }, body: JSON.stringify(body) }),
+      ...(body === undefined
+        ? {}
+        : {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-StackForge-Token': token },
+            body: JSON.stringify(body)
+          }),
       signal: AbortSignal.timeout(300000)
     });
     const result = await response.json();
@@ -53,7 +59,10 @@ async function fixture(engine, name) {
   const path = join(root, name);
   await mkdir(join(path, 'prisma'), { recursive: true });
   const provider = engine === 'postgres' ? 'postgresql' : 'mysql';
-  await writeFile(join(path, 'prisma/schema.prisma'), `datasource db {\n  provider = "${provider}"\n  url = env("DATABASE_URL")\n}`);
+  await writeFile(
+    join(path, 'prisma/schema.prisma'),
+    `datasource db {\n  provider = "${provider}"\n  url = env("DATABASE_URL")\n}`
+  );
   await writeFile(join(path, '.gitignore'), '.env\n');
   await run('git', ['init', '-q'], { cwd: path });
   const { id } = await api('import', { path }, 201);
@@ -98,7 +107,11 @@ async function verify(engine) {
   const { installation } = await api(id + '/database-local-check', { bindingId: binding.id });
   assert.equal(installation.kind, 'project-native');
   assert.equal(installation.serviceStatus, 'running');
-  const initialization = await api(id + '/database-initialization-plan', { bindingId: binding.id, user: url.username, password: url.password });
+  const initialization = await api(id + '/database-initialization-plan', {
+    bindingId: binding.id,
+    user: url.username,
+    password: url.password
+  });
   assert.equal(initialization.exists, true);
   assert.equal(initialization.verified, true);
   await api(route, { mode: 'delete', confirm: preview.storage }, 409);
@@ -133,7 +146,11 @@ async function verify(engine) {
   await assert.rejects(stat(catalog), { code: 'ENOENT' });
   await assert.rejects(vault.read(record.credentials));
   assert.equal((await api(route)).status, 'absent');
-  console.log('Verified ' + engine + ' project preview, creation, connection, restart, shared use, replaced directory and deletion through the API.');
+  console.log(
+    'Verified ' +
+      engine +
+      ' project preview, creation, connection, restart, shared use, replaced directory and deletion through the API.'
+  );
 }
 
 await withNativeTestCleanup(root, async () => {

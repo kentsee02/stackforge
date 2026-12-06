@@ -14,15 +14,25 @@ await assert.rejects(access(join(archive, '.stackforge')), { code: 'ENOENT' });
 await assert.rejects(access(join(archive, 'node_modules')), { code: 'ENOENT' });
 
 const windows = process.platform === 'win32';
-const command = windows ? process.env.ComSpec ?? 'cmd.exe' : 'npm';
+const command = windows ? (process.env.ComSpec ?? 'cmd.exe') : 'npm';
 const args = windows ? ['/d', '/c', '"Start StackForge.cmd"'] : ['run', 'launch'];
 const controller = new AbortController();
 let output = '';
 let ready;
-const dashboard = new Promise(resolve => { ready = resolve; });
+const dashboard = new Promise(resolve => {
+  ready = resolve;
+});
 const launcher = run(command, args, {
-  cwd: archive, signal: controller.signal, timeout: 45000, windowsVerbatimArguments: windows,
-  env: { ...process.env, PORT: '0', STACKFORGE_NO_BROWSER: '1', STACKFORGE_PROJECTS_DIR: join(archive, 'smoke-projects') },
+  cwd: archive,
+  signal: controller.signal,
+  timeout: 45000,
+  windowsVerbatimArguments: windows,
+  env: {
+    ...process.env,
+    PORT: '0',
+    STACKFORGE_NO_BROWSER: '1',
+    STACKFORGE_PROJECTS_DIR: join(archive, 'smoke-projects')
+  },
   log(chunk) {
     output = (output + chunk).slice(-4000);
     const url = output.match(/(http:\/\/127\.0\.0\.1:\d+\/dashboard)\r?\n/)?.[1];
@@ -31,7 +41,10 @@ const launcher = run(command, args, {
 });
 
 try {
-  const address = await Promise.race([dashboard, launcher.then(() => assert.fail('The launcher exited before printing its dashboard URL.'))]);
+  const address = await Promise.race([
+    dashboard,
+    launcher.then(() => assert.fail('The launcher exited before printing its dashboard URL.'))
+  ]);
   const origin = new URL(address).origin;
   async function read(path) {
     const response = await fetch(origin + path, { signal: AbortSignal.timeout(5000) });
@@ -50,7 +63,9 @@ try {
   assert.deepEqual(overview.projects, { total: 0, running: 0, rows: [] });
   assert.equal(overview.tasks.unavailable, false);
   await assert.rejects(access(join(archive, 'node_modules')), { code: 'ENOENT' });
-  console.log(`${tag}: clean ZIP launcher, dashboard and assets passed on ${process.platform} ${process.arch} with Node ${process.version}.`);
+  console.log(
+    `${tag}: clean ZIP launcher, dashboard and assets passed on ${process.platform} ${process.arch} with Node ${process.version}.`
+  );
 } catch (error) {
   if (output) console.error(output);
   throw error;

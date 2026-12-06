@@ -21,7 +21,12 @@ const cloudPath = `/projects/${id}`;
 function providerFixture() {
   const data = { calls: [], state: 'active', catalogId: 834686, creates: 0, removes: 0 };
   const error = status => Response.json({ message: `Provider details ${key}: ${password}` }, { status });
-  const database = () => ({ id: data.catalogId, branch_id: branch, name: catalog, owner_name: 'stackforge_owner' });
+  const database = () => ({
+    id: data.catalogId,
+    branch_id: branch,
+    name: catalog,
+    owner_name: 'stackforge_owner'
+  });
   data.fetch = async (url, options) => {
     const { origin, pathname, searchParams } = new URL(url);
     const path = pathname.slice('/api/v2'.length);
@@ -32,20 +37,37 @@ function providerFixture() {
     data.calls.push(`${method} ${path}`);
     if (data.revoked || headers.Authorization !== 'Bearer ' + key) return error(401);
     if (path === `/organizations/${org}`) return Response.json({ id: org, plan: 'launch', name: 'Workspace QA' });
-    if (path === '/regions') return Response.json({ regions: [{ region_id: region, name: 'US East 2', default: true }] });
+    if (path === '/regions')
+      return Response.json({ regions: [{ region_id: region, name: 'US East 2', default: true }] });
     if (path === '/projects' && method === 'POST') {
       data.creates++;
       data.entered?.();
       await data.pause;
       if (data.refuse) return error(data.refuse);
       const { project } = JSON.parse(options.body);
-      assert.deepEqual(project, { org_id: org, name: project.name, region_id: region, pg_version: 17, store_passwords: true,
+      assert.deepEqual(project, {
+        org_id: org,
+        name: project.name,
+        region_id: region,
+        pg_version: 17,
+        store_passwords: true,
         branch: { name: 'main', database_name: catalog, role_name: 'stackforge_owner' },
-        default_endpoint_settings: { autoscaling_limit_min_cu: 0.25, autoscaling_limit_max_cu: 0.25 } });
-      data.project = { id, org_id: org, name: project.name, region_id: region, pg_version: 17,
-        created_at: new Date().toISOString(), creation_source: 'api' };
+        default_endpoint_settings: { autoscaling_limit_min_cu: 0.25, autoscaling_limit_max_cu: 0.25 }
+      });
+      data.project = {
+        id,
+        org_id: org,
+        name: project.name,
+        region_id: region,
+        pg_version: 17,
+        created_at: new Date().toISOString(),
+        creation_source: 'api'
+      };
       if (data.timeoutAfterCreate) throw new Error('Synthetic lost response');
-      return Response.json({ project: data.project, connection_uris: [{ connection_uri: password }] }, { status: 201 });
+      return Response.json(
+        { project: data.project, connection_uris: [{ connection_uri: password }] },
+        { status: 201 }
+      );
     }
     if (path === '/projects') {
       assert.equal(searchParams.get('org_id'), org);
@@ -59,12 +81,30 @@ function providerFixture() {
       return Response.json({ project: data.project });
     }
     if (path === cloudPath) return Response.json({ project: data.project });
-    if (path === cloudPath + '/branches') return Response.json({
-      branches: [{ id: branch, project_id: id, name: 'main', default: true }], pagination: data.branchPage });
-    if (path === cloudPath + '/endpoints') return Response.json({ endpoints: [{ id: endpoint, project_id: id, branch_id: branch, type: 'read_write',
-      host, region_id: region, current_state: data.state, pending_state: data.pending ?? null }] });
-    if (path === `${cloudPath}/branches/${branch}/databases/${catalog}`) return Response.json({ database: database() });
-    if (path === `${cloudPath}/branches/${branch}/databases`) return Response.json({ databases: [database(), ...(data.extra ? [{ name: 'another_catalog' }] : [])] });
+    if (path === cloudPath + '/branches')
+      return Response.json({
+        branches: [{ id: branch, project_id: id, name: 'main', default: true }],
+        pagination: data.branchPage
+      });
+    if (path === cloudPath + '/endpoints')
+      return Response.json({
+        endpoints: [
+          {
+            id: endpoint,
+            project_id: id,
+            branch_id: branch,
+            type: 'read_write',
+            host,
+            region_id: region,
+            current_state: data.state,
+            pending_state: data.pending ?? null
+          }
+        ]
+      });
+    if (path === `${cloudPath}/branches/${branch}/databases/${catalog}`)
+      return Response.json({ database: database() });
+    if (path === `${cloudPath}/branches/${branch}/databases`)
+      return Response.json({ databases: [database(), ...(data.extra ? [{ name: 'another_catalog' }] : [])] });
     if (path === `${cloudPath}/endpoints/${endpoint}/suspend` && method === 'POST') {
       data.state = 'idle';
       return Response.json({});
@@ -74,9 +114,16 @@ function providerFixture() {
       return Response.json({});
     }
     if (path === cloudPath + '/connection_uri') {
-      assert.deepEqual(Object.fromEntries(searchParams), { branch_id: branch, endpoint_id: endpoint, database_name: catalog,
-        role_name: 'stackforge_owner', pooled: 'false' });
-      return Response.json({ uri: `postgresql://stackforge_owner:${password}@${data.connectionHost ?? host}/${catalog}?sslmode=require&channel_binding=require` });
+      assert.deepEqual(Object.fromEntries(searchParams), {
+        branch_id: branch,
+        endpoint_id: endpoint,
+        database_name: catalog,
+        role_name: 'stackforge_owner',
+        pooled: 'false'
+      });
+      return Response.json({
+        uri: `postgresql://stackforge_owner:${password}@${data.connectionHost ?? host}/${catalog}?sslmode=require&channel_binding=require`
+      });
     }
     assert.fail('Unexpected provider API call ' + method + ' ' + path);
   };
@@ -88,15 +135,26 @@ async function setup(t, provider) {
   const project = join(root, 'portal');
   await mkdir(join(project, 'services/api/prisma'), { recursive: true });
   await writeFile(join(project, 'services/api/package.json'), '{"dependencies":{"@prisma/client":"^6.0.0"}}');
-  await writeFile(join(project, 'services/api/prisma/schema.prisma'), 'datasource db {\n  provider = "postgresql"\n  url = env("DATABASE_URL")\n}\n');
+  await writeFile(
+    join(project, 'services/api/prisma/schema.prisma'),
+    'datasource db {\n  provider = "postgresql"\n  url = env("DATABASE_URL")\n}\n'
+  );
   await run('git', ['init', '-q'], { cwd: project });
   await writeFile(join(project, '.gitignore'), '.env\n');
   const secrets = new Map();
   let seq = 0;
   const vault = {
-    async save(secret) { const ref = `fixture-${++seq}`; secrets.set(ref, secret); return ref; },
-    async read(ref) { return secrets.get(ref); },
-    async remove(ref) { secrets.delete(ref); }
+    async save(secret) {
+      const ref = `fixture-${++seq}`;
+      secrets.set(ref, secret);
+      return ref;
+    },
+    async read(ref) {
+      return secrets.get(ref);
+    },
+    async remove(ref) {
+      secrets.delete(ref);
+    }
   };
   let app, base, token;
   async function stop() {
@@ -105,14 +163,28 @@ async function setup(t, provider) {
   }
   async function restart() {
     if (app) await stop();
-    app = createApp({ stateDir: join(root, 'state', 'jobs'), databaseAdapters: { vault, neonFetch: provider.fetch } }).listen(0, '127.0.0.1');
+    app = createApp({
+      stateDir: join(root, 'state', 'jobs'),
+      databaseAdapters: { vault, neonFetch: provider.fetch }
+    }).listen(0, '127.0.0.1');
     await once(app, 'listening');
     base = `http://127.0.0.1:${app.address().port}`;
     ({ token } = await (await fetch(base + '/api/state')).json());
   }
   async function request(path, payload, status = 200, csrf = token) {
-    const response = await fetch(base + path, payload === undefined ? undefined : { method: 'POST', headers: {
-      'Content-Type': 'application/json', 'X-StackForge-Token': csrf }, body: JSON.stringify(payload) });
+    const response = await fetch(
+      base + path,
+      payload === undefined
+        ? undefined
+        : {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-StackForge-Token': csrf
+            },
+            body: JSON.stringify(payload)
+          }
+    );
     const body = await response.json();
     const contents = JSON.stringify(body);
     assert.ok(!contents.includes(key) && !contents.includes(password), 'Response exposed a cloud credential');
@@ -120,17 +192,25 @@ async function setup(t, provider) {
     return body;
   }
   await restart();
-  t.after(async () => { await stop(); await rm(root, { recursive: true, force: true }); });
+  t.after(async () => {
+    await stop();
+    await rm(root, { recursive: true, force: true });
+  });
   const imported = await request('/api/projects/import', { path: project }, 201);
   const route = '/api/projects/' + imported.id;
   const get = status => request(route + '/database-cloud', undefined, status);
-  const action = (mode, fields = {}, status, csrf) => request(route + '/database-cloud', { mode, ...fields }, status, csrf);
-  const permit = (status, suppliedKey = key) => action('authorize', { organization: org, key: suppliedKey }, status);
+  const action = (mode, fields = {}, status, csrf) =>
+    request(route + '/database-cloud', { mode, ...fields }, status, csrf);
+  const permit = (status, suppliedKey = key) =>
+    action('authorize', { organization: org, key: suppliedKey }, status);
   async function preview() {
     const configured = await get();
     assert.equal(configured.status, 'configured');
     assert.equal(configured.organization.plan, 'launch');
-    assert.deepEqual(configured.options.map(item => item.directory), ['services/api']);
+    assert.deepEqual(
+      configured.options.map(item => item.directory),
+      ['services/api']
+    );
     const args = { targetId: configured.options[0].id, database: catalog, region };
     const plan = await action('preview', args);
     assert.match(plan.target.name, /^stackforge-portal-[a-f\d]{24}$/);
@@ -167,10 +247,15 @@ test('Neon HTTP lifecycle binds the selected service, provider IDs and explicit 
   provider.pause = paused.promise;
   const create = f.action('create', plan);
   try {
-    await Promise.race([entered.promise, create.then(() => assert.fail('Creation finished before the provider lock test'))]);
+    await Promise.race([
+      entered.promise,
+      create.then(() => assert.fail('Creation finished before the provider lock test'))
+    ]);
     assert.equal(provider.creates, 3);
     await f.action('create', plan, 409);
-  } finally { paused.resolve(); }
+  } finally {
+    paused.resolve();
+  }
   await create;
   assert.equal(provider.creates, 3);
   assert.equal((await f.get()).status, 'provisioning');
@@ -181,7 +266,10 @@ test('Neon HTTP lifecycle binds the selected service, provider IDs and explicit 
   assert.equal(active.status, 'active');
   assert.equal(active.target.id, id);
   assert.equal(active.canDelete, false);
-  assert.deepEqual(active.connections.map(item => item.file), ['services/api/.env']);
+  assert.deepEqual(
+    active.connections.map(item => item.file),
+    ['services/api/.env']
+  );
   const setting = active.connections[0];
   const save = { requirementId: setting.id, revision: setting.revision };
   provider.connectionHost = 'elsewhere.example';
@@ -194,7 +282,10 @@ test('Neon HTTP lifecycle binds the selected service, provider IDs and explicit 
 
   const shared = join(f.root, 'consumer');
   await mkdir(shared);
-  await writeFile(join(shared, '.env'), `DATABASE_URL=postgresql://app:test-password@${host.replace(endpoint, endpoint + '-pooler')}/${catalog}?sslmode=require\n`);
+  await writeFile(
+    join(shared, '.env'),
+    `DATABASE_URL=postgresql://app:test-password@${host.replace(endpoint, endpoint + '-pooler')}/${catalog}?sslmode=require\n`
+  );
   const consumer = await f.request('/api/projects/import', { path: shared }, 201);
   assert.match((await f.action('suspend', {}, 409)).error, /Another project uses this database/);
   await f.request('/api/projects/' + consumer.id + '/remove', { confirmName: 'consumer' });

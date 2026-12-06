@@ -13,11 +13,18 @@ const on = /^PRAGMA\s+foreign_keys\s*=\s*ON\s*;$/i;
 export const hasSqliteForeignKeyControl = sql => /\bPRAGMA\s+foreign_keys\s*=/i.test(sql);
 
 export function drizzleSqliteRebuild(sql) {
-  const statements = sql.split(/-->[ \t]+statement-breakpoint[ \t]*(?:\r?\n|$)/).map(item => item.trim()).filter(Boolean);
+  const statements = sql
+    .split(/-->[ \t]+statement-breakpoint[ \t]*(?:\r?\n|$)/)
+    .map(item => item.trim())
+    .filter(Boolean);
   const disabledAt = statements.findIndex(item => off.test(item));
   const enabledAt = statements.findIndex(item => on.test(item));
-  if (statements.filter(item => off.test(item)).length !== 1 || statements.filter(item => on.test(item)).length !== 1 ||
-      disabledAt >= enabledAt) return;
+  if (
+    statements.filter(item => off.test(item)).length !== 1 ||
+    statements.filter(item => on.test(item)).length !== 1 ||
+    disabledAt >= enabledAt
+  )
+    return;
   const operations = [];
   let rebuilds = 0;
   const columns = list => {
@@ -39,11 +46,24 @@ export function drizzleSqliteRebuild(sql) {
     const renamed = rename.exec(statements[cursor + 3] ?? '');
     const original = name(copied?.[4]);
     const fields = copied && columns(copied[2]);
-    if (cursor <= disabledAt || cursor + 3 >= enabledAt || !fields || fields !== columns(copied[3]) ||
-        name(copied[1]) !== table || '__new_' + original !== table ||
-        name(removed?.[1]) !== original || name(renamed?.[1]) !== table || name(renamed?.[2]) !== original) return;
-    operations.push({ sql: statement }, { sql: statements[cursor + 1] },
-      { sql: statements[cursor + 2], count: [original, table] }, { sql: statements[cursor + 3], renamesTable: true });
+    if (
+      cursor <= disabledAt ||
+      cursor + 3 >= enabledAt ||
+      !fields ||
+      fields !== columns(copied[3]) ||
+      name(copied[1]) !== table ||
+      '__new_' + original !== table ||
+      name(removed?.[1]) !== original ||
+      name(renamed?.[1]) !== table ||
+      name(renamed?.[2]) !== original
+    )
+      return;
+    operations.push(
+      { sql: statement },
+      { sql: statements[cursor + 1] },
+      { sql: statements[cursor + 2], count: [original, table] },
+      { sql: statements[cursor + 3], renamesTable: true }
+    );
     cursor += 3;
     rebuilds++;
   }

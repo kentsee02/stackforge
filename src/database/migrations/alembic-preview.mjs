@@ -1,7 +1,7 @@
 import { lstat, opendir, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { throwIfCancelled } from '../../platform/process.mjs';
-import { resolveStartup } from '../../projects/project-startup.mjs';
+import { resolveStartup } from '../../workspace/service-directories.mjs';
 import { discoverDatabases } from '../discovery.mjs';
 import { readMigrationFile } from './migration-files.mjs';
 
@@ -9,7 +9,8 @@ const maxEntries = 200;
 const revisionName = '[A-Za-z0-9_]{1,64}';
 const names = ['revision', 'down_revision', 'depends_on'];
 const quotedRevision = new RegExp(`^(['"])(${revisionName})\\1$`);
-const syntax = /"""(?:[^"\\]|\\[\s\S]|"(?!""))*(?:"""|$)|'''(?:[^'\\]|\\[\s\S]|'(?!''))*(?:'''|$)|"(?:[^"\\\r\n]|\\[\s\S])*"|'(?:[^'\\\r\n]|\\[\s\S])*'|#[^\r\n]*|[()[\]{}"']|\\?\r?\n/g;
+const syntax =
+  /"""(?:[^"\\]|\\[\s\S]|"(?!""))*(?:"""|$)|'''(?:[^'\\]|\\[\s\S]|'(?!''))*(?:'''|$)|"(?:[^"\\\r\n]|\\[\s\S])*"|'(?:[^'\\\r\n]|\\[\s\S])*'|#[^\r\n]*|[()[\]{}"']|\\?\r?\n/g;
 const closing = { '(': ')', '[': ']', '{': '}' };
 
 function logicalLines(source) {
@@ -42,7 +43,9 @@ function declaredRevision(source) {
   const cleaned = logicalLines(source.replace(/^\uFEFF/, ''));
   if (cleaned === undefined) return;
   const declared = new Map();
-  for (const match of cleaned.matchAll(/^([ \t]*)(revision|down_revision|depends_on)\b[ \t]*(?::[ \t]*[\w.\[\], |]+)?[ \t]*=(?!=)[ \t]*(\([^)]*\)|[^\r\n]*?)[ \t]*$/gm)) {
+  for (const match of cleaned.matchAll(
+    /^([ \t]*)(revision|down_revision|depends_on)\b[ \t]*(?::[ \t]*[\w.\[\], |]+)?[ \t]*=(?!=)[ \t]*(\([^)]*\)|[^\r\n]*?)[ \t]*$/gm
+  )) {
     const [, indent, key, value] = match;
     if (indent || declared.has(key)) return;
     const text = value.trim();
@@ -58,7 +61,9 @@ function declaredRevision(source) {
     } else return;
   }
   // An assignment we did not parse makes the file unverified, including a second assignment.
-  const assignments = [...cleaned.matchAll(/^[ \t]*(revision|down_revision|depends_on)\b[ \t]*(?:[:+\-*/%&|^]|=(?!=))/gm)];
+  const assignments = [
+    ...cleaned.matchAll(/^[ \t]*(revision|down_revision|depends_on)\b[ \t]*(?:[:+\-*/%&|^]|=(?!=))/gm)
+  ];
   if (assignments.length !== declared.size || !declared.has('revision') || !declared.has('down_revision')) return;
   const [[revision], parents, dependencies = []] = names.map(name => declared.get(name));
   return { revision, parents, dependencies };
@@ -81,20 +86,24 @@ function orderedGraph(files) {
     return true;
   }
   if (![...nodes.keys()].every(visit)) return;
-  return { revisions: [...ordered].map(id => nodes.get(id)), heads: [...nodes.keys()].filter(id => !parents.has(id)).sort() };
+  return {
+    revisions: [...ordered].map(id => nodes.get(id)),
+    heads: [...nodes.keys()].filter(id => !parents.has(id)).sort()
+  };
 }
 
 async function revisionFiles(folder, versions, prefix, signal) {
   const path = join(folder, versions);
   const before = await lstat(path, { bigint: true });
-  if (!before.isDirectory() || await realpath(path) !== path) throw new Error();
+  if (!before.isDirectory() || (await realpath(path)) !== path) throw new Error();
   const files = [];
   let entries = 0;
   for await (const entry of await opendir(path)) {
     throwIfCancelled(signal);
     if (++entries > 512) throw new Error();
     if (!entry.name.endsWith('.py') || /^(?:__init__|\.\#)/.test(entry.name)) continue;
-    if (!entry.isFile() || files.length >= maxEntries || /[\u0000-\u001f\u007f]/.test(entry.name)) throw new Error();
+    if (!entry.isFile() || files.length >= maxEntries || /[\u0000-\u001f\u007f]/.test(entry.name))
+      throw new Error();
     files.push(entry.name);
   }
   const revisions = [];
@@ -114,7 +123,8 @@ export async function previewAlembic(project, sourceId, signal, discovery) {
   throwIfCancelled(signal);
   const invalid = 'Choose a detected Alembic configuration.';
   if (typeof sourceId !== 'string' || !/^[a-f0-9]{64}$/.test(sourceId)) throw new Error(invalid);
-  const { root, identity, migrationSources } = discovery ?? await discoverDatabases(project, { includeMigrations: true });
+  const { root, identity, migrationSources } =
+    discovery ?? (await discoverDatabases(project, { includeMigrations: true }));
   throwIfCancelled(signal);
   const config = migrationSources.find(item => item.id === sourceId && item.adapter === 'alembic');
   if (!config) throw new Error(invalid);
@@ -123,8 +133,9 @@ export async function previewAlembic(project, sourceId, signal, discovery) {
   if (!versions) return { ...result, status: 'unsupported-config' };
   const prefix = directory === '.' ? '' : directory + '/';
   result.directory = prefix + versions;
-  try { result.revisions = await revisionFiles(join(root, directory), versions, prefix, signal); }
-  catch (error) {
+  try {
+    result.revisions = await revisionFiles(join(root, directory), versions, prefix, signal);
+  } catch (error) {
     if (error.name === 'AbortError') throw error;
     return { ...result, status: 'files-unavailable' };
   }

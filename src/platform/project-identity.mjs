@@ -1,7 +1,7 @@
 // @ts-check
 import { lstat } from 'node:fs/promises';
 
-/** @typedef {{ dev: string, ino: string, birth: string }} DirectoryIdentity */
+/** @typedef {import('../contracts/project-record.mjs').DirectoryIdentity} DirectoryIdentity */
 /** @typedef {import('node:fs').BigIntStats | import('node:fs').Stats} DirectoryStats */
 
 export const cloneFolderChanged = 'The folder could not be verified as the original StackForge clone.';
@@ -27,7 +27,13 @@ export function recordedIdentity(value) {
 /** @param {DirectoryStats} info @param {DirectoryIdentity | null | undefined} expected */
 export function sameDirectory(info, expected) {
   const current = directoryIdentity(info);
-  return current && expected && current.dev === expected.dev && current.ino === expected.ino && current.birth === expected.birth;
+  return (
+    current &&
+    expected &&
+    current.dev === expected.dev &&
+    current.ino === expected.ino &&
+    current.birth === expected.birth
+  );
 }
 
 /** @param {string} path @param {DirectoryIdentity | undefined} expected @param {string} message */

@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#eef3f3">
-  <title data-i18n="StackForge · 设置">StackForge · Settings</title>
+  <title data-i18n="StackForge · Settings">StackForge · Settings</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M16 7H7v26h9m8-26h9v26h-9M16 27l8-14' fill='none' stroke='%231b6c80' stroke-width='3'/%3E%3C/svg%3E">
   <script src="/appearance.js"></script>
   <link rel="stylesheet" href="/style.css">
@@ -12,78 +12,78 @@
   <script type="module" src="/settings.js"></script>
 </head>
 <body class="settings-page">
-  <a class="skip-link" href="#main" data-i18n="跳到主要内容">Skip to content</a>
+  <a class="skip-link" href="#main" data-i18n="Skip to content">Skip to content</a>
   <!-- workspace-sidebar -->
   <div class="body-shell">
     <!-- workspace-topbar -->
     <main id="main" class="sheet settings-sheet">
-      <div class="title-row"><h1 data-i18n="设置">Settings</h1></div>
+      <div class="title-row"><h1 data-i18n="Settings">Settings</h1></div>
       <section class="settings-section" aria-labelledby="appearance-title">
-        <div><h2 id="appearance-title" data-i18n="语言与外观">Language and appearance</h2><p class="hint" data-i18n="偏好会保存在当前浏览器，并立即应用。">Preferences apply immediately and are saved in this browser.</p></div>
+        <div><h2 id="appearance-title" data-i18n="Language and appearance">Language and appearance</h2><p class="hint" data-i18n="Preferences apply immediately and are saved in this browser.">Preferences apply immediately and are saved in this browser.</p></div>
         <div class="settings-controls">
           <div class="settings-row">
-            <label for="language" data-i18n="界面语言">Interface language</label>
+            <label for="language" data-i18n="Interface language">Interface language</label>
             <!-- workspace-language -->
           </div>
           <div class="settings-row">
-            <label for="theme" data-i18n="主题">Theme</label>
-            <select id="theme"><option value="light" data-i18n="浅色">Light</option><option value="dark" data-i18n="深色">Dark</option><option value="system" data-i18n="跟随系统">Use system setting</option></select>
+            <label for="theme" data-i18n="Theme">Theme</label>
+            <select id="theme"><option value="light" data-i18n="Light">Light</option><option value="dark" data-i18n="Dark">Dark</option><option value="system" data-i18n="Use system setting">Use system setting</option></select>
           </div>
           <p id="appearance-feedback" class="hint settings-feedback" role="status"></p>
         </div>
       </section>
       <section id="local-ai-settings" class="settings-section" aria-labelledby="local-ai-title">
-        <div><h2 id="local-ai-title" data-i18n="本地 AI">Local AI</h2><p class="hint" data-i18n="三个 AI 功能共用这个模型。">All three AI features use this model.</p></div>
+        <div><h2 id="local-ai-title" data-i18n="Local AI">Local AI</h2><p class="hint" data-i18n="All three AI features use this model.">All three AI features use this model.</p></div>
         <div class="settings-controls">
           <form id="settings-ai-form">
             <div class="settings-row">
-              <label for="settings-ai-model" data-i18n="默认 Ollama 模型">Default Ollama model</label>
+              <label for="settings-ai-model" data-i18n="Default Ollama model">Default Ollama model</label>
               <select id="settings-ai-model" aria-describedby="settings-ai-feedback" disabled></select>
             </div>
             <div class="settings-actions">
-              <button id="settings-ai-refresh" type="button" class="text-button" data-i18n="刷新模型">Refresh models</button>
-              <button id="settings-ai-save" type="submit" class="secondary" data-i18n="保存 AI 设置" disabled>Save AI settings</button>
+              <button id="settings-ai-refresh" type="button" class="text-button" data-i18n="Refresh models">Refresh models</button>
+              <button id="settings-ai-save" type="submit" class="secondary" data-i18n="Save AI settings" disabled>Save AI settings</button>
             </div>
           </form>
           <p id="settings-ai-feedback" class="hint settings-feedback" role="status"></p>
           <div id="settings-ai-setup" class="settings-ai-setup" hidden>
-            <p class="hint" data-i18n="打开 Ollama 后，在终端运行下面的命令下载模型。">Open Ollama, then run this command in a terminal to download a model.</p>
+            <p class="hint" data-i18n="Open Ollama, then run this command in a terminal to download a model.">Open Ollama, then run this command in a terminal to download a model.</p>
             <code>ollama pull qwen2.5:1.5b</code>
-            <a class="text-button" href="https://ollama.com/download" target="_blank" rel="noopener" data-i18n="下载 Ollama">Get Ollama</a>
+            <a class="text-button" href="https://ollama.com/download" target="_blank" rel="noopener" data-i18n="Get Ollama">Get Ollama</a>
           </div>
         </div>
       </section>
       <section class="settings-section" aria-labelledby="notices-title">
-        <div><h2 id="notices-title" data-i18n="任务通知">Task notifications</h2><p class="hint" data-i18n="StackForge 页面打开时，显示新结束任务的站内通知。">Show in-app notices for new task outcomes while StackForge is open.</p></div>
+        <div><h2 id="notices-title" data-i18n="Task notifications">Task notifications</h2><p class="hint" data-i18n="Show in-app notices for new task outcomes while StackForge is open.">Show in-app notices for new task outcomes while StackForge is open.</p></div>
         <div class="settings-controls">
           <div class="settings-row">
-            <label for="task-notice-mode" data-i18n="通知我">Notify me about</label>
-            <select id="task-notice-mode"><option value="off" data-i18n="关闭通知">Off</option><option value="attention" data-i18n="需要处理的任务">Tasks that need attention</option><option value="all" data-i18n="成功或需要处理的任务">Successes and issues</option></select>
+            <label for="task-notice-mode" data-i18n="Notify me about">Notify me about</label>
+            <select id="task-notice-mode"><option value="off" data-i18n="Off">Off</option><option value="attention" data-i18n="Tasks that need attention">Tasks that need attention</option><option value="all" data-i18n="Successes and issues">Successes and issues</option></select>
           </div>
           <p id="notices-feedback" class="hint settings-feedback" role="status"></p>
         </div>
       </section>
       <section class="settings-section" aria-labelledby="location-title">
-        <div><h2 id="location-title" data-i18n="新项目保存位置">Project save location</h2><p class="hint" data-i18n="用于下次创建项目。你仍可在创建页选择其他位置。">Used the next time you create a project. You can choose another location on the Create page.</p></div>
+        <div><h2 id="location-title" data-i18n="Project save location">Project save location</h2><p class="hint" data-i18n="Used the next time you create a project. You can choose another location on the Create page.">Used the next time you create a project. You can choose another location on the Create page.</p></div>
         <div class="settings-controls">
-          <dl class="settings-default"><dt data-i18n="默认保存位置">Default save location</dt><dd><code id="settings-default-directory"></code></dd></dl>
+          <dl class="settings-default"><dt data-i18n="Default save location">Default save location</dt><dd><code id="settings-default-directory"></code></dd></dl>
           <form id="settings-location-form">
             <fieldset id="settings-location-fields" disabled>
-              <label class="settings-checkbox"><input type="checkbox" id="settings-remember-directory" aria-describedby="settings-remember-help"><span data-i18n="记住项目保存位置">Remember project save location</span></label>
-              <p id="settings-remember-help" class="hint" data-i18n="关闭并保存后会清除最近使用的位置。">Turning this off and saving clears recently used locations.</p>
-              <label for="settings-directory" data-i18n="要记住的位置">Location to remember</label>
+              <label class="settings-checkbox"><input type="checkbox" id="settings-remember-directory" aria-describedby="settings-remember-help"><span data-i18n="Remember project save location">Remember project save location</span></label>
+              <p id="settings-remember-help" class="hint" data-i18n="Turning this off and saving clears recently used locations.">Turning this off and saving clears recently used locations.</p>
+              <label for="settings-directory" data-i18n="Location to remember">Location to remember</label>
               <div class="settings-directory">
                 <input id="settings-directory" type="text" maxlength="4096" autocomplete="off" spellcheck="false" required>
-                <button type="button" class="secondary" id="settings-browse" data-i18n="选择文件夹…">Browse…</button>
+                <button type="button" class="secondary" id="settings-browse" data-i18n="Browse…">Browse…</button>
               </div>
               <div class="settings-actions">
-                <button type="button" id="settings-use-default" class="text-button" data-i18n="使用默认位置">Use default</button>
-                <button type="submit" class="secondary" id="settings-save-directory" data-i18n="保存位置设置">Save location settings</button>
+                <button type="button" id="settings-use-default" class="text-button" data-i18n="Use default">Use default</button>
+                <button type="submit" class="secondary" id="settings-save-directory" data-i18n="Save location settings">Save location settings</button>
               </div>
             </fieldset>
           </form>
-          <p id="settings-location-feedback" class="hint settings-feedback" role="status" data-i18n="正在读取保存位置…">Loading save location…</p>
-          <button id="settings-location-retry" type="button" class="secondary" data-i18n="重新读取设置" hidden>Reload settings</button>
+          <p id="settings-location-feedback" class="hint settings-feedback" role="status" data-i18n="Loading save location…">Loading save location…</p>
+          <button id="settings-location-retry" type="button" class="secondary" data-i18n="Reload settings" hidden>Reload settings</button>
         </div>
       </section>
     </main>

@@ -1,7 +1,8 @@
 import { setText } from '/i18n.js';
 
 export const postgresHistoryMessages = {
-  'target-changed': 'The PostgreSQL target could not be verified. Rescan database configuration and select it again.',
+  'target-changed':
+    'The PostgreSQL target could not be verified. Rescan database configuration and select it again.',
   'container-stopped': 'Start Project PostgreSQL and check the migration history again.',
   'loopback-ambiguous': 'Both IPv4 and IPv6 are listening. Use an explicit loopback address in the database URL.',
   authentication: 'PostgreSQL rejected the username or password.',

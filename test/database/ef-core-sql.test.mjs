@@ -23,19 +23,27 @@ test('EF Core accepts PostgreSQL migration SQL and places it in one transaction'
 test('EF Core rejects nontransactional commands, client directives, and incomplete SQL', () => {
   for (const sql of [
     'CREATE TABLE sample (id int); COMMIT AND CHAIN;',
-    'CREATE TABLESPACE sample LOCATION \'/var/lib/temporary\';',
+    "CREATE TABLESPACE sample LOCATION '/var/lib/temporary';",
     'CREATE TABLE sample (id int);\n\\echo unexpected',
     'CREATE TABLE sample (id int); /* unfinished',
     "INSERT INTO notes VALUES ('unfinished);"
-  ]) assert.equal(efPostgresStatements(sql), undefined);
+  ])
+    assert.equal(efPostgresStatements(sql), undefined);
 });
 test('EF Core SQL Server accepts exported batches and rejects SQLCMD directives and transaction control', () => {
-  const sql = "IF OBJECT_ID(N'[__EFMigrationsHistory]') IS NULL\nBEGIN\n" +
+  const sql =
+    "IF OBJECT_ID(N'[__EFMigrationsHistory]') IS NULL\nBEGIN\n" +
     'CREATE TABLE [__EFMigrationsHistory] ([MigrationId] nvarchar(150) NOT NULL);\nEND;\nGO\n' +
     "BEGIN TRANSACTION;\nGO\nCREATE TABLE [Notes] ([Text] nvarchar(50) DEFAULT N'a;GO');\nGO\nCOMMIT;\nGO";
   assert.equal(efSqlServerStatements(sql).length, 2);
-  for (const unsupported of ['GO 2\nDROP TABLE [Notes];', ':r extra.sql', 'USE [master];', 'ROLLBACK;',
-    "CREATE TABLE [T] ([Id] int); EXEC(N'DROP TABLE [T]');", 'ALTER DATABASE [T] SET TRUSTWORTHY ON;']) {
+  for (const unsupported of [
+    'GO 2\nDROP TABLE [Notes];',
+    ':r extra.sql',
+    'USE [master];',
+    'ROLLBACK;',
+    "CREATE TABLE [T] ([Id] int); EXEC(N'DROP TABLE [T]');",
+    'ALTER DATABASE [T] SET TRUSTWORTHY ON;'
+  ]) {
     assert.equal(efSqlServerStatements(unsupported), undefined);
   }
 });

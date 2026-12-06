@@ -1,6 +1,6 @@
 {
   "name": "stackforge-local",
-  "version": "0.82.0",
+  "version": "0.83.0",
   "description": "A local, open-source full-stack project generator",
   "type": "module",
   "private": true,
@@ -25,13 +25,16 @@
     "test:secret-service": "node scripts/integration/secret-service.mjs",
     "test:browser": "node scripts/integration/browser.mjs",
     "test": "node --test \"test/**/*.test.mjs\"",
-    "check": "node scripts/check.mjs && npm run check:types",
-    "check:types": "tsc --project tsconfig.check.json",
-    "clean:work": "node scripts/clean-work.mjs"
+    "check": "node scripts/check.mjs && npm run check:types && npm run format:check",
+    "check:types": "tsc --project tsconfig.check.json && tsc --project tsconfig.strict.json",
+    "clean:work": "node scripts/clean-work.mjs",
+    "format": "prettier --write \"src/**/*.mjs\" \"public/**/*.js\" \"scripts/**/*.mjs\" \"test/**/*.mjs\"",
+    "format:check": "prettier --check \"src/**/*.mjs\" \"public/**/*.js\" \"scripts/**/*.mjs\" \"test/**/*.mjs\""
   },
   "devDependencies": {
     "@types/node": "22.20.7",
     "playwright": "1.65.0",
+    "prettier": "3.6.2",
     "typescript": "6.0.3"
   }
 }

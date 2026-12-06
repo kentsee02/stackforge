@@ -12,11 +12,13 @@ import { ProjectOperations } from '../../src/projects/project-operations.mjs';
 async function fixture(t, files) {
   const root = await mkdtemp(join(tmpdir(), 'stackforge-dependencies-'));
   t.after(() => rm(root, { recursive: true, force: true }));
-  await Promise.all(Object.entries(files).map(async ([name, contents]) => {
-    const path = join(root, name);
-    await mkdir(dirname(path), { recursive: true });
-    await writeFile(path, contents);
-  }));
+  await Promise.all(
+    Object.entries(files).map(async ([name, contents]) => {
+      const path = join(root, name);
+      await mkdir(dirname(path), { recursive: true });
+      await writeFile(path, contents);
+    })
+  );
   return root;
 }
 
@@ -57,9 +59,9 @@ test('detects explicit tools and workspaces, skips ambiguous folders, and accept
   const commands = Object.fromEntries(plan.steps.map(step => [step.directory, step.command]));
   assert.deepEqual(commands, {
     '.': 'npm ci',
-    'web': 'yarn install --immutable',
-    'backend': (process.platform === 'win32' ? wrapper : './' + wrapper) + ' -B -DskipTests dependency:go-offline',
-    'frontend': 'yarn install --frozen-lockfile',
+    web: 'yarn install --immutable',
+    backend: (process.platform === 'win32' ? wrapper : './' + wrapper) + ' -B -DskipTests dependency:go-offline',
+    frontend: 'yarn install --frozen-lockfile',
     'apps/docs': 'bun install --frozen-lockfile',
     'apps/maven': ['..', '..', wrapper].join(sep) + ' -B -DskipTests dependency:go-offline',
     'apps/node': 'pnpm install --frozen-lockfile',
@@ -77,25 +79,36 @@ test('only installs a reviewed plan and keeps the custom fallback', { timeout: 2
   const root = await fixture(t, { 'package.json': '{}', 'package-lock.json': '{}' });
   const calls = [];
   let prismaFailure = false;
-  const app = createApp({ stateDir: false, operations: new ProjectOperations({
-    install: async (args, options) => {
-      calls.push({ args, cwd: options.cwd });
-      if (prismaFailure) {
-        options.log('PrismaConfigEnvError: Cannot resolve environment variable: DATABASE_URL.\n');
-        throw new Error('npm exited with code 1');
+  const app = createApp({
+    stateDir: false,
+    operations: new ProjectOperations({
+      install: async (args, options) => {
+        calls.push({ args, cwd: options.cwd });
+        if (prismaFailure) {
+          options.log('PrismaConfigEnvError: Cannot resolve environment variable: DATABASE_URL.\n');
+          throw new Error('npm exited with code 1');
+        }
+      },
+      command: async (command, args, options) => {
+        calls.push({ command, args, cwd: options.cwd });
       }
-    },
-    command: async (command, args, options) => { calls.push({ command, args, cwd: options.cwd }); }
-  }) });
+    })
+  });
   app.listen(0, '127.0.0.1');
   await once(app, 'listening');
-  t.after(async () => { await app.shutdownTasks(); await new Promise(resolve => app.close(resolve)); });
+  t.after(async () => {
+    await app.shutdownTasks();
+    await new Promise(resolve => app.close(resolve));
+  });
   const url = 'http://127.0.0.1:' + app.address().port;
   const get = async route => (await fetch(url + route)).json();
   const { token } = await get('/api/state');
   const post = async (route, body, status) => {
-    const response = await fetch(url + route, { method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-StackForge-Token': token }, body: JSON.stringify(body) });
+    const response = await fetch(url + route, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-StackForge-Token': token },
+      body: JSON.stringify(body)
+    });
     const result = await response.json();
     assert.equal(response.status, status, JSON.stringify(result));
     return result;
@@ -111,7 +124,9 @@ test('only installs a reviewed plan and keeps the custom fallback', { timeout: 2
     assert.fail('Installation did not finish');
   };
   const initial = await get(project + '/dependencies');
-  assert.deepEqual(initial.steps, [{ tool: 'npm', command: 'npm ci', directory: '.', evidence: 'package-lock.json' }]);
+  assert.deepEqual(initial.steps, [
+    { tool: 'npm', command: 'npm ci', directory: '.', evidence: 'package-lock.json' }
+  ]);
   assert.equal(calls.length, 0);
   await post(project + '/install', { mode: 'detected' }, 400);
 
@@ -120,7 +135,11 @@ test('only installs a reviewed plan and keeps the custom fallback', { timeout: 2
   assert.match((await task()).error, /plan changed/);
   assert.equal(calls.length, 0);
   assert.equal((await get(project + '/dependencies')).steps.length, 0);
-  await post(project + '/startup', { services: [{ name: 'Root', directory: '.', installCommand: 'npm ci --ignore-scripts' }] }, 200);
+  await post(
+    project + '/startup',
+    { services: [{ name: 'Root', directory: '.', installCommand: 'npm ci --ignore-scripts' }] },
+    200
+  );
   await post(project + '/install', {}, 202);
   assert.equal((await task()).status, 'succeeded');
   assert.equal(calls[0].command, 'npm ci --ignore-scripts');

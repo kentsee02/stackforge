@@ -18,31 +18,50 @@ let app, projectId, listener, replacement, renamed;
 
 try {
   await mkdir(join(project, 'app'), { recursive: true });
-  await writeFile(join(project, 'app/database.py'), `import os
+  await writeFile(
+    join(project, 'app/database.py'),
+    `import os
 from dotenv import load_dotenv
 from sqlalchemy import create_engine
 load_dotenv()
 ${['DB_HOST', 'DB_PORT', 'DB_NAME', 'DB_USER', 'DB_PASSWORD'].map(key => `${key} = os.getenv("${key}")`).join('\n')}
 engine = create_engine(f"mysql+pymysql://{DB_USER}:{DB_PASSWORD}@{DB_HOST}:{DB_PORT}/{DB_NAME}")
-`);
+`
+  );
   await writeFile(join(project, '.gitignore'), '.env\n');
   await writeFile(join(project, '.env'), '# Private development settings\nDB_HOST=""\nAPP_MODE=development\n');
   await mkdir(join(project, 'sql'));
   await writeFile(join(project, 'flyway.conf'), 'flyway.locations=filesystem:sql\n');
   await writeFile(join(project, 'sql/V1__create.sql'), 'CREATE TABLE example (id int);\n');
   await writeFile(join(project, 'liquibase.properties'), 'changeLogFile=changelog.xml\n');
-  await writeFile(join(project, 'changelog.xml'), '<databaseChangeLog><changeSet id="create" author="example"/></databaseChangeLog>');
+  await writeFile(
+    join(project, 'changelog.xml'),
+    '<databaseChangeLog><changeSet id="create" author="example"/></databaseChangeLog>'
+  );
   await run('git', ['init'], { cwd: project });
-  const noClient = async () => { throw new Error('ENOENT'); };
-  app = createApp({ stateDir: join(root, 'state/jobs'), localDatabase: { command: noClient }, databaseAdapters: { command: noClient } });
+  const noClient = async () => {
+    throw new Error('ENOENT');
+  };
+  app = createApp({
+    stateDir: join(root, 'state/jobs'),
+    localDatabase: { command: noClient },
+    databaseAdapters: { command: noClient }
+  });
   app.listen(0, '127.0.0.1');
   await once(app, 'listening');
   const origin = 'http://127.0.0.1:' + app.address().port;
   const { token } = await fetch(origin + '/api/state').then(result => result.json());
   const api = async (path, body, expected = 200) => {
-    const response = await fetch(origin + '/api/projects/' + path, body === undefined ? undefined : {
-      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-StackForge-Token': token }, body: JSON.stringify(body)
-    });
+    const response = await fetch(
+      origin + '/api/projects/' + path,
+      body === undefined
+        ? undefined
+        : {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-StackForge-Token': token },
+            body: JSON.stringify(body)
+          }
+    );
     const result = await response.json();
     assert.equal(response.status, expected, result.error);
     return result;
@@ -53,7 +72,10 @@ engine = create_engine(f"mysql+pymysql://{DB_USER}:{DB_PASSWORD}@{DB_HOST}:{DB_P
   const send = (body, code) => api(endpoint, body, code);
   const record = async () => JSON.parse(await readFile(stateFile, 'utf8')).development[projectId];
   const { options } = await read();
-  assert.deepEqual(options.map(({ engine, directory, canCreate }) => ({ engine, directory, canCreate })), [{ engine: 'mysql', directory: '.', canCreate: true }]);
+  assert.deepEqual(
+    options.map(({ engine, directory, canCreate }) => ({ engine, directory, canCreate })),
+    [{ engine: 'mysql', directory: '.', canCreate: true }]
+  );
   listener = createServer().listen(0, '127.0.0.1');
   await once(listener, 'listening');
   const port = listener.address().port;
@@ -80,9 +102,20 @@ engine = create_engine(f"mysql+pymysql://{DB_USER}:{DB_PASSWORD}@{DB_HOST}:{DB_P
   assert.equal(status.volume, preview.volume);
   assert.equal((await docker(['port', container, '3306'])).trim(), '127.0.0.1:' + port);
   assert.equal(status.archive.restore, true);
-  const query = sql => docker(['exec', container, 'sh', '-c',
-    'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql --no-defaults --batch --skip-column-names --user=root --database="$MYSQL_DATABASE" --execute="$1"', 'stackforge', sql]);
-  assert.equal((await query("SELECT COUNT(*) FROM mysql.user WHERE user='root' AND host <> 'localhost';")).trim(), '0');
+  const query = sql =>
+    docker([
+      'exec',
+      container,
+      'sh',
+      '-c',
+      'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql --no-defaults --batch --skip-column-names --user=root --database="$MYSQL_DATABASE" --execute="$1"',
+      'stackforge',
+      sql
+    ]);
+  assert.equal(
+    (await query("SELECT COUNT(*) FROM mysql.user WHERE user='root' AND host <> 'localhost';")).trim(),
+    '0'
+  );
   const migrations = await api(projectId + '/database-discovery');
   const { id: targetId } = migrations.sqlMigrationTargets.find(item => item.projectMysql);
   const migrationHistory = async (adapter, table) => {
@@ -102,7 +135,10 @@ engine = create_engine(f"mysql+pymysql://{DB_USER}:{DB_PASSWORD}@{DB_HOST}:{DB_P
   assert.deepEqual(await send({ mode: 'save', requirementId: id, revision }), { saved: true, file: '.env' });
   const text = await readFile(join(project, '.env'), 'utf8');
   const env = parseEnv(text);
-  assert.deepEqual([env.DB_HOST, env.DB_PORT, env.DB_NAME, env.DB_USER, env.APP_MODE], ['127.0.0.1', String(port), args.name, 'stackforge', 'development']);
+  assert.deepEqual(
+    [env.DB_HOST, env.DB_PORT, env.DB_NAME, env.DB_USER, env.APP_MODE],
+    ['127.0.0.1', String(port), args.name, 'stackforge', 'development']
+  );
   assert.match(env.DB_PASSWORD, /^[a-f0-9]{48}$/);
   assert.equal(JSON.stringify(await read()).includes(env.DB_PASSWORD), false);
   assert.equal((await readFile(stateFile, 'utf8')).includes(env.DB_PASSWORD), false);
@@ -111,31 +147,47 @@ engine = create_engine(f"mysql+pymysql://{DB_USER}:{DB_PASSWORD}@{DB_HOST}:{DB_P
   const sqlDir = join(project, 'drizzle');
   await mkdir(join(sqlDir, 'meta'), { recursive: true });
   await writeFile(join(project, 'package.json'), JSON.stringify({ devDependencies: { 'drizzle-kit': '0.31.8' } }));
-  await writeFile(join(project, 'drizzle.config.ts'), `export default { dialect: 'mysql', dbCredentials: { url: process.env.DRIZZLE_DATABASE_URL },
-    migrations: { table: 'drizzle_history' } }`);
+  await writeFile(
+    join(project, 'drizzle.config.ts'),
+    `export default { dialect: 'mysql', dbCredentials: { url: process.env.DRIZZLE_DATABASE_URL },
+    migrations: { table: 'drizzle_history' } }`
+  );
   const url = `mysql://${env.DB_USER}:${env.DB_PASSWORD}@${env.DB_HOST}:${env.DB_PORT}/${env.DB_NAME}`;
   await writeFile(join(project, '.env'), text + '\nDRIZZLE_DATABASE_URL=' + url + '\n');
   const journal = join(sqlDir, 'meta', '_journal.json');
   const legacyFile = join(sqlDir, '0000_posts.sql');
-  const firstSql = "CREATE TABLE posts (id INT PRIMARY KEY, title VARCHAR(60));\n--> statement-breakpoint\nINSERT INTO posts VALUES (1, 'semi;colon');\n";
+  const firstSql =
+    "CREATE TABLE posts (id INT PRIMARY KEY, title VARCHAR(60));\n--> statement-breakpoint\nINSERT INTO posts VALUES (1, 'semi;colon');\n";
   const initialTag = '20230101000000_posts';
   const olderTag = '20221231000000_add_score';
   const when = Date.parse('2023-01-01T00:00:00.245Z');
   const entry = { idx: 0, version: '5', when, tag: '0000_posts', breakpoints: true };
   await writeFile(journal, JSON.stringify({ version: '7', dialect: 'mysql', entries: [entry] }));
   await writeFile(legacyFile, firstSql);
-  const drizzle = (await api(projectId + '/database-discovery')).requirements.find(item => item.migrationAdapter === 'drizzle');
+  const drizzle = (await api(projectId + '/database-discovery')).requirements.find(
+    item => item.migrationAdapter === 'drizzle'
+  );
   assert.equal(drizzle.engine, 'mysql');
   const previewDrizzle = () => api(projectId + '/database-drizzle-preview', { requirementId: drizzle.id });
-  const applyDrizzle = (planId, confirmName = args.name, code = 200) => api(projectId + '/database-drizzle-apply', {
-    requirementId: drizzle.id, planId, confirmName
-  }, code);
+  const applyDrizzle = (planId, confirmName = args.name, code = 200) =>
+    api(
+      projectId + '/database-drizzle-apply',
+      {
+        requirementId: drizzle.id,
+        planId,
+        confirmName
+      },
+      code
+    );
   const initial = await previewDrizzle();
   assert.equal(initial.status, 'pending', JSON.stringify(initial));
   assert.equal(initial.format, 'journal-v7');
   assert.ok(initial.reviewSql.includes(firstSql));
   assert.equal(JSON.stringify(initial).includes(env.DB_PASSWORD), false);
-  assert.equal((await query("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE();")).trim(), '0');
+  assert.equal(
+    (await query('SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE();')).trim(),
+    '0'
+  );
   await applyDrizzle(initial.planId, 'other', 409);
   await writeFile(legacyFile, firstSql + '\n');
   await applyDrizzle(initial.planId, args.name, 409);
@@ -153,19 +205,33 @@ engine = create_engine(f"mysql+pymysql://{DB_USER}:{DB_PASSWORD}@{DB_HOST}:{DB_P
   await mkdir(join(sqlDir, initialTag));
   await writeFile(join(sqlDir, initialTag, 'migration.sql'), firstSql);
   assert.equal((await previewDrizzle()).status, 'history-upgrade-required');
-  await query("ALTER TABLE drizzle_history ADD name TEXT, ADD applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP; " +
-    "UPDATE drizzle_history SET name='" + initialTag + "', applied_at=NULL;");
+  await query(
+    'ALTER TABLE drizzle_history ADD name TEXT, ADD applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP; ' +
+      "UPDATE drizzle_history SET name='" +
+      initialTag +
+      "', applied_at=NULL;"
+  );
   await mkdir(join(sqlDir, olderTag));
-  await writeFile(join(sqlDir, olderTag, 'migration.sql'), 'ALTER TABLE posts ADD score DECIMAL(5,2) NOT NULL DEFAULT 1.25;');
+  await writeFile(
+    join(sqlDir, olderTag, 'migration.sql'),
+    'ALTER TABLE posts ADD score DECIMAL(5,2) NOT NULL DEFAULT 1.25;'
+  );
   const named = await previewDrizzle();
   assert.equal(named.format, 'v1');
-  assert.deepEqual(named.migrations.map(row => row.state), ['pending', 'applied']);
+  assert.deepEqual(
+    named.migrations.map(row => row.state),
+    ['pending', 'applied']
+  );
   assert.equal((await applyDrizzle(named.planId)).status, 'applied');
   assert.equal((await query('SELECT score FROM posts;')).trim(), '1.25');
   const third = join(sqlDir, '20230102000000_more');
   await mkdir(third);
   const thirdFile = join(third, 'migration.sql');
-  for (const sql of ['DROP TABLE drizzle_history;', 'CREATE TABLE unsafe (id INT); /*!80000 SET SQL_MODE = "" */;', 'SOURCE C:/script.sql;']) {
+  for (const sql of [
+    'DROP TABLE drizzle_history;',
+    'CREATE TABLE unsafe (id INT); /*!80000 SET SQL_MODE = "" */;',
+    'SOURCE C:/script.sql;'
+  ]) {
     await writeFile(thirdFile, sql);
     const blocked = await previewDrizzle();
     assert.equal(blocked.applyBlocked, true, sql);
@@ -174,39 +240,72 @@ engine = create_engine(f"mysql+pymysql://{DB_USER}:{DB_PASSWORD}@{DB_HOST}:{DB_P
   await writeFile(thirdFile, 'CREATE TABLE partially_applied (id INT); ALTER TABLE missing_table ADD value INT;');
   const partial = await applyDrizzle((await previewDrizzle()).planId);
   assert.equal(partial.status, 'recovery-required', JSON.stringify(partial));
-  assert.equal((await query('SELECT COUNT(*) FROM partially_applied; SELECT COUNT(*) FROM drizzle_history;')).trim(), '0\n2');
+  assert.equal(
+    (await query('SELECT COUNT(*) FROM partially_applied; SELECT COUNT(*) FROM drizzle_history;')).trim(),
+    '0\n2'
+  );
   assert.equal((await previewDrizzle()).status, 'recovery-required');
   await query('DROP TABLE partially_applied, __stackforge_drizzle_pending;');
-  await writeFile(thirdFile, 'CREATE TABLE before_cancel (id INT); INSERT INTO before_cancel SELECT SLEEP(45); CREATE TABLE after_cancel (id INT);');
+  await writeFile(
+    thirdFile,
+    'CREATE TABLE before_cancel (id INT); INSERT INTO before_cancel SELECT SLEEP(45); CREATE TABLE after_cancel (id INT);'
+  );
   const cancelPlan = await previewDrizzle();
-  const migrationSessionCount = () => query(`SELECT COUNT(*) FROM performance_schema.threads thread
+  const migrationSessionCount = () =>
+    query(`SELECT COUNT(*) FROM performance_schema.threads thread
     JOIN performance_schema.user_variables_by_thread vars ON vars.THREAD_ID=thread.THREAD_ID
     WHERE thread.PROCESSLIST_DB=DATABASE() AND vars.VARIABLE_NAME='stackforge_migration'
-      AND EXISTS(SELECT 1 FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='before_cancel');`).then(value => Number(value.trim()));
+      AND EXISTS(SELECT 1 FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='before_cancel');`).then(
+      value => Number(value.trim())
+    );
   const controller = new AbortController();
   const unfinished = fetch(origin + '/api/projects/' + projectId + '/database-drizzle-apply', {
-    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-StackForge-Token': token },
-    body: JSON.stringify({ requirementId: drizzle.id, planId: cancelPlan.planId, confirmName: args.name }), signal: controller.signal
-  }).then(() => undefined, error => error);
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-StackForge-Token': token },
+    body: JSON.stringify({ requirementId: drizzle.id, planId: cancelPlan.planId, confirmName: args.name }),
+    signal: controller.signal
+  }).then(
+    () => undefined,
+    error => error
+  );
   try {
-    for (let attempt = 0; attempt < 40 && !await migrationSessionCount(); attempt++) await delay(300);
+    for (let attempt = 0; attempt < 40 && !(await migrationSessionCount()); attempt++) await delay(300);
     assert.equal(await migrationSessionCount(), 1);
   } finally {
     controller.abort();
   }
   assert.equal((await unfinished)?.name, 'AbortError');
-  for (let attempt = 0; attempt < 20 && await migrationSessionCount(); attempt++) await delay(250);
+  for (let attempt = 0; attempt < 20 && (await migrationSessionCount()); attempt++) await delay(250);
   assert.equal(await migrationSessionCount(), 0);
   assert.equal((await previewDrizzle()).status, 'recovery-required');
-  assert.equal((await query("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='after_cancel';")).trim(), '0');
+  assert.equal(
+    (
+      await query(
+        "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='after_cancel';"
+      )
+    ).trim(),
+    '0'
+  );
   // Reset this disposable fixture so the existing archive test can start cleanly.
   await query('DROP TABLE posts, drizzle_history, before_cancel, __stackforge_drizzle_pending;');
 
-  const archive = async (action, data, confirm) => fetch(origin + '/api/projects/' + projectId + '/database-archive' + (action ? '/' + action : ''), {
-    method: 'POST', body: data ?? '{}', headers: { 'X-StackForge-Token': token, 'Content-Type': data ? 'application/octet-stream' : 'application/json',
-      'X-StackForge-Binding': status.archive.id, ...(confirm && { 'X-StackForge-Preview': confirm.id, 'X-StackForge-Target': Buffer.from(confirm.name).toString('base64') }) }
-  });
-  await query('CREATE TABLE sample (value int); INSERT INTO sample VALUES (42); CREATE PROCEDURE answer() SELECT 42;');
+  const archive = async (action, data, confirm) =>
+    fetch(origin + '/api/projects/' + projectId + '/database-archive' + (action ? '/' + action : ''), {
+      method: 'POST',
+      body: data ?? '{}',
+      headers: {
+        'X-StackForge-Token': token,
+        'Content-Type': data ? 'application/octet-stream' : 'application/json',
+        'X-StackForge-Binding': status.archive.id,
+        ...(confirm && {
+          'X-StackForge-Preview': confirm.id,
+          'X-StackForge-Target': Buffer.from(confirm.name).toString('base64')
+        })
+      }
+    });
+  await query(
+    'CREATE TABLE sample (value int); INSERT INTO sample VALUES (42); CREATE PROCEDURE answer() SELECT 42;'
+  );
   const backup = await archive();
   if (!backup.ok) assert.fail(await backup.text());
   const data = Buffer.from(await backup.arrayBuffer());
@@ -231,7 +330,9 @@ engine = create_engine(f"mysql+pymysql://{DB_USER}:{DB_PASSWORD}@{DB_HOST}:{DB_P
   const name = status.volume.slice(0, -'-data'.length);
   renamed = name + '-fixture';
   await docker(['container', 'rename', container, renamed]);
-  replacement = (await docker(['container', 'create', '--name', name, '--label', label + '=' + key, preview.image])).trim();
+  replacement = (
+    await docker(['container', 'create', '--name', name, '--label', label + '=' + key, preview.image])
+  ).trim();
   await api(endpoint, undefined, 409);
   await send({ mode: 'delete', confirm: status.volume }, 409);
   assert.equal((await archive()).status, 409);
@@ -242,22 +343,40 @@ engine = create_engine(f"mysql+pymysql://{DB_USER}:{DB_PASSWORD}@{DB_HOST}:{DB_P
   await send({ mode: 'delete', confirm: status.volume });
   await assert.rejects(docker(['volume', 'inspect', status.volume]), /no such volume/i);
   await api(projectId + '/remove', { confirmName: 'mysql-project' });
-  console.log('Verified project MySQL provisioning, reviewed Drizzle journal and v1 migrations, recovery blocking, archive restore, and ownership.');
+  console.log(
+    'Verified project MySQL provisioning, reviewed Drizzle journal and v1 migrations, recovery blocking, archive restore, and ownership.'
+  );
 } finally {
   if (listener) await new Promise(resolve => listener.close(resolve));
   if (app) {
     await app.shutdownTasks();
     await new Promise(resolve => app.close(resolve));
   }
-  if (replacement && /^[a-f\d]{64}$/.test(replacement)) await docker(['container', 'rm', '-v', replacement]).catch(() => {});
-  const record = await readFile(stateFile, 'utf8').then(value => JSON.parse(value).development[projectId], () => undefined);
+  if (replacement && /^[a-f\d]{64}$/.test(replacement))
+    await docker(['container', 'rm', '-v', replacement]).catch(() => {});
+  const record = await readFile(stateFile, 'utf8').then(
+    value => JSON.parse(value).development[projectId],
+    () => undefined
+  );
   if (record?.engine === 'mysql' && /^[a-f\d]{32}$/.test(record.key)) {
     const name = 'stackforge-mysql-' + record.key;
     for (const container of [name, renamed].filter(Boolean)) {
-      const value = await docker(['container', 'inspect', '--format', `{{index .Config.Labels "${label}"}}`, container]).catch(() => '');
+      const value = await docker([
+        'container',
+        'inspect',
+        '--format',
+        `{{index .Config.Labels "${label}"}}`,
+        container
+      ]).catch(() => '');
       if (value.trim() === record.key) await docker(['container', 'rm', '-f', container]);
     }
-    const value = await docker(['volume', 'inspect', '--format', `{{index .Labels "${label}"}}`, name + '-data']).catch(() => '');
+    const value = await docker([
+      'volume',
+      'inspect',
+      '--format',
+      `{{index .Labels "${label}"}}`,
+      name + '-data'
+    ]).catch(() => '');
     if (value.trim() === record.key) await docker(['volume', 'rm', name + '-data']);
   }
   await rm(root, { recursive: true, force: true });

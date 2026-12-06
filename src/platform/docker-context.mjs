@@ -1,6 +1,8 @@
 export async function resolveDockerEndpoint(probe, env = process.env) {
   const context = env.DOCKER_CONTEXT || (!env.DOCKER_HOST && (await probe(['context', 'show'])).trim());
-  return context ? JSON.parse(await probe(['context', 'inspect', '--format', '{{json .Endpoints.docker.Host}}', '--', context])) : env.DOCKER_HOST;
+  return context
+    ? JSON.parse(await probe(['context', 'inspect', '--format', '{{json .Endpoints.docker.Host}}', '--', context]))
+    : env.DOCKER_HOST;
 }
 
 export function dockerEndpointKind(endpoint, platform = process.platform) {
@@ -11,5 +13,7 @@ export function dockerEndpointKind(endpoint, platform = process.platform) {
 }
 
 export function pinDockerEndpointEnvironment(env) {
-  return Object.fromEntries(Object.entries(env).filter(([key]) => !/^DOCKER_(CONTEXT|HOST|TLS|TLS_VERIFY|CERT_PATH)$/i.test(key)));
+  return Object.fromEntries(
+    Object.entries(env).filter(([key]) => !/^DOCKER_(CONTEXT|HOST|TLS|TLS_VERIFY|CERT_PATH)$/i.test(key))
+  );
 }

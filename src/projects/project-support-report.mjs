@@ -1,5 +1,5 @@
 import { detectDependencyPlan } from './dependency-plan.mjs';
-import { commandDiagnostic } from './project-diagnostics.mjs';
+import { commandDiagnostic } from '../platform/project-diagnostics.mjs';
 import { startupPreflight } from './project-preflight.mjs';
 
 const summaries = {
@@ -18,11 +18,21 @@ const summaries = {
   waiting: 'Waiting for the application to become ready',
   waitingLink: 'The configured access link has not responded successfully'
 };
-const outcomes = new Set(['starting', 'running', 'stopping', 'stopped', 'failed', 'succeeded', 'cancelling', 'cancelled']);
+const outcomes = new Set([
+  'starting',
+  'running',
+  'stopping',
+  'stopped',
+  'failed',
+  'succeeded',
+  'cancelling',
+  'cancelled'
+]);
 const toolStates = new Set(['available', 'outdated', 'missing', 'unavailable', 'unverified']);
-const npmCodes = /\bnpm (?:error|ERR!) code (ERESOLVE|EBADENGINE|E401|E403|E404|ENOTFOUND|ETIMEDOUT|ECONNREFUSED|EINTEGRITY)\b/gi;
+const npmCodes =
+  /\bnpm (?:error|ERR!) code (ERESOLVE|EBADENGINE|E401|E403|E404|ENOTFOUND|ETIMEDOUT|ECONNREFUSED|EINTEGRITY)\b/gi;
 const numericVersion = value => /^v?(\d{1,5}(?:\.\d{1,5}){0,4})(?=$|[.a-z+-])/i.exec(value ?? '')?.[1];
-const toolName = name => ({ maven: 'mvn', pip: 'python', python3: 'python', javac: 'java' }[name] ?? name);
+const toolName = name => ({ maven: 'mvn', pip: 'python', python3: 'python', javac: 'java' })[name] ?? name;
 
 function logSignals(task) {
   // Re-emit fixed messages only. A process can print arbitrary credentials in any format.
@@ -38,12 +48,16 @@ function logSignals(task) {
   return Array.from(signals, signal => '- ' + signal);
 }
 
-export async function projectSupportReport(project, source, { version, runtime, operations, ports, discoverDatabases, inspectEnvironment }) {
-  const task = source === 'install' ? operations.status(project, true).dependencies : runtime.status(project, true);
+export async function projectSupportReport(
+  project,
+  source,
+  { version, runtime, operations, ports, discoverDatabases, inspectEnvironment }
+) {
+  const task =
+    source === 'install' ? operations.status(project, true).dependencies : runtime.status(project, true);
   const [preflight, plan] = await Promise.all([
     startupPreflight(project, { runtime, operations, ports, discoverDatabases }).catch(() => ({ items: [] })),
-    source === 'install' && project.unmanaged
-      ? detectDependencyPlan(project).catch(() => undefined) : undefined
+    source === 'install' && project.unmanaged ? detectDependencyPlan(project).catch(() => undefined) : undefined
   ]);
   const tools = new Set(['node', 'npm', 'git']);
   for (const { tool } of preflight.items) {
@@ -60,11 +74,19 @@ export async function projectSupportReport(project, source, { version, runtime, 
   // Check codes and statuses come from the preflight implementation. Its user data
   // (service names, directories, ports, and database sources) stays in the workspace.
   const services = new Map();
-  const checks = [...new Set(preflight.items.map(item => {
-    if (item.service && !services.has(item.service)) services.set(item.service, services.size + 1);
-    const role = ['frontend', 'backend', 'database'].includes(item.role) ? item.role : item.service ? `service ${services.get(item.service)}` : '';
-    return `- ${item.code} (${item.status})${role ? ' · ' + role : ''}`;
-  }))];
+  const checks = [
+    ...new Set(
+      preflight.items.map(item => {
+        if (item.service && !services.has(item.service)) services.set(item.service, services.size + 1);
+        const role = ['frontend', 'backend', 'database'].includes(item.role)
+          ? item.role
+          : item.service
+            ? `service ${services.get(item.service)}`
+            : '';
+        return `- ${item.code} (${item.status})${role ? ' · ' + role : ''}`;
+      })
+    )
+  ];
   const signals = logSignals(task);
   return [
     '# StackForge diagnostic report',

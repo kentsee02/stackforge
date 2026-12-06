@@ -1,20 +1,41 @@
 import { setText } from '/i18n.js';
-import { markUnverified, migrationHistoryState, migrationSourcePreview } from '/projects/migration-source-preview.js';
+import {
+  markUnverified,
+  migrationHistoryState,
+  migrationSourcePreview
+} from '/projects/migration-source-preview.js';
 
 const messages = {
   ready: 'Local Flyway SQL migrations found. Database history is unverified.',
   partial: 'Some Flyway files need review. Check duplicate migrations, file names and migration folders.',
   empty: 'No Flyway SQL migrations were found in these folders.',
   disabled: 'Flyway is disabled in this configuration.',
-  'unsupported-config': 'This Flyway configuration could not be resolved from local files. Check its migration locations and naming settings.'
+  'unsupported-config':
+    'This Flyway configuration could not be resolved from local files. Check its migration locations and naming settings.'
 };
-const types = { versioned: 'Versioned migration', repeatable: 'Repeatable migration', baseline: 'Baseline migration', undo: 'Undo migration' };
-const scopes = { standalone: 'Flyway CLI', spring: 'Spring Boot', maven: 'Maven', gradle: 'Gradle', runtime: 'JVM' };
+const types = {
+  versioned: 'Versioned migration',
+  repeatable: 'Repeatable migration',
+  baseline: 'Baseline migration',
+  undo: 'Undo migration'
+};
+const scopes = {
+  standalone: 'Flyway CLI',
+  spring: 'Spring Boot',
+  maven: 'Maven',
+  gradle: 'Gradle',
+  runtime: 'JVM'
+};
 
 export function flywayPreview(projectId, source, services) {
   return migrationSourcePreview(projectId, source, services, {
-    adapter: 'flyway', tableName: 'flyway_schema_history', title: 'Preview Flyway migrations', reading: 'Reading Flyway migration files…',
-    rescan: 'Rescan Flyway files', scope: scopes[source.scope], messages,
+    adapter: 'flyway',
+    tableName: 'flyway_schema_history',
+    title: 'Preview Flyway migrations',
+    reading: 'Reading Flyway migration files…',
+    rescan: 'Rescan Flyway files',
+    scope: scopes[source.scope],
+    messages,
     render(result, relativePath) {
       const folders = document.createElement('p');
       folders.className = 'hint';

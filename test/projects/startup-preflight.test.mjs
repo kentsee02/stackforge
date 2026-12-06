@@ -15,11 +15,18 @@ test('startup preflight checks service evidence without exposing paths, commands
   await mkdir(web, { recursive: true });
   const identity = directoryIdentity(await lstat(path, { bigint: true }));
   await writeFile(join(path, '.env'), 'DATABASE_URL=postgresql://portal:private-password@localhost/portal\n');
-  const project = { path, unmanaged: true, folderIdentity: identity, startup: { services: [
-    { name: 'Web', directory: 'web', command: 'bun private-argument', port: 3174 },
-    { name: 'Worker', directory: '.', command: './worker.sh' },
-    { name: 'API', directory: 'removed', command: 'node server.mjs' }
-  ] } };
+  const project = {
+    path,
+    unmanaged: true,
+    folderIdentity: identity,
+    startup: {
+      services: [
+        { name: 'Web', directory: 'web', command: 'bun private-argument', port: 3174 },
+        { name: 'Worker', directory: '.', command: './worker.sh' },
+        { name: 'API', directory: 'removed', command: 'node server.mjs' }
+      ]
+    }
+  };
   const lookups = [];
   let status = 'stopped';
   let probes = 0;
@@ -29,8 +36,14 @@ test('startup preflight checks service evidence without exposing paths, commands
     discoverDatabases,
     runtime: { status: () => ({ status, diagnostic: 'dependencies', attemptedAt }) },
     operations: { status: () => ({ dependencies: install }) },
-    findTool(name, { cwd }) { lookups.push([name, cwd]); },
-    probePort(port) { assert.equal(port, 3174); probes++; return false; }
+    findTool(name, { cwd }) {
+      lookups.push([name, cwd]);
+    },
+    probePort(port) {
+      assert.equal(port, 3174);
+      probes++;
+      return false;
+    }
   };
   const result = await startupPreflight(project, dependencies);
   assert.deepEqual(lookups, [['bun', web]]);

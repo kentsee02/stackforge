@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#eef3f3">
-  <title data-i18n="StackForge · 集成">StackForge · Integrations</title>
+  <title data-i18n="StackForge · Integrations">StackForge · Integrations</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M16 7H7v26h9m8-26h9v26h-9M16 27l8-14' fill='none' stroke='%231b6c80' stroke-width='3'/%3E%3C/svg%3E">
   <script src="/appearance.js"></script>
   <link rel="stylesheet" href="/style.css">
@@ -12,39 +12,39 @@
   <script type="module" src="/integrations.js"></script>
 </head>
 <body class="integrations-page">
-  <a class="skip-link" href="#main" data-i18n="跳到主要内容">Skip to content</a>
+  <a class="skip-link" href="#main" data-i18n="Skip to content">Skip to content</a>
   <!-- workspace-sidebar -->
   <div class="body-shell">
     <!-- workspace-topbar -->
     <main id="main" class="sheet integrations-sheet">
       <div class="title-row integrations-title">
         <div>
-          <h1 data-i18n="集成">Integrations</h1>
-          <p data-i18n="查看 StackForge 可以使用的本机集成。">See which local integrations StackForge can use.</p>
+          <h1 data-i18n="Integrations">Integrations</h1>
+          <p data-i18n="See which local integrations StackForge can use.">See which local integrations StackForge can use.</p>
         </div>
-        <button id="integrations-refresh" type="button" class="secondary" data-i18n="重新检查集成">Check integrations again</button>
+        <button id="integrations-refresh" type="button" class="secondary" data-i18n="Check integrations again">Check integrations again</button>
       </div>
-      <p id="integrations-message" class="hint integrations-message" role="status" data-i18n="正在检查本机集成…">Checking local integrations…</p>
+      <p id="integrations-message" class="hint integrations-message" role="status" data-i18n="Checking local integrations…">Checking local integrations…</p>
       <div id="integration-results" hidden>
-        <p class="hint integrations-checked"><span data-i18n="上次检查">Last checked</span> <time id="integrations-checked"></time></p>
+        <p class="hint integrations-checked"><span data-i18n="Last checked">Last checked</span> <time id="integrations-checked"></time></p>
         <div class="integrations-grid">
           <section class="integration-panel" aria-labelledby="integration-git">
             <h2 id="integration-git">Git</h2>
             <dl class="integration-results">
-              <div><dt data-i18n="版本">Version</dt><dd id="git-tool"></dd></div>
-              <div><dt data-i18n="默认提交身份">Default commit identity</dt><dd id="git-identity"></dd></div>
+              <div><dt data-i18n="Version">Version</dt><dd id="git-tool"></dd></div>
+              <div><dt data-i18n="Default commit identity">Default commit identity</dt><dd id="git-identity"></dd></div>
             </dl>
-            <p class="hint" data-i18n="初始化本机 Git 仓库无需登录。提交身份也可按项目配置。">Local Git initialization needs no sign-in. Commit identity can also be configured per project.</p>
+            <p class="hint" data-i18n="Local Git initialization needs no sign-in. Commit identity can also be configured per project.">Local Git initialization needs no sign-in. Commit identity can also be configured per project.</p>
           </section>
           <section class="integration-panel" aria-labelledby="integration-github">
             <h2 id="integration-github">GitHub</h2>
             <dl class="integration-results">
               <div><dt>GitHub CLI</dt><dd id="github-tool"></dd></div>
-              <div><dt data-i18n="GitHub 账号">GitHub account</dt><dd id="github-account" role="status" data-i18n="尚未验证">Not yet verified</dd></div>
+              <div><dt data-i18n="GitHub account">GitHub account</dt><dd id="github-account" role="status" data-i18n="Not yet verified">Not yet verified</dd></div>
             </dl>
-            <p class="hint" data-i18n="验证账号时会连接 GitHub。">Verifying the account contacts GitHub.</p>
-            <p class="hint" id="github-sign-in" hidden><span data-i18n="请在终端登录，然后重新验证。">Sign in from your terminal, then verify again.</span> <code>gh auth login --hostname github.com</code></p>
-            <button id="github-verify" type="button" class="secondary" data-i18n="验证 GitHub 账号" disabled>Verify GitHub account</button>
+            <p class="hint" data-i18n="Verifying the account contacts GitHub.">Verifying the account contacts GitHub.</p>
+            <p class="hint" id="github-sign-in" hidden><span data-i18n="Sign in from your terminal, then verify again.">Sign in from your terminal, then verify again.</span> <code>gh auth login --hostname github.com</code></p>
+            <button id="github-verify" type="button" class="secondary" data-i18n="Verify GitHub account" disabled>Verify GitHub account</button>
           </section>
           <section class="integration-panel" aria-labelledby="integration-docker">
             <h2 id="integration-docker">Docker</h2>
@@ -56,14 +56,14 @@
             <p id="docker-guidance" class="hint"></p>
           </section>
           <section class="integration-panel" aria-labelledby="integration-desktop">
-            <h2 id="integration-desktop" data-i18n="桌面集成">Desktop integration</h2>
+            <h2 id="integration-desktop" data-i18n="Desktop integration">Desktop integration</h2>
             <dl class="integration-results">
-              <div><dt data-i18n="文件夹选择器">Folder picker</dt><dd id="desktop-picker"></dd></div>
-              <div><dt data-i18n="用文件管理器打开">Open in file manager</dt><dd id="desktop-folder"></dd></div>
-              <div><dt data-i18n="在终端打开">Open in terminal</dt><dd id="desktop-terminal"></dd></div>
-              <div><dt data-i18n="用 VS Code 打开">Open in VS Code</dt><dd id="desktop-vscode"></dd></div>
+              <div><dt data-i18n="Folder picker">Folder picker</dt><dd id="desktop-picker"></dd></div>
+              <div><dt data-i18n="Open in file manager">Open in file manager</dt><dd id="desktop-folder"></dd></div>
+              <div><dt data-i18n="Open in terminal">Open in terminal</dt><dd id="desktop-terminal"></dd></div>
+              <div><dt data-i18n="Open in VS Code">Open in VS Code</dt><dd id="desktop-vscode"></dd></div>
             </dl>
-            <p class="hint" data-i18n="显示本机找到的程序。打开文件夹和编辑器时，仍需在项目页选择具体项目。">Shows applications found on this machine. Open a specific folder or editor from Projects.</p>
+            <p class="hint" data-i18n="Shows applications found on this machine. Open a specific folder or editor from Projects.">Shows applications found on this machine. Open a specific folder or editor from Projects.</p>
           </section>
         </div>
       </div>

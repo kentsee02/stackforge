@@ -12,15 +12,21 @@ import { mongoDevelopment, mongoMarker } from '../../src/database/docker/mongo-d
 const root = await realpath(await mkdtemp(join(tmpdir(), 'stackforge-development-mongodb-')));
 const stateDir = join(root, 'state/jobs');
 const docker = (args, options) => run('docker', args, { stdoutOnly: true, timeout: 30000, ...options });
-const app = createApp({ stateDir, databaseAdapters: { developmentPostgres: {
-  async command(program, args, options) {
-    try { return await run(program, args, options); }
-    catch (error) {
-      if (args.includes('mongorestore')) console.error(error.message);
-      throw error;
+const app = createApp({
+  stateDir,
+  databaseAdapters: {
+    developmentPostgres: {
+      async command(program, args, options) {
+        try {
+          return await run(program, args, options);
+        } catch (error) {
+          if (args.includes('mongorestore')) console.error(error.message);
+          throw error;
+        }
+      }
     }
   }
-} } });
+});
 app.listen(0, '127.0.0.1');
 await once(app, 'listening');
 const origin = 'http://127.0.0.1:' + app.address().port;
@@ -30,9 +36,16 @@ const cleanup = new Set();
 const state = () => readFile(join(root, 'state/databases.json'), 'utf8');
 
 async function api(path, body, expected = 200) {
-  const response = await fetch(origin + '/api/projects/' + path, body === undefined ? undefined : {
-    method: 'POST', headers: { ...authorization, 'Content-Type': 'application/json' }, body: JSON.stringify(body)
-  });
+  const response = await fetch(
+    origin + '/api/projects/' + path,
+    body === undefined
+      ? undefined
+      : {
+          method: 'POST',
+          headers: { ...authorization, 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        }
+  );
   const result = await response.json();
   assert.equal(response.status, expected, result.error);
   return result;
@@ -83,10 +96,19 @@ async function provision(project, name) {
 
 async function transfer(project, action, data = {}, expected = 200, approval, confirmation) {
   const route = '/api/projects/' + project.id + '/database-archive' + (action ? '/' + action : '');
-  const response = await fetch(origin + route, { method: 'POST', headers: { ...authorization,
-    'Content-Type': action ? 'application/octet-stream' : 'application/json', 'X-StackForge-Binding': project.ready.archive.id,
-    ...(approval && { 'X-StackForge-Preview': approval, 'X-StackForge-Target': Buffer.from(confirmation).toString('base64') }) },
-  body: action ? data : JSON.stringify(data) });
+  const response = await fetch(origin + route, {
+    method: 'POST',
+    headers: {
+      ...authorization,
+      'Content-Type': action ? 'application/octet-stream' : 'application/json',
+      'X-StackForge-Binding': project.ready.archive.id,
+      ...(approval && {
+        'X-StackForge-Preview': approval,
+        'X-StackForge-Target': Buffer.from(confirmation).toString('base64')
+      })
+    },
+    body: action ? data : JSON.stringify(data)
+  });
   if (!action && expected === 200) {
     assert.equal(response.status, 200, response.ok ? undefined : (await response.json()).error);
     assert.match(response.headers.get('content-disposition'), /-mongodb\.archive\.sfdb/);
@@ -102,12 +124,23 @@ try {
   const revision = '82abc2e117bf07fbd77b1f82ae46c6d24afe2e75';
   await mkdir(upstream);
   await run('git', ['init'], { cwd: upstream });
-  await run('git', ['fetch', '--depth', '1', 'https://github.com/mongodb-developer/nextjs-template-mongodb.git', revision],
-    { cwd: upstream, timeout: 30000 });
+  await run(
+    'git',
+    ['fetch', '--depth', '1', 'https://github.com/mongodb-developer/nextjs-template-mongodb.git', revision],
+    { cwd: upstream, timeout: 30000 }
+  );
   await run('git', ['checkout', '--detach', 'FETCH_HEAD'], { cwd: upstream });
   const original = await api('import', { path: upstream }, 201);
   const choices = (await api(original.id + '/database-development')).options;
-  assert.ok(choices.some(item => item.engine === 'mongodb' && item.directory === '.' && item.canCreate && item.evidence.includes('package.json')));
+  assert.ok(
+    choices.some(
+      item =>
+        item.engine === 'mongodb' &&
+        item.directory === '.' &&
+        item.canCreate &&
+        item.evidence.includes('package.json')
+    )
+  );
 
   const source = await provision(await fixture('source'), 'mongo_source');
   const { id: requirementId } = source.ready.connections[0];
@@ -121,7 +154,10 @@ try {
   assert.equal((await state()).includes(connection.password), false);
   assert.equal(JSON.stringify(await source.read()).includes(connection.password), false);
   await source.send({ mode: 'save', requirementId }, 409);
-  const target = await provision(await fixture('target', 'mongodb://stackforge:changeme@127.0.0.1:27017/placeholder'), 'mongo_target');
+  const target = await provision(
+    await fixture('target', 'mongodb://stackforge:changeme@127.0.0.1:27017/placeholder'),
+    'mongo_target'
+  );
   const placeholder = target.ready.connections[0];
   assert.equal(typeof placeholder.revision, 'string');
   await target.send({ mode: 'save', requirementId: placeholder.id, revision: placeholder.revision });
@@ -139,7 +175,10 @@ try {
   await source.send({ mode: 'start' });
   assert.equal(await source.query("print(database.getCollection('app.orders').countDocuments());"), '1');
   const archive = await transfer(source);
-  assert.equal((await transfer(source, 'preview', archive, 409)).error, 'MongoDB restore requires a verified empty project database.');
+  assert.equal(
+    (await transfer(source, 'preview', archive, 409)).error,
+    'MongoDB restore requires a verified empty project database.'
+  );
   const modified = Buffer.from(archive);
   modified[modified.length - 1] ^= 1;
   await transfer(target, 'preview', modified, 409);
@@ -167,13 +206,18 @@ try {
   await target.query(`owner.drop(); owner.insertOne({_id:'stackforge', key:'${target.record.key}'});`);
   assert.equal((await target.read()).archive, undefined);
   await transfer(target, undefined, {}, 409);
-  assert.equal((await target.query(`print(database.getCollection(${JSON.stringify(mongoMarker)}).countDocuments());`)), '1');
+  assert.equal(
+    await target.query(`print(database.getCollection(${JSON.stringify(mongoMarker)}).countDocuments());`),
+    '1'
+  );
   await source.send({ mode: 'stop' });
   await source.send({ mode: 'delete', confirm: 'wrong_volume' }, 409);
   await source.send({ mode: 'delete', confirm: source.ready.volume });
   assert.equal((await source.read()).status, 'absent');
   cleanup.delete(source.id);
-  console.log('Verified project-owned MongoDB provisioning, scoped configuration, backup, isolated restore, and catalog replacement protection.');
+  console.log(
+    'Verified project-owned MongoDB provisioning, scoped configuration, backup, isolated restore, and catalog replacement protection.'
+  );
 } finally {
   for (const id of cleanup) {
     const endpoint = id + '/database-development';
@@ -181,7 +225,9 @@ try {
       const { volume, canStop, canDelete } = await api(endpoint);
       if (canStop) await api(endpoint, { mode: 'stop' });
       if (canStop || canDelete) await api(endpoint, { mode: 'delete', confirm: volume });
-    } catch (error) { console.error('Could not clean up MongoDB fixture:', error.message); }
+    } catch (error) {
+      console.error('Could not clean up MongoDB fixture:', error.message);
+    }
   }
   await app.shutdownTasks();
   await new Promise(resolve => app.close(resolve));

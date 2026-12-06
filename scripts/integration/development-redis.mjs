@@ -13,15 +13,22 @@ import { run } from '../../src/platform/process.mjs';
 
 const root = await realpath(await mkdtemp(join(tmpdir(), 'stackforge-development-redis-')));
 const docker = (args, options) => run('docker', args, { stdoutOnly: true, timeout: 30000, ...options });
-const app = createApp({ stateDir: join(root, 'state/jobs'), databaseAdapters: { developmentPostgres: {
-  async command(program, args, options) {
-    try { return await run(program, args, options); }
-    catch (error) {
-      if (args.includes('redis-cli') || args.some(arg => arg.includes('redis-check-rdb'))) console.error(error.message);
-      throw error;
+const app = createApp({
+  stateDir: join(root, 'state/jobs'),
+  databaseAdapters: {
+    developmentPostgres: {
+      async command(program, args, options) {
+        try {
+          return await run(program, args, options);
+        } catch (error) {
+          if (args.includes('redis-cli') || args.some(arg => arg.includes('redis-check-rdb')))
+            console.error(error.message);
+          throw error;
+        }
+      }
     }
   }
-} } });
+});
 app.listen(0, '127.0.0.1');
 await once(app, 'listening');
 const origin = 'http://127.0.0.1:' + app.address().port;
@@ -31,9 +38,16 @@ const cleanup = new Set();
 const state = () => readFile(join(root, 'state/databases.json'), 'utf8');
 
 async function api(path, body, expected = 200) {
-  const response = await fetch(origin + '/api/projects/' + path, body === undefined ? undefined : {
-    method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(body)
-  });
+  const response = await fetch(
+    origin + '/api/projects/' + path,
+    body === undefined
+      ? undefined
+      : {
+          method: 'POST',
+          headers: { ...headers, 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        }
+  );
   const result = await response.json();
   assert.equal(response.status, expected, result.error);
   return result;
@@ -43,12 +57,15 @@ async function fixture(name, url = '', primary = false) {
   const path = join(root, name);
   const worker = join(path, 'services/worker');
   await mkdir(worker, { recursive: true });
-  await writeFile(join(worker, 'package.json'), JSON.stringify({ dependencies: { bullmq: '^5.0.0', ...(primary && { pg: '^8.0.0' }) } }));
+  await writeFile(
+    join(worker, 'package.json'),
+    JSON.stringify({ dependencies: { bullmq: '^5.0.0', ...(primary && { pg: '^8.0.0' }) } })
+  );
   const postgres = primary ? 'DATABASE_URL=postgresql://worker@localhost:5432/worker\n' : '';
   await writeFile(join(worker, '.env'), 'WORKER_REDIS_URI=' + url + '\nMODE=dev\n' + postgres);
   await writeFile(join(path, '.gitignore'), '.env\n');
   await run('git', ['init'], { cwd: path });
-  return { ...await api('import', { path }, 201), worker };
+  return { ...(await api('import', { path }, 201)), worker };
 }
 
 async function provision(project, name) {
@@ -60,7 +77,10 @@ async function provision(project, name) {
   const service = options.find(item => item.engine === 'redis');
   assert.equal(service?.directory, 'services/worker');
   assert.equal(service?.canCreate, true);
-  assert.equal(options.some(item => item.status === 'conflict'), false);
+  assert.equal(
+    options.some(item => item.status === 'conflict'),
+    false
+  );
   const listener = createServer().listen(0, '127.0.0.1');
   await once(listener, 'listening');
   const port = listener.address().port;
@@ -84,9 +104,19 @@ async function provision(project, name) {
 
 async function archive(project, { mode, data, approval, confirmed, expected = 200 } = {}) {
   const route = '/api/projects/' + project.id + '/database-archive' + (mode ? '/' + mode : '');
-  const response = await fetch(origin + route, { method: 'POST', headers: { ...headers,
-    'Content-Type': mode ? 'application/octet-stream' : 'application/json', 'X-StackForge-Binding': project.ready.archive.id,
-    ...(approval && { 'X-StackForge-Preview': approval, 'X-StackForge-Target': Buffer.from(confirmed).toString('base64') }) }, body: mode ? data : '{}' });
+  const response = await fetch(origin + route, {
+    method: 'POST',
+    headers: {
+      ...headers,
+      'Content-Type': mode ? 'application/octet-stream' : 'application/json',
+      'X-StackForge-Binding': project.ready.archive.id,
+      ...(approval && {
+        'X-StackForge-Preview': approval,
+        'X-StackForge-Target': Buffer.from(confirmed).toString('base64')
+      })
+    },
+    body: mode ? data : '{}'
+  });
   if (!mode && expected === 200) {
     assert.equal(response.status, 200, response.ok ? undefined : (await response.json()).error);
     assert.match(response.headers.get('content-disposition'), /-redis\.rdb\.sfdb/);
@@ -101,12 +131,25 @@ try {
   const upstream = join(root, 'redis-chat');
   await mkdir(upstream);
   await run('git', ['init'], { cwd: upstream });
-  await run('git', ['fetch', '--depth', '1', 'https://github.com/redis-developer/basic-redis-chat-app-demo-nodejs.git',
-    '81157aac8bc67ecb78dd60b61ba2faba5fb4d530'], { cwd: upstream, timeout: 30000 });
+  await run(
+    'git',
+    [
+      'fetch',
+      '--depth',
+      '1',
+      'https://github.com/redis-developer/basic-redis-chat-app-demo-nodejs.git',
+      '81157aac8bc67ecb78dd60b61ba2faba5fb4d530'
+    ],
+    { cwd: upstream, timeout: 30000 }
+  );
   await run('git', ['checkout', '--detach', 'FETCH_HEAD'], { cwd: upstream });
   const imported = await api('import', { path: upstream }, 201);
   const suggested = (await api(imported.id + '/database-development')).options;
-  assert.ok(suggested.some(option => option.engine === 'redis' && option.canCreate && option.evidence.includes('package.json')));
+  assert.ok(
+    suggested.some(
+      option => option.engine === 'redis' && option.canCreate && option.evidence.includes('package.json')
+    )
+  );
 
   const source = await provision(await fixture('source', '', true), 'source_redis');
   const { id: requirementId } = source.ready.connections[0];
@@ -120,8 +163,19 @@ try {
   assert.equal((await state()).includes(url.password), false);
   assert.equal(JSON.stringify(await source.read()).includes(url.password), false);
   await source.send({ mode: 'save', requirementId }, 409);
-  const appCli = args => docker(['exec', source.record.container, 'sh', '-ec',
-    'REDISCLI_AUTH="$STACKFORGE_REDIS_PASSWORD" exec redis-cli -e --raw -D "" --user stackforge "$@"', 'stackforge', ...args], { stdoutLimit: 32 * 1024 });
+  const appCli = args =>
+    docker(
+      [
+        'exec',
+        source.record.container,
+        'sh',
+        '-ec',
+        'REDISCLI_AUTH="$STACKFORGE_REDIS_PASSWORD" exec redis-cli -e --raw -D "" --user stackforge "$@"',
+        'stackforge',
+        ...args
+      ],
+      { stdoutLimit: 32 * 1024 }
+    );
   assert.equal(await appCli(['PING']), 'PONG');
   assert.match(await appCli(['INFO']), /redis_version:8\.0\.[0-9]+/);
   assert.match(await appCli(['INFO', 'memory']), /maxmemory_policy:noeviction/);
@@ -156,11 +210,26 @@ try {
   await source.query(['XADD', 'stream', '1700000000000-0', 'value', 'message']);
   await source.query(['XGROUP', 'CREATE', 'stream', 'readers', '0']);
   await source.query(['XREADGROUP', 'GROUP', 'readers', 'reader', 'STREAMS', 'stream', '>']);
-  await source.query(['FUNCTION', 'LOAD', "#!lua name=fixture\nredis.register_function('example', function() return 1 end)"]);
+  await source.query([
+    'FUNCTION',
+    'LOAD',
+    "#!lua name=fixture\nredis.register_function('example', function() return 1 end)"
+  ]);
   assert.match((await archive(source, { expected: 409 })).error, /function libraries/);
   await source.query(['FUNCTION', 'DELETE', 'fixture']);
   if ((await source.query(['COMMAND', 'INFO', 'FT._LIST'])).trim()) {
-    await source.query(['FT.CREATE', 'fixture_index', 'ON', 'HASH', 'PREFIX', '1', 'documents:', 'SCHEMA', 'title', 'TEXT']);
+    await source.query([
+      'FT.CREATE',
+      'fixture_index',
+      'ON',
+      'HASH',
+      'PREFIX',
+      '1',
+      'documents:',
+      'SCHEMA',
+      'title',
+      'TEXT'
+    ]);
     assert.match((await archive(source, { expected: 409 })).error, /search indexes/);
     await source.query(['FT.DROPINDEX', 'fixture_index']);
   }
@@ -183,11 +252,17 @@ try {
   const raw = Buffer.from('REDIS0012invalid');
   await archive(target, { mode: 'preview', data: raw, expected: 409 });
   const invalidNative = archiveBackup({ data: raw, project: 'test', engine: 'redis', version: '8.0.0' }).data;
-  assert.match((await archive(target, { mode: 'preview', data: invalidNative, expected: 409 })).error, /verified in isolation/);
+  assert.match(
+    (await archive(target, { mode: 'preview', data: invalidNative, expected: 409 })).error,
+    /verified in isolation/
+  );
   const shared = await fixture('shared', `redis://:changeme@localhost:${target.port}/0`);
   assert.match((await archive(target, { mode: 'preview', data, expected: 409 })).error, /Another project/);
   await target.send({ mode: 'stop' });
-  assert.match((await target.send({ mode: 'delete', confirm: target.ready.volume }, 409)).error, /Another project/);
+  assert.match(
+    (await target.send({ mode: 'delete', confirm: target.ready.volume }, 409)).error,
+    /Another project/
+  );
   await target.send({ mode: 'start' });
   await writeFile(join(shared.worker, '.env'), 'WORKER_REDIS_URI=\n');
 
@@ -215,14 +290,24 @@ try {
   await target.send({ mode: 'stop' });
   await target.send({ mode: 'start' });
   assert.equal(await target.query(['DBSIZE']), '7');
-  await docker(['exec', target.record.container, 'sh', '-ec', 'printf changed > "$1"', 'stackforge', redisOwnerFile]);
+  await docker([
+    'exec',
+    target.record.container,
+    'sh',
+    '-ec',
+    'printf changed > "$1"',
+    'stackforge',
+    redisOwnerFile
+  ]);
   assert.equal((await target.read()).archive, undefined);
   await archive(target, { expected: 409 });
   await source.send({ mode: 'stop' });
   await source.send({ mode: 'delete', confirm: 'wrong' }, 409);
   await source.send({ mode: 'delete', confirm: source.ready.volume });
   cleanup.delete(source.id);
-  console.log('Verified real Redis provisioning, access control, RDB backup, isolated recovery, six key types, absolute expiry, and shared-use protection.');
+  console.log(
+    'Verified real Redis provisioning, access control, RDB backup, isolated recovery, six key types, absolute expiry, and shared-use protection.'
+  );
 } finally {
   for (const id of cleanup) {
     const endpoint = id + '/database-development';
@@ -230,7 +315,9 @@ try {
       const { volume, canStop, canDelete } = await api(endpoint);
       if (canStop) await api(endpoint, { mode: 'stop' });
       if (canStop || canDelete) await api(endpoint, { mode: 'delete', confirm: volume });
-    } catch (error) { console.error('Could not clean up Redis fixture:', error.message); }
+    } catch (error) {
+      console.error('Could not clean up Redis fixture:', error.message);
+    }
   }
   await app.shutdownTasks();
   await new Promise(resolve => app.close(resolve));

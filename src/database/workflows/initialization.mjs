@@ -1,23 +1,45 @@
 import { localInstallation } from '../adapters/local.mjs';
 import { executeInitialization, initializationPlan, publicInitializationPlan } from '../initialization.mjs';
 
-export function createInitializationWorkflow({ bindings, runtime, databaseRegistry, databaseLog, development,
-  localDatabase, trackWrite, initializationBlocked }) {
+export function createInitializationWorkflow({
+  bindings,
+  runtime,
+  databaseRegistry,
+  databaseLog,
+  development,
+  localDatabase,
+  trackWrite,
+  initializationBlocked
+}) {
   const { refreshDatabaseBindings, localDatabaseTarget } = bindings;
 
   return async function localAction(project, action, payload, controller) {
-    if (action === 'database-initialize' && ['starting', 'running', 'stopping'].includes(runtime.status(project).status)) {
+    if (
+      action === 'database-initialize' &&
+      ['starting', 'running', 'stopping'].includes(runtime.status(project).status)
+    ) {
       throw new Error('Stop the project before initializing its database.');
     }
-    const work = (async () => {
+    const work = async () => {
       const activeIds = await refreshDatabaseBindings(project.id);
       const { binding, target } = await localDatabaseTarget(project, payload.bindingId, activeIds);
       const client = await development.client(project, target, controller.signal);
-      if (action === 'database-local-check') return { installation: client ? await client.installation(localDatabase.probe) :
-        await localInstallation(target, localDatabase) };
+      if (action === 'database-local-check')
+        return {
+          installation: client
+            ? await client.installation(localDatabase.probe)
+            : await localInstallation(target, localDatabase)
+        };
       const credentials = { user: payload.user, password: payload.password };
-      const options = { project, binding, target, credentials, schema: payload.schema === true,
-        command: client?.command ?? localDatabase.command, signal: controller.signal };
+      const options = {
+        project,
+        binding,
+        target,
+        credentials,
+        schema: payload.schema === true,
+        command: client?.command ?? localDatabase.command,
+        signal: controller.signal
+      };
       if (action === 'database-initialization-plan') {
         const inspected = await initializationPlan(options);
         if (inspected.state.fingerprint) await databaseRegistry.verify(binding.instanceId, inspected.state);
@@ -27,7 +49,10 @@ export function createInitializationWorkflow({ bindings, runtime, databaseRegist
       }
       const record = databaseLog.begin(project, action, binding.instanceId);
       try {
-        const result = await executeInitialization({ ...options, id: payload.planId, confirmName: payload.confirmName,
+        const result = await executeInitialization({
+          ...options,
+          id: payload.planId,
+          confirmName: payload.confirmName,
           revalidate: async () => {
             const activeIds = await refreshDatabaseBindings(project.id, true);
             const current = await localDatabaseTarget(project, binding.id, activeIds);
@@ -35,7 +60,8 @@ export function createInitializationWorkflow({ bindings, runtime, databaseRegist
               throw new Error('A shared or changed database cannot be initialized.');
             }
           },
-          recordMigration: (digest, outcome) => databaseRegistry.migration(project.id, binding.instanceId, digest, outcome),
+          recordMigration: (digest, outcome) =>
+            databaseRegistry.migration(project.id, binding.instanceId, digest, outcome),
           recordVerification: state => databaseRegistry.verify(binding.instanceId, state)
         });
         await record('succeeded');
@@ -44,7 +70,7 @@ export function createInitializationWorkflow({ bindings, runtime, databaseRegist
         await record(error.name === 'AbortError' ? 'cancelled' : 'failed');
         throw error;
       }
-    });
+    };
     if (action === 'database-initialize') {
       if (initializationBlocked(project)) {
         throw new Error('Wait for the current project operation to finish.');

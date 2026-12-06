@@ -1,49 +1,79 @@
 import { setText, translate } from '/i18n.js';
 import { aiElement, localAi } from '/local-ai.js';
 
-export function createStartupPanel({ $, request, showMessage, state, selectedId, selectedProject, renderPage: render, act }) {
+export function createStartupPanel({
+  $,
+  request,
+  showMessage,
+  state,
+  selectedId,
+  selectedProject,
+  renderPage: render,
+  act
+}) {
   let startupMessage;
   let startupDetection;
   let displayedStartupSuggestions;
-  const ai = localAi($('startup-ai'), 'startup', () => {
-    const view = startupDetection?.id === selectedId() ? startupDetection.data : undefined;
-    return view?.aiReview && { reviewId: view.aiReview };
-  }, (result, { suggestions }) => {
-    const reviewed = displayedStartupSuggestions;
-    for (const { groupIndex, choiceIndex, reason } of suggestions) {
-      const group = reviewed?.groups[groupIndex];
-      const choice = group?.choices[choiceIndex];
-      if (!choice) continue;
-      const item = aiElement('section', undefined, 'ai-suggestion');
-      const title = aiElement('h4');
-      title.textContent = group.name + ' · ' + choice.script;
-      const explanation = aiElement('p');
-      explanation.textContent = reason;
-      const button = aiElement('button', 'Add to draft', 'secondary');
-      const note = aiElement('p', undefined, 'hint');
-      button.type = 'button';
-      button.addEventListener('click', () => {
-        if (reviewed !== displayedStartupSuggestions) return;
-        const row = $('startup-suggestions').children[groupIndex];
-        const select = row.querySelector('select');
-        if (select.disabled) { setText(note, 'Wait for the current project operation to finish.'); return; }
-        select.value = String(choiceIndex);
-        select.dispatchEvent(new Event('change'));
-        const add = row.querySelector('button');
-        if (add.disabled) { setText(note, startupSuggestionConflict(group, choice, startupDraft())); return; }
-        add.click();
-        button.disabled = true;
-        setText(note, 'Review the startup draft before saving.');
-      });
-      item.append(title, explanation, button, note);
-      result.append(item);
+  const ai = localAi(
+    $('startup-ai'),
+    'startup',
+    () => {
+      const view = startupDetection?.id === selectedId() ? startupDetection.data : undefined;
+      return view?.aiReview && { reviewId: view.aiReview };
+    },
+    (result, { suggestions }) => {
+      const reviewed = displayedStartupSuggestions;
+      for (const { groupIndex, choiceIndex, reason } of suggestions) {
+        const group = reviewed?.groups[groupIndex];
+        const choice = group?.choices[choiceIndex];
+        if (!choice) continue;
+        const item = aiElement('section', undefined, 'ai-suggestion');
+        const title = aiElement('h4');
+        title.textContent = group.name + ' · ' + choice.script;
+        const explanation = aiElement('p');
+        explanation.textContent = reason;
+        const button = aiElement('button', 'Add to draft', 'secondary');
+        const note = aiElement('p', undefined, 'hint');
+        button.type = 'button';
+        button.addEventListener('click', () => {
+          if (reviewed !== displayedStartupSuggestions) return;
+          const row = $('startup-suggestions').children[groupIndex];
+          const select = row.querySelector('select');
+          if (select.disabled) {
+            setText(note, 'Wait for the current project operation to finish.');
+            return;
+          }
+          select.value = String(choiceIndex);
+          select.dispatchEvent(new Event('change'));
+          const add = row.querySelector('button');
+          if (add.disabled) {
+            setText(note, startupSuggestionConflict(group, choice, startupDraft()));
+            return;
+          }
+          add.click();
+          button.disabled = true;
+          setText(note, 'Review the startup draft before saving.');
+        });
+        item.append(title, explanation, button, note);
+        result.append(item);
+      }
     }
-  });
+  );
 
   function startupDraft() {
     return [...$('project-startup-services').children].map(row => {
-      const { name, directory, command, port, installCommand, kind, openPath } = Object.fromEntries([...row.querySelectorAll('input, select')].map(input => [input.name, input.value.trim()]));
-      return { name, directory: directory.replaceAll('\\', '/') || '.', ...(command && { command }), ...(port && { port: Number(port) }), ...(installCommand && { installCommand }), ...(kind && { kind }), ...(openPath && { openPath }) };
+      const { name, directory, command, port, installCommand, kind, openPath } = Object.fromEntries(
+        [...row.querySelectorAll('input, select')].map(input => [input.name, input.value.trim()])
+      );
+      return {
+        name,
+        directory: directory.replaceAll('\\', '/') || '.',
+        ...(command && { command }),
+        ...(port && { port: Number(port) }),
+        ...(installCommand && { installCommand }),
+        ...(kind && { kind }),
+        ...(openPath && { openPath })
+      };
     });
   }
 
@@ -59,16 +89,24 @@ export function createStartupPanel({ $, request, showMessage, state, selectedId,
   }
 
   function startupDirectoryKey(directory) {
-    return (directory || '.').split('/').filter(part => part && part !== '.').join('/') || '.';
+    return (
+      (directory || '.')
+        .split('/')
+        .filter(part => part && part !== '.')
+        .join('/') || '.'
+    );
   }
 
   function matchingStartup(group, choice, draft) {
     const folder = startupDirectoryKey(group.directory);
-    return draft.findIndex(service => startupDirectoryKey(service.directory) === folder && service.command === choice.command);
+    return draft.findIndex(
+      service => startupDirectoryKey(service.directory) === folder && service.command === choice.command
+    );
   }
 
   function missingLinkFields(service, choice, draft) {
-    const port = !service.port && choice.port && !draft.some(item => item.port === choice.port) ? choice.port : undefined;
+    const port =
+      !service.port && choice.port && !draft.some(item => item.port === choice.port) ? choice.port : undefined;
     const openPath = !service.openPath && choice.openPath;
     return { ...(port && { port }), ...(openPath && { openPath }) };
   }
@@ -76,13 +114,27 @@ export function createStartupPanel({ $, request, showMessage, state, selectedId,
   function startupSuggestionConflict(group, choice, draft) {
     const folder = startupDirectoryKey(group.directory);
     const existing = matchingStartup(group, choice, draft);
-    if (existing !== -1) return Object.keys(missingLinkFields(draft[existing], choice, draft)).length ? undefined : 'Already in the configuration.';
-    if (choice.orchestrates && draft.some(service => {
-      const path = startupDirectoryKey(service.directory);
-      return service.command && (folder === '.' || path === folder || path.startsWith(folder + '/'));
-    })) return 'This workspace command overlaps an existing startup service.';
-    if (draft.some(service => service.command && startupDirectoryKey(service.directory) === folder &&
-        (!service.kind || !choice.kind || service.kind === choice.kind))) return 'A startup command is already configured for this folder. Edit it below to use another command.';
+    if (existing !== -1)
+      return Object.keys(missingLinkFields(draft[existing], choice, draft)).length
+        ? undefined
+        : 'Already in the configuration.';
+    if (
+      choice.orchestrates &&
+      draft.some(service => {
+        const path = startupDirectoryKey(service.directory);
+        return service.command && (folder === '.' || path === folder || path.startsWith(folder + '/'));
+      })
+    )
+      return 'This workspace command overlaps an existing startup service.';
+    if (
+      draft.some(
+        service =>
+          service.command &&
+          startupDirectoryKey(service.directory) === folder &&
+          (!service.kind || !choice.kind || service.kind === choice.kind)
+      )
+    )
+      return 'A startup command is already configured for this folder. Edit it below to use another command.';
     if (draft.length >= 6) return 'Configure up to six startup services.';
   }
 
@@ -117,10 +169,23 @@ export function createStartupPanel({ $, request, showMessage, state, selectedId,
       }
       const names = new Set(draft.map(service => service.name.toLowerCase()));
       let name = group.name;
-      for (let count = 2; names.has(name.toLowerCase()); count++) name = group.name.slice(0, 35) + ' (' + count + ')';
+      for (let count = 2; names.has(name.toLowerCase()); count++)
+        name = group.name.slice(0, 35) + ' (' + count + ')';
       const portInUse = choice.port && draft.some(service => service.port === choice.port);
-      const added = addStartupService({ name, directory: group.directory, command: choice.command, port: portInUse ? undefined : choice.port, kind: choice.kind, openPath: choice.openPath });
-      startupMessage = { id, message: portInUse ? 'Suggestion added. Its port is already configured, so the port field was left blank.' : 'Suggestion added to the draft. Save to use it.' };
+      const added = addStartupService({
+        name,
+        directory: group.directory,
+        command: choice.command,
+        port: portInUse ? undefined : choice.port,
+        kind: choice.kind,
+        openPath: choice.openPath
+      });
+      startupMessage = {
+        id,
+        message: portInUse
+          ? 'Suggestion added. Its port is already configured, so the port field was left blank.'
+          : 'Suggestion added to the draft. Save to use it.'
+      };
       render();
       added.querySelector('input').focus();
     });
@@ -135,10 +200,18 @@ export function createStartupPanel({ $, request, showMessage, state, selectedId,
     const data = view?.data;
     status.hidden = !view;
     status.classList.toggle('project-operation-error', Boolean(view?.error));
-    if (view) showMessage(status, view.error ?? (view.loading ? 'Looking for startup commands…' : data.limited
-      ? 'The scan limit was reached. Review these suggestions and add any remaining services manually.'
-      : data.groups.length ? 'Choose a command and add it to the draft. Review and save before starting.'
-      : 'No reliable startup commands were detected. Add a service manually.'));
+    if (view)
+      showMessage(
+        status,
+        view.error ??
+          (view.loading
+            ? 'Looking for startup commands…'
+            : data.limited
+              ? 'The scan limit was reached. Review these suggestions and add any remaining services manually.'
+              : data.groups.length
+                ? 'Choose a command and add it to the draft. Review and save before starting.'
+                : 'No reliable startup commands were detected. Add a service manually.')
+      );
     if (displayedStartupSuggestions !== data) {
       ai.setVisible(false);
       displayedStartupSuggestions = data;
@@ -156,11 +229,20 @@ export function createStartupPanel({ $, request, showMessage, state, selectedId,
       if (command.textContent !== choice.command) command.textContent = choice.command;
       const evidence = choice.source ?? `package.json · scripts.${choice.script}`;
       const kind = choice.kind === 'web' ? 'Web app' : choice.kind === 'api' ? 'API service' : '';
-      const notes = [evidence, translate(kind), choice.orchestrates && translate('Workspace launcher'), choice.port && translate(`Port ${choice.port}`), choice.openPath && translate(`Path ${choice.openPath}`)].filter(Boolean);
+      const notes = [
+        evidence,
+        translate(kind),
+        choice.orchestrates && translate('Workspace launcher'),
+        choice.port && translate(`Port ${choice.port}`),
+        choice.openPath && translate(`Path ${choice.openPath}`)
+      ].filter(Boolean);
       const source = row.querySelector('.startup-suggestion-source');
       if (source.textContent !== notes.join(' · ')) source.textContent = notes.join(' · ');
       const button = row.querySelector('button');
-      setText(button, matchingStartup(group, choice, draft) !== -1 && !conflict ? 'Fill missing link settings' : 'Add to draft');
+      setText(
+        button,
+        matchingStartup(group, choice, draft) !== -1 && !conflict ? 'Fill missing link settings' : 'Add to draft'
+      );
       button.disabled = locked || Boolean(conflict);
       const hint = row.querySelector('.startup-suggestion-conflict');
       hint.hidden = !conflict;
@@ -175,9 +257,12 @@ export function createStartupPanel({ $, request, showMessage, state, selectedId,
     startupDetection = view;
     render();
     try {
-      view.data = await request(`/api/projects/${project.id}/startup-suggestions?ai=1`, { signal: AbortSignal.timeout(12000) });
-    } catch (error) { view.error = error.message; }
-    finally {
+      view.data = await request(`/api/projects/${project.id}/startup-suggestions?ai=1`, {
+        signal: AbortSignal.timeout(12000)
+      });
+    } catch (error) {
+      view.error = error.message;
+    } finally {
       view.loading = false;
       if (startupDetection === view && selectedId() === view.id) render();
     }
@@ -188,7 +273,10 @@ export function createStartupPanel({ $, request, showMessage, state, selectedId,
     const form = $('project-startup-form');
     const rows = $('project-startup-services');
     panel.hidden = !project.unmanaged;
-    if (panel.hidden) { ai.setVisible(false); return false; }
+    if (panel.hidden) {
+      ai.setVisible(false);
+      return false;
+    }
     if (form.dataset.project !== project.id) {
       panel.open = !project.hasStartup;
       form.dataset.project = project.id;
@@ -220,7 +308,12 @@ export function createStartupPanel({ $, request, showMessage, state, selectedId,
     const saving = state.pending?.id === project.id && state.pending.action === 'startup';
     const feedback = $('project-startup-message');
     feedback.classList.toggle('project-operation-error', Boolean(message?.error) && !saving);
-    showMessage(feedback, saving ? 'Saving startup configuration…' : message?.message || (dirty ? 'Save configuration changes before running commands.' : ''));
+    showMessage(
+      feedback,
+      saving
+        ? 'Saving startup configuration…'
+        : message?.message || (dirty ? 'Save configuration changes before running commands.' : '')
+    );
     return dirty;
   }
 
@@ -249,5 +342,10 @@ export function createStartupPanel({ $, request, showMessage, state, selectedId,
     act(selectedId(), 'startup', { services: startupDraft() });
   });
 
-  return { render: renderStartup, setMessage(message) { startupMessage = message; } };
+  return {
+    render: renderStartup,
+    setMessage(message) {
+      startupMessage = message;
+    }
+  };
 }

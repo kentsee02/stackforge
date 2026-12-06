@@ -4,15 +4,30 @@ import { throwIfCancelled } from '../platform/process.mjs';
 import { sameDirectory } from '../platform/project-identity.mjs';
 
 export async function verifyStaging(path, options, owner, identity) {
-  if (!owner || dirname(resolve(path)) !== resolve(options.parentDir) || !/^\.stackforge-[a-zA-Z0-9]+$/.test(basename(path))) throw new Error('保留目录不属于这个创建任务，已停止恢复。');
+  if (
+    !owner ||
+    dirname(resolve(path)) !== resolve(options.parentDir) ||
+    !/^\.stackforge-[a-zA-Z0-9]+$/.test(basename(path))
+  )
+    throw new Error('The retained directory does not belong to this task. Recovery stopped.');
   const info = await lstat(path, { bigint: true });
-  if (!info.isDirectory() || info.isSymbolicLink() || (identity && !sameDirectory(info, identity)) || dirname(await realpath(path)) !== await realpath(options.parentDir)) throw new Error('保留目录位置发生变化，已停止恢复。');
-  if (await readFile(join(path, '.stackforge-owner'), 'utf8') !== owner) throw new Error('保留目录的任务标识不匹配。');
+  if (
+    !info.isDirectory() ||
+    info.isSymbolicLink() ||
+    (identity && !sameDirectory(info, identity)) ||
+    dirname(await realpath(path)) !== (await realpath(options.parentDir))
+  )
+    throw new Error('The retained directory location changed. Recovery stopped.');
+  if ((await readFile(join(path, '.stackforge-owner'), 'utf8')) !== owner)
+    throw new Error('The retained directory task marker does not match.');
 }
 
 export async function wasPromoted(target, owner) {
-  try { return owner && await readFile(join(target, '.stackforge-owner'), 'utf8') === owner; }
-  catch { return false; }
+  try {
+    return owner && (await readFile(join(target, '.stackforge-owner'), 'utf8')) === owner;
+  } catch {
+    return false;
+  }
 }
 
 export function createSteps(checkpoint, report, save, signal) {
@@ -20,7 +35,7 @@ export function createSteps(checkpoint, report, save, signal) {
   return async (id, message, progress, action) => {
     throwIfCancelled(signal);
     if (checkpoint.completed.includes(id)) {
-      report({ type: 'log', message: `已完成，跳过：${message}` });
+      report({ type: 'log', message: `Already completed, skipping: ${message}` });
       return;
     }
     checkpoint.phase = id;
@@ -41,7 +56,12 @@ export async function writeOwnedFiles(root, files, signal) {
     throwIfCancelled(signal);
     const file = join(root, name);
     if (name === '.env') {
-      try { await access(file); continue; } catch (error) { if (error.code !== 'ENOENT') throw error; }
+      try {
+        await access(file);
+        continue;
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+      }
     }
     await mkdir(dirname(file), { recursive: true });
     await writeFile(file, contents, { mode: name === '.env' ? 0o600 : 0o644 });

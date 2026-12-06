@@ -2,8 +2,14 @@ const identifier = /^[A-Za-z_][A-Za-z0-9_]{0,62}$/;
 
 export function postgresHistoryTable(schema = 'public', table, fallback) {
   if (table === undefined) table = fallback;
-  if (typeof schema !== 'string' || typeof table !== 'string' || !identifier.test(schema) || !identifier.test(table) ||
-      /^(?:pg_|information_schema$)/i.test(schema)) throw new Error('Enter a valid PostgreSQL history schema and table name.');
+  if (
+    typeof schema !== 'string' ||
+    typeof table !== 'string' ||
+    !identifier.test(schema) ||
+    !identifier.test(table) ||
+    /^(?:pg_|information_schema$)/i.test(schema)
+  )
+    throw new Error('Enter a valid PostgreSQL history schema and table name.');
   return { schema, table };
 }
 
@@ -14,7 +20,9 @@ const historyTypes = {
 };
 
 export function postgresHistoryMetadata({ schema, table }, columns) {
-  const shape = Object.entries(columns).map(([name, type]) => `a.attname = '${name}' AND a.atttypid IN ${historyTypes[type]}`);
+  const shape = Object.entries(columns).map(
+    ([name, type]) => `a.attname = '${name}' AND a.atttypid IN ${historyTypes[type]}`
+  );
   return `SELECT c.oid,
     c.relkind = 'r' AND NOT c.relrowsecurity AND NOT c.relhassubclass AND NOT c.relispartition
       AND (SELECT count(*) FROM pg_catalog.pg_attribute a

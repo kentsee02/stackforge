@@ -6,7 +6,10 @@ import { run, throwIfCancelled } from '../platform/process.mjs';
 import { cloneFolderChanged, directoryIdentity, sameDirectory } from '../platform/project-identity.mjs';
 
 function githubRepository(value) {
-  const match = typeof value === 'string' ? /^https:\/\/github\.com\/([a-z\d][a-z\d-]{0,38})\/([a-z\d_.-]{1,104})\/?$/i.exec(value.trim()) : null;
+  const match =
+    typeof value === 'string'
+      ? /^https:\/\/github\.com\/([a-z\d][a-z\d-]{0,38})\/([a-z\d_.-]{1,104})\/?$/i.exec(value.trim())
+      : null;
   const name = match?.[2].replace(/\.git$/i, '');
   if (!name || name.length > 100 || /\.$|^(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$)/i.test(name)) {
     throw new Error('Enter a GitHub repository URL such as https://github.com/owner/project.');
@@ -15,8 +18,12 @@ function githubRepository(value) {
 }
 
 async function requireUnused(path) {
-  try { await lstat(path); }
-  catch (error) { if (error.code === 'ENOENT') return; throw error; }
+  try {
+    await lstat(path);
+  } catch (error) {
+    if (error.code === 'ENOENT') return;
+    throw error;
+  }
   throw new Error('A file or folder with the repository name already exists in this location.');
 }
 
@@ -31,35 +38,55 @@ export async function verifyClone(directory, cloneId, identity) {
     if (!sameDirectory(await lstat(directory, { bigint: true }), identity)) throw new Error();
     const marker = await cloneMarker(directory);
     const info = await lstat(marker);
-    if (info.isFile() && info.size === cloneId.length && await readFile(marker, 'utf8') === cloneId) return;
-  } catch { /* The recorded clone could not be verified. */ }
+    if (info.isFile() && info.size === cloneId.length && (await readFile(marker, 'utf8')) === cloneId) return;
+  } catch {
+    /* The recorded clone could not be verified. */
+  }
   throw new Error(cloneFolderChanged);
 }
 
 function cloneFailure(error) {
   const output = error.message;
-  if (error.code === 'ENOENT' || /spawn git ENOENT/i.test(output)) return 'Git was not found. Install Git and make sure it is on PATH.';
+  if (error.code === 'ENOENT' || /spawn git ENOENT/i.test(output))
+    return 'Git was not found. Install Git and make sure it is on PATH.';
   if (/repository not found|requested URL returned error: 404/i.test(output)) {
     return 'GitHub could not find the repository. Check the URL and your access to it.';
   }
-  if (/authentication failed|could not read username|terminal prompts disabled|requested URL returned error: (?:401|403)/i.test(output)) {
+  if (
+    /authentication failed|could not read username|terminal prompts disabled|requested URL returned error: (?:401|403)/i.test(
+      output
+    )
+  ) {
     return 'GitHub authentication failed. Check the Git credentials and repository access, then retry.';
   }
   if (/SSL certificate|certificate verify failed|certificate problem|TLS handshake/i.test(output)) {
     return 'Git could not establish a secure connection to GitHub. Check your TLS or proxy configuration.';
   }
-  if (/执行超时|timed? out|could not resolve (?:host|proxy)|failed to connect|connection (?:reset|refused)|early EOF|HTTP\/2 stream/i.test(output)) {
+  if (
+    /执行超时|timed? out|could not resolve (?:host|proxy)|failed to connect|connection (?:reset|refused)|early EOF|HTTP\/2 stream/i.test(
+      output
+    )
+  ) {
     return 'Git could not reach GitHub or the download was interrupted. Check your network and retry.';
   }
   if (/no space left on device|disk full|not enough (?:space|disk space)/i.test(output)) {
     return 'There is not enough disk space to clone the repository.';
   }
-  if (/could not create work tree|unable to create file|could not create leading directories|permission denied/i.test(output)) {
+  if (
+    /could not create work tree|unable to create file|could not create leading directories|permission denied/i.test(
+      output
+    )
+  ) {
     return 'Git could not write the checkout. Check the destination folder permissions or choose another folder.';
   }
   return 'Git could not clone the repository. Check the URL, network, and Git credentials.';
 }
 
+/**
+ * @param {string} repository
+ * @param {string} parentDir
+ * @param {{ command?: typeof run, signal?: AbortSignal, onPromote?: (target: string) => void | Promise<void> }} [options]
+ */
 export async function cloneGithub(repository, parentDir, { signal, command = run, onPromote } = {}) {
   const { name, url } = githubRepository(repository);
   throwIfCancelled(signal);
@@ -73,11 +100,28 @@ export async function cloneGithub(repository, parentDir, { signal, command = run
   try {
     const checkout = join(staging, 'checkout');
     try {
-      await command('git', ['-c', 'protocol.allow=never', '-c', 'protocol.https.allow=always',
-        '-c', 'core.hooksPath=' + join(staging, 'disabled-hooks'), 'clone', '--no-recurse-submodules', '--', url, checkout], {
-        cwd: staging, signal, timeout: 180_000,
-        env: { ...process.env, LC_ALL: 'C', GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' }
-      });
+      await command(
+        'git',
+        [
+          '-c',
+          'protocol.allow=never',
+          '-c',
+          'protocol.https.allow=always',
+          '-c',
+          'core.hooksPath=' + join(staging, 'disabled-hooks'),
+          'clone',
+          '--no-recurse-submodules',
+          '--',
+          url,
+          checkout
+        ],
+        {
+          cwd: staging,
+          signal,
+          timeout: 180_000,
+          env: { ...process.env, LC_ALL: 'C', GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' }
+        }
+      );
     } catch (error) {
       if (error.name === 'AbortError') throw error;
       throwIfCancelled(signal);
@@ -111,13 +155,18 @@ export async function cloneGithub(repository, parentDir, { signal, command = run
 export function createProjectClone({ clone, register, beforePromotion }) {
   let current;
 
+  /** @param {{ requestId?: unknown, repository?: unknown, parentDir?: unknown }} input */
   function start({ requestId, repository, parentDir }) {
     const controller = new AbortController();
     let cancellable = true;
     const task = {
       requestId,
-      get cancellable() { return cancellable; },
-      cancelIfPending() { if (cancellable) controller.abort(); }
+      get cancellable() {
+        return cancellable;
+      },
+      cancelIfPending() {
+        if (cancellable) controller.abort();
+      }
     };
     current = task;
     const checkout = async () => {
@@ -133,7 +182,9 @@ export function createProjectClone({ clone, register, beforePromotion }) {
       cancellable = false;
       return register(path, { cloneId, cloneIdentity });
     };
-    task.done = checkout().finally(() => { if (current === task) current = undefined; });
+    task.done = checkout().finally(() => {
+      if (current === task) current = undefined;
+    });
     return task;
   }
 
@@ -150,5 +201,12 @@ export function createProjectClone({ clone, register, beforePromotion }) {
     return current?.done;
   }
 
-  return { start, cancel, shutdown, get active() { return Boolean(current); } };
+  return {
+    start,
+    cancel,
+    shutdown,
+    get active() {
+      return Boolean(current);
+    }
+  };
 }

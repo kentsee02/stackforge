@@ -16,7 +16,9 @@ export async function backupPrefix(file, max) {
     const buffer = Buffer.alloc(Math.min(file.bytes, max));
     const result = await fd.read(buffer, 0, buffer.length, file.offset);
     return buffer.subarray(0, result.bytesRead);
-  } finally { await fd.close(); }
+  } finally {
+    await fd.close();
+  }
 }
 
 export function backupInput(data) {

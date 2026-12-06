@@ -2,7 +2,7 @@ import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { localSession } from '../adapters/local.mjs';
 import { mysqlRestoreIsScoped, mysqlScopeQuery } from '../backup/docker-transfer.mjs';
 import { discoverDatabases } from '../discovery.mjs';
-import { resolveStartup } from '../../projects/project-startup.mjs';
+import { resolveStartup } from '../../workspace/service-directories.mjs';
 import { throwIfCancelled } from '../../platform/process.mjs';
 
 const signingKey = randomBytes(32);
@@ -17,11 +17,23 @@ EXECUTE sf_migration; DEALLOCATE PREPARE sf_migration;`;
 const guard = expression => prepare(`IF(${expression}, 'DO 0', 'STACKFORGE MIGRATION CHECK FAILED')`);
 
 function mysqlStatements(sql, table) {
-  const tokens = /\s+|-->(?:[ \t]+statement-breakpoint)[ \t]*(?=\r?$)|--(?=\s|$)[^\r\n]*|#[^\r\n]*|\/\*(?![!+])[\s\S]*?\*\/|'(?:[^'\\\x00]|'')*'|"(?:[^"\\\x00]|"")*"|`(?:[^`\\\x00]|``)*`|[\w$]+|[(),;.=+*%<>!?&|^~:/-]/gmy;
-  const supported = /^(?:(?:CREATE (?:TABLE|(?:UNIQUE |FULLTEXT |SPATIAL )?INDEX))|(?:ALTER TABLE)|(?:DROP (?:TABLE|INDEX))|(?:RENAME TABLE)|(?:INSERT INTO)|UPDATE|(?:DELETE FROM))\b/;
-  const prohibited = new Set([table.toLowerCase(), marker, 'tablespace', 'outfile', 'dumpfile', 'federated', 'directory', 'load_file']);
+  const tokens =
+    /\s+|-->(?:[ \t]+statement-breakpoint)[ \t]*(?=\r?$)|--(?=\s|$)[^\r\n]*|#[^\r\n]*|\/\*(?![!+])[\s\S]*?\*\/|'(?:[^'\\\x00]|'')*'|"(?:[^"\\\x00]|"")*"|`(?:[^`\\\x00]|``)*`|[\w$]+|[(),;.=+*%<>!?&|^~:/-]/gmy;
+  const supported =
+    /^(?:(?:CREATE (?:TABLE|(?:UNIQUE |FULLTEXT |SPATIAL )?INDEX))|(?:ALTER TABLE)|(?:DROP (?:TABLE|INDEX))|(?:RENAME TABLE)|(?:INSERT INTO)|UPDATE|(?:DELETE FROM))\b/;
+  const prohibited = new Set([
+    table.toLowerCase(),
+    marker,
+    'tablespace',
+    'outfile',
+    'dumpfile',
+    'federated',
+    'directory',
+    'load_file'
+  ]);
   const statements = [];
-  let parts = [], words = [];
+  let parts = [],
+    words = [];
   function finish() {
     const statement = parts.join('').trim();
     if (!statement) return true;
@@ -33,8 +45,12 @@ function mysqlStatements(sql, table) {
   }
   while (tokens.lastIndex < sql.length) {
     const token = tokens.exec(sql)?.[0];
-    if (!token || token.startsWith('/') && token === '/' && sql[tokens.lastIndex] === '*' ||
-        token === '-' && sql[tokens.lastIndex] === '-') return;
+    if (
+      !token ||
+      (token.startsWith('/') && token === '/' && sql[tokens.lastIndex] === '*') ||
+      (token === '-' && sql[tokens.lastIndex] === '-')
+    )
+      return;
     if (token === ';') {
       if (!finish()) return;
       continue;
@@ -66,15 +82,19 @@ function historySql(table, named) {
     name: "data_type='text'",
     applied_at: "data_type='timestamp'"
   });
-  const count = (fields, length) => `COUNT(CASE WHEN ${fields.map(([name, type]) =>
-    `(column_name='${name}' AND ${type})`).join(' OR ')} THEN 1 END)=${length}`;
+  const count = (fields, length) =>
+    `COUNT(CASE WHEN ${fields
+      .map(([name, type]) => `(column_name='${name}' AND ${type})`)
+      .join(' OR ')} THEN 1 END)=${length}`;
   const tableIn = "table_schema = DATABASE() AND BINARY table_name = '" + table + "'";
   const entry = `JSON_ARRAY(CAST(created_at AS CHAR), hash${named ? ', name' : ''})`;
   const rows = `SET @sf_rows = JSON_ARRAY();
-    ${prepare(`IF(@sf_history = '${named ? 'v1' : 'legacy'}', ${charsetText(
-      `SELECT COALESCE((SELECT JSON_ARRAYAGG(entry) OVER (ORDER BY id ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)
+    ${prepare(
+      `IF(@sf_history = '${named ? 'v1' : 'legacy'}', ${charsetText(
+        `SELECT COALESCE((SELECT JSON_ARRAYAGG(entry) OVER (ORDER BY id ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)
        FROM (SELECT id, ${entry} AS entry FROM ${relation} ORDER BY id LIMIT ${maxRows + 1}) recent LIMIT 1), JSON_ARRAY()) INTO @sf_rows`
-    )}, 'DO 0')`)}`;
+      )}, 'DO 0')`
+    )}`;
   return `SET @sf_marker = EXISTS(SELECT 1 FROM information_schema.tables WHERE table_schema=DATABASE() AND lower(table_name)='${marker}');
     SET @sf_objects = EXISTS(SELECT 1 FROM information_schema.tables WHERE table_schema=DATABASE() AND BINARY table_name <> '${table}'
       UNION ALL SELECT 1 FROM information_schema.routines WHERE routine_schema=DATABASE()
@@ -92,18 +112,46 @@ function historySql(table, named) {
 }
 
 async function readState(session, target, metadata) {
-  const state = JSON.parse(await session.query(`START TRANSACTION READ ONLY;
+  const state = JSON.parse(
+    await session.query(
+      `START TRANSACTION READ ONLY;
     ${metadata}
     SELECT JSON_ARRAY(DATABASE(), @@server_uuid, CAST(@sf_marker AS UNSIGNED), CAST(@sf_objects AS UNSIGNED),
-      @sf_history, CAST(@sf_rows AS JSON)); COMMIT;`, target.name));
+      @sf_history, CAST(@sf_rows AS JSON)); COMMIT;`,
+      target.name
+    )
+  );
   const [name, uuid, interrupted, populated, history, rows] = state;
-  if (name !== target.name || !/^[\da-f-]{36}$/i.test(uuid) || ![0, 1].includes(interrupted) ||
-      ![0, 1].includes(populated) || !['absent', 'unsupported', 'legacy', 'v1'].includes(history) || !Array.isArray(rows)) throw new Error();
+  if (
+    name !== target.name ||
+    !/^[\da-f-]{36}$/i.test(uuid) ||
+    ![0, 1].includes(interrupted) ||
+    ![0, 1].includes(populated) ||
+    !['absent', 'unsupported', 'legacy', 'v1'].includes(history) ||
+    !Array.isArray(rows)
+  )
+    throw new Error();
   return { uuid, interrupted, populated, history, rows };
 }
 
-export async function previewMysqlDrizzle({ project, identity, requirement, config, value, url, target, client, command, signal,
-  approval, rollback, verifyTarget, readFiles, migration, respond }) {
+export async function previewMysqlDrizzle({
+  project,
+  identity,
+  requirement,
+  config,
+  value,
+  url,
+  target,
+  client,
+  command,
+  signal,
+  approval,
+  rollback,
+  verifyTarget,
+  readFiles,
+  migration,
+  respond
+}) {
   if (rollback) throw new Error('Drizzle MySQL recovery uses a verified database backup.');
   const { files, format } = migration;
   const { historyTable: table } = config;
@@ -118,25 +166,39 @@ export async function previewMysqlDrizzle({ project, identity, requirement, conf
     state = await readState(session, target, metadata);
   } catch (error) {
     if (error.name === 'AbortError') throw error;
-    return respond(['authentication', 'server', 'permission', 'client', 'database', 'tls'].includes(error.issue) ? error.issue : 'connection');
+    return respond(
+      ['authentication', 'server', 'permission', 'client', 'database', 'tls'].includes(error.issue)
+        ? error.issue
+        : 'connection'
+    );
   }
   await resolveStartup(project, [], identity);
   const fields = { history: target.name + '.' + table };
   if (state.interrupted) return respond('recovery-required', fields);
   if (named && state.history === 'legacy') return respond('history-upgrade-required', fields);
   const rows = state.rows;
-  if (!['absent', layout].includes(state.history) || rows.length > files.length || !rows.length && state.populated) {
+  if (
+    !['absent', layout].includes(state.history) ||
+    rows.length > files.length ||
+    (!rows.length && state.populated)
+  ) {
     return respond('history-conflict', fields);
   }
   const local = new Map(files.map(file => [file.tag, file]));
-  const applied = new Set(rows.map(([when, hash, name], index) => {
-    const file = named ? local.get(name) : files[index];
-    return file && hash === file.hash && (named ? /^\d+$/.test(when ?? '') : when === String(file.when)) ? file : undefined;
-  }));
+  const applied = new Set(
+    rows.map(([when, hash, name], index) => {
+      const file = named ? local.get(name) : files[index];
+      return file && hash === file.hash && (named ? /^\d+$/.test(when ?? '') : when === String(file.when))
+        ? file
+        : undefined;
+    })
+  );
   if (applied.has(undefined) || applied.size !== rows.length) return respond('history-conflict', fields);
   const pending = files.filter(file => !applied.has(file));
-  const entries = file => ({ file: (requirement.directory === '.' ? '' : requirement.directory + '/') + file.file,
-    state: applied.has(file) ? 'applied' : 'pending' });
+  const entries = file => ({
+    file: (requirement.directory === '.' ? '' : requirement.directory + '/') + file.file,
+    state: applied.has(file) ? 'applied' : 'pending'
+  });
   fields.migrations = files.map(entries);
   if (!pending.length) {
     if (approval) throw new Error(changed);
@@ -157,23 +219,59 @@ export async function previewMysqlDrizzle({ project, identity, requirement, conf
   if (snapshot.uuid !== state.uuid) throw new Error(changed);
   const credentials = await client.credentials();
   const writer = localSession(target, credentials, client.command, signal);
-  if (!mysqlRestoreIsScoped(await writer.query(mysqlScopeQuery + ';', target.name))) return respond('unscoped-account', fields);
+  if (!mysqlRestoreIsScoped(await writer.query(mysqlScopeQuery + ';', target.name)))
+    return respond('unscoped-account', fields);
   const current = await readState(writer, target, metadata);
   const stable = await scope.snapshot();
-  if (JSON.stringify(current) !== JSON.stringify(state) || stable.uuid !== snapshot.uuid || stable.cursor !== snapshot.cursor) {
+  if (
+    JSON.stringify(current) !== JSON.stringify(state) ||
+    stable.uuid !== snapshot.uuid ||
+    stable.cursor !== snapshot.cursor
+  ) {
     throw new Error(changed);
   }
   const filesKey = ({ format, files }) => [format, files.map(({ file, when, hash }) => [file, when, hash])];
   const expires = approval ? /^\d{13}(?=\.)/.exec(approval.planId ?? '')?.[0] : String(Date.now() + 300000);
-  const planId = expires + '.' + createHmac('sha256', signingKey).update(JSON.stringify([
-    expires, project.id, identity, requirement.id, target, value, config.out, table, scope.container, snapshot, state, filesKey(migration)
-  ])).digest('hex');
+  const planId =
+    expires +
+    '.' +
+    createHmac('sha256', signingKey)
+      .update(
+        JSON.stringify([
+          expires,
+          project.id,
+          identity,
+          requirement.id,
+          target,
+          value,
+          config.out,
+          table,
+          scope.container,
+          snapshot,
+          state,
+          filesKey(migration)
+        ])
+      )
+      .digest('hex');
   if (!approval) return respond('pending', { ...fields, planId, reviewSql });
-  if (!expires || Number(expires) <= Date.now() || approval.planId !== planId || approval.confirmName !== target.name) throw new Error(changed);
+  if (
+    !expires ||
+    Number(expires) <= Date.now() ||
+    approval.planId !== planId ||
+    approval.confirmName !== target.name
+  )
+    throw new Error(changed);
   await verifyTarget(target);
   const latest = (await discoverDatabases(project, { includeConnections: true })).connections.get(requirement.id);
-  if (!latest || latest.environmentConflict || latest.value !== value || latest.out !== config.out || latest.historyTable !== table ||
-      JSON.stringify(filesKey(await readFiles())) !== JSON.stringify(filesKey(migration))) throw new Error(changed);
+  if (
+    !latest ||
+    latest.environmentConflict ||
+    latest.value !== value ||
+    latest.out !== config.out ||
+    latest.historyTable !== table ||
+    JSON.stringify(filesKey(await readFiles())) !== JSON.stringify(filesKey(migration))
+  )
+    throw new Error(changed);
   await resolveStartup(project, [], identity);
   await scope.verify();
   const before = await scope.snapshot();
@@ -182,10 +280,15 @@ export async function previewMysqlDrizzle({ project, identity, requirement, conf
 
   const expected = [...rows, ...pending.map(file => [String(file.when), file.hash, ...(named ? [file.tag] : [])])];
   const relation = '`' + table + '`';
-  const lock = createHash('sha256').update('stackforge-drizzle:' + target.name).digest('hex');
+  const lock = createHash('sha256')
+    .update('stackforge-drizzle:' + target.name)
+    .digest('hex');
   const application = 'stackforge_migration_' + randomBytes(12).toString('hex');
-  const setup = state.history === 'absent' ? `CREATE TABLE ${relation} (id SERIAL PRIMARY KEY, hash TEXT NOT NULL,
-    created_at BIGINT${named ? ', name TEXT, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP' : ''}) ENGINE=InnoDB;` : '';
+  const setup =
+    state.history === 'absent'
+      ? `CREATE TABLE ${relation} (id SERIAL PRIMARY KEY, hash TEXT NOT NULL,
+    created_at BIGINT${named ? ', name TEXT, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP' : ''}) ENGINE=InnoDB;`
+      : '';
   const operations = pending.flatMap((file, index) => [
     ...batches[index].map(sql => prepare(charsetText(sql))),
     `INSERT INTO ${relation} (hash, created_at${named ? ', name' : ''})
@@ -193,7 +296,8 @@ export async function previewMysqlDrizzle({ project, identity, requirement, conf
   ]);
   try {
     // DDL can commit before an error or disconnect. Keep the marker until the complete ledger is verified.
-    await writer.query(`SET @stackforge_migration = '${application}', SESSION lock_wait_timeout=5, SESSION innodb_lock_wait_timeout=5;
+    await writer.query(
+      `SET @stackforge_migration = '${application}', SESSION lock_wait_timeout=5, SESSION innodb_lock_wait_timeout=5;
       ${guard(`GET_LOCK('${lock}', 0) = 1`)}
       ${metadata}
       ${guard(`@@server_uuid = '${state.uuid}' AND @sf_marker=0 AND @sf_objects=${state.populated}
@@ -203,7 +307,10 @@ export async function previewMysqlDrizzle({ project, identity, requirement, conf
       ${operations.join('\n')}
       ${metadata}
       ${guard(`@sf_marker=1 AND @sf_history='${layout}' AND CAST(@sf_rows AS JSON)=${jsonValue(expected)}`)}
-      DROP TABLE \`${marker}\`;`, target.name, { timeout: 135000 });
+      DROP TABLE \`${marker}\`;`,
+      target.name,
+      { timeout: 135000 }
+    );
   } catch (error) {
     await scope.cancel(application).catch(() => {});
     if (error.name === 'AbortError') throw error;
@@ -213,7 +320,12 @@ export async function previewMysqlDrizzle({ project, identity, requirement, conf
   try {
     await scope.verify();
     const after = await readState(writer, target, metadata);
-    if (after.interrupted || after.uuid !== state.uuid || after.history !== layout || JSON.stringify(after.rows) !== JSON.stringify(expected)) {
+    if (
+      after.interrupted ||
+      after.uuid !== state.uuid ||
+      after.history !== layout ||
+      JSON.stringify(after.rows) !== JSON.stringify(expected)
+    ) {
       return respond('apply-unverified', fields);
     }
   } catch (error) {

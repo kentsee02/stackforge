@@ -1,37 +1,156 @@
 import { liquibaseXmlAttributes, liquibaseXmlTokens, parseLiquibaseChangelog } from './liquibase-changelog.mjs';
 
 const elements = new Set([
-  'databaseChangeLog', 'include', 'includeAll', 'changeSet', 'changes', 'rollback', 'comment', 'tagDatabase',
-  'createTable', 'dropTable', 'renameTable', 'addColumn', 'dropColumn', 'renameColumn', 'modifyDataType',
-  'addNotNullConstraint', 'dropNotNullConstraint', 'addDefaultValue', 'dropDefaultValue',
-  'createIndex', 'dropIndex', 'addUniqueConstraint', 'dropUniqueConstraint', 'addPrimaryKey', 'dropPrimaryKey',
-  'addForeignKeyConstraint', 'dropForeignKeyConstraint', 'createSequence', 'dropSequence', 'alterSequence',
-  'createView', 'dropView', 'renameView',
-  'column', 'columns', 'constraints', 'insert', 'update', 'delete', 'where', 'sql', 'sqlFile', 'loadData', 'loadUpdateData'
+  'databaseChangeLog',
+  'include',
+  'includeAll',
+  'changeSet',
+  'changes',
+  'rollback',
+  'comment',
+  'tagDatabase',
+  'createTable',
+  'dropTable',
+  'renameTable',
+  'addColumn',
+  'dropColumn',
+  'renameColumn',
+  'modifyDataType',
+  'addNotNullConstraint',
+  'dropNotNullConstraint',
+  'addDefaultValue',
+  'dropDefaultValue',
+  'createIndex',
+  'dropIndex',
+  'addUniqueConstraint',
+  'dropUniqueConstraint',
+  'addPrimaryKey',
+  'dropPrimaryKey',
+  'addForeignKeyConstraint',
+  'dropForeignKeyConstraint',
+  'createSequence',
+  'dropSequence',
+  'alterSequence',
+  'createView',
+  'dropView',
+  'renameView',
+  'column',
+  'columns',
+  'constraints',
+  'insert',
+  'update',
+  'delete',
+  'where',
+  'sql',
+  'sqlFile',
+  'loadData',
+  'loadUpdateData'
 ]);
 const simpleFields = new Set([
-  'id', 'author', 'tag', 'keepTagOnRollback', 'file', 'path', 'relativeToChangelogFile', 'errorIfMissing', 'errorIfMissingOrEmpty',
-  'endsWithFilter', 'minDepth', 'maxDepth', 'tableName', 'oldTableName', 'newTableName', 'schemaName',
-  'columnName', 'oldColumnName', 'newColumnName', 'newDataType', 'columnDataType', 'indexName', 'constraintName',
-  'viewName', 'oldViewName', 'newViewName', 'replaceIfExists', 'selectQuery',
-  'sequenceName', 'name', 'type', 'unique', 'nullable', 'primaryKey', 'primaryKeyName', 'uniqueConstraintName', 'autoIncrement',
-  'columnNames', 'baseTableName', 'baseColumnNames', 'baseTableSchemaName', 'referencedTableName',
-  'referencedColumnNames', 'referencedTableSchemaName', 'onDelete', 'onUpdate', 'deferrable', 'initiallyDeferred',
-  'value', 'valueNumeric', 'valueBoolean', 'valueDate', 'valueComputed',
-  'defaultValue', 'defaultValueNumeric', 'defaultValueBoolean', 'defaultValueDate', 'defaultValueComputed',
-  'defaultNullValue', 'remarks', 'cascadeConstraints', 'incrementBy', 'startValue', 'minValue', 'maxValue', 'cycle', 'cacheSize',
-  'splitStatements', 'stripComments', 'endDelimiter', 'encoding', 'separator', 'quotchar',
-  'context', 'contexts', 'contextFilter', 'labels', 'dbms',
-  'commentLineStartsWith', 'header', 'index', 'usePreparedStatements', 'onlyUpdate'
+  'id',
+  'author',
+  'tag',
+  'keepTagOnRollback',
+  'file',
+  'path',
+  'relativeToChangelogFile',
+  'errorIfMissing',
+  'errorIfMissingOrEmpty',
+  'endsWithFilter',
+  'minDepth',
+  'maxDepth',
+  'tableName',
+  'oldTableName',
+  'newTableName',
+  'schemaName',
+  'columnName',
+  'oldColumnName',
+  'newColumnName',
+  'newDataType',
+  'columnDataType',
+  'indexName',
+  'constraintName',
+  'viewName',
+  'oldViewName',
+  'newViewName',
+  'replaceIfExists',
+  'selectQuery',
+  'sequenceName',
+  'name',
+  'type',
+  'unique',
+  'nullable',
+  'primaryKey',
+  'primaryKeyName',
+  'uniqueConstraintName',
+  'autoIncrement',
+  'columnNames',
+  'baseTableName',
+  'baseColumnNames',
+  'baseTableSchemaName',
+  'referencedTableName',
+  'referencedColumnNames',
+  'referencedTableSchemaName',
+  'onDelete',
+  'onUpdate',
+  'deferrable',
+  'initiallyDeferred',
+  'value',
+  'valueNumeric',
+  'valueBoolean',
+  'valueDate',
+  'valueComputed',
+  'defaultValue',
+  'defaultValueNumeric',
+  'defaultValueBoolean',
+  'defaultValueDate',
+  'defaultValueComputed',
+  'defaultNullValue',
+  'remarks',
+  'cascadeConstraints',
+  'incrementBy',
+  'startValue',
+  'minValue',
+  'maxValue',
+  'cycle',
+  'cacheSize',
+  'splitStatements',
+  'stripComments',
+  'endDelimiter',
+  'encoding',
+  'separator',
+  'quotchar',
+  'context',
+  'contexts',
+  'contextFilter',
+  'labels',
+  'dbms',
+  'commentLineStartsWith',
+  'header',
+  'index',
+  'usePreparedStatements',
+  'onlyUpdate'
 ]);
 
 const dbNamespace = 'http://www.liquibase.org/xml/ns/dbchangelog';
-const schemaLocation = /^https?:\/\/www\.liquibase\.org\/xml\/ns\/dbchangelog\s+https?:\/\/www\.liquibase\.org\/xml\/ns\/dbchangelog\/dbchangelog-[\w.-]+\.xsd$/;
+const schemaLocation =
+  /^https?:\/\/www\.liquibase\.org\/xml\/ns\/dbchangelog\s+https?:\/\/www\.liquibase\.org\/xml\/ns\/dbchangelog\/dbchangelog-[\w.-]+\.xsd$/;
 const includePath = /^(?:[A-Za-z0-9_-][\w.-]*\/)*[A-Za-z0-9_-][\w.-]*\/?$/;
 const validKey = key => elements.has(key) || simpleFields.has(key);
 const resourceField = { sqlFile: 'path', loadData: 'file', loadUpdateData: 'file' };
-const xmlPreconditions = new Set(['preConditions', 'and', 'or', 'not', 'dbms', 'tableExists', 'columnExists', 'primaryKeyExists', 'indexExists',
-  'sequenceExists', 'viewExists']);
+const xmlPreconditions = new Set([
+  'preConditions',
+  'and',
+  'or',
+  'not',
+  'dbms',
+  'tableExists',
+  'columnExists',
+  'primaryKeyExists',
+  'indexExists',
+  'sequenceExists',
+  'viewExists'
+]);
 
 function collectResource(name, fields, resources) {
   if (!Object.hasOwn(resourceField, name)) return true;
@@ -39,10 +158,14 @@ function collectResource(name, fields, resources) {
   const path = fields?.[key];
   const relative = fields?.relativeToChangelogFile;
   const encoding = fields?.encoding;
-  if (typeof path !== 'string' || !includePath.test(path) ||
-      !(name === 'sqlFile' ? /\.sql$/i : /\.csv$/i).test(path) ||
-      relative !== undefined && ![true, false, 'true', 'false'].includes(relative) ||
-      encoding !== undefined && !/^utf-?8$/i.test(encoding)) return false;
+  if (
+    typeof path !== 'string' ||
+    !includePath.test(path) ||
+    !(name === 'sqlFile' ? /\.sql$/i : /\.csv$/i).test(path) ||
+    (relative !== undefined && ![true, false, 'true', 'false'].includes(relative)) ||
+    (encoding !== undefined && !/^utf-?8$/i.test(encoding))
+  )
+    return false;
   resources.push({ path, relative: relative === true || relative === 'true' });
   return true;
 }
@@ -58,14 +181,26 @@ function reviewedXml(text, resources) {
     if (!elements.has(name) && !xmlPreconditions.has(name)) return false;
     const attributes = liquibaseXmlAttributes(rest.replace(/\/$/, ''), true);
     if (!attributes) return false;
-    if (name === 'preConditions' && (attributes.onSqlOutput !== 'TEST' ||
-        [attributes.onFail, attributes.onError].some(value => value !== undefined && value !== 'HALT'))) return false;
+    if (
+      name === 'preConditions' &&
+      (attributes.onSqlOutput !== 'TEST' ||
+        [attributes.onFail, attributes.onError].some(value => value !== undefined && value !== 'HALT'))
+    )
+      return false;
     if (!collectResource(name, attributes, resources)) return false;
     for (const [key, value] of Object.entries(attributes)) {
-      if (name === 'databaseChangeLog' && (key === 'xmlns' && value === dbNamespace ||
-          key === 'xmlns:xsi' && value === 'http://www.w3.org/2001/XMLSchema-instance' ||
-          key === 'xsi:schemaLocation' && schemaLocation.test(value))) continue;
-      if (!simpleFields.has(key) && !(name === 'preConditions' && ['onSqlOutput', 'onFail', 'onError'].includes(key))) return false;
+      if (
+        name === 'databaseChangeLog' &&
+        ((key === 'xmlns' && value === dbNamespace) ||
+          (key === 'xmlns:xsi' && value === 'http://www.w3.org/2001/XMLSchema-instance') ||
+          (key === 'xsi:schemaLocation' && schemaLocation.test(value)))
+      )
+        continue;
+      if (
+        !simpleFields.has(key) &&
+        !(name === 'preConditions' && ['onSqlOutput', 'onFail', 'onError'].includes(key))
+      )
+        return false;
     }
   }
   return true;
@@ -87,13 +222,20 @@ function reviewedYaml(text, resources) {
       resource = undefined;
     }
     if (Object.hasOwn(resourceField, key)) {
-      if (resource || value && !value.startsWith('#')) return false;
+      if (resource || (value && !value.startsWith('#'))) return false;
       resource = { key, indent, fields: Object.create(null), fieldIndent: undefined };
     } else if (resource) {
       resource.fieldIndent ??= indent;
-      if (!marker && indent === resource.fieldIndent && [resourceField[resource.key], 'relativeToChangelogFile', 'encoding'].includes(key)) {
+      if (
+        !marker &&
+        indent === resource.fieldIndent &&
+        [resourceField[resource.key], 'relativeToChangelogFile', 'encoding'].includes(key)
+      ) {
         if (Object.hasOwn(resource.fields, key)) return false;
-        resource.fields[key] = value.replace(/[ \t]+#.*$/, '').replace(/^(['"])(.*)\1$/, '$2').trim();
+        resource.fields[key] = value
+          .replace(/[ \t]+#.*$/, '')
+          .replace(/^(['"])(.*)\1$/, '$2')
+          .trim();
       }
     }
   }
@@ -104,8 +246,11 @@ function reviewedJson(value, resources, depth = 0) {
   if (depth > 24) return false;
   if (typeof value === 'string') return !/\$\{/.test(value);
   if (Array.isArray(value)) return value.every(item => reviewedJson(item, resources, depth + 1));
-  if (value && typeof value === 'object') return Object.entries(value).every(([name, item]) =>
-    validKey(name) && collectResource(name, item, resources) && reviewedJson(item, resources, depth + 1));
+  if (value && typeof value === 'object')
+    return Object.entries(value).every(
+      ([name, item]) =>
+        validKey(name) && collectResource(name, item, resources) && reviewedJson(item, resources, depth + 1)
+    );
   return true;
 }
 
@@ -130,8 +275,12 @@ export function reviewedStructuredLiquibase(path, contents, resources = []) {
   const declaration = parseLiquibaseChangelog(path, text);
   if (!declaration || declaration.partial || /\$\{|\u0000/.test(text) || declaration.logicalFilePath) return false;
   for (const { name, attributes } of declaration.entries) {
-    if (attributes.logicalFilePath || attributes.ignore !== undefined ||
-        (name !== 'changeSet' && !includePath.test(attributes[name === 'include' ? 'file' : 'path'] ?? ''))) return false;
+    if (
+      attributes.logicalFilePath ||
+      attributes.ignore !== undefined ||
+      (name !== 'changeSet' && !includePath.test(attributes[name === 'include' ? 'file' : 'path'] ?? ''))
+    )
+      return false;
   }
   if (/\.xml$/i.test(path)) return reviewedXml(text, resources);
   if (/\.ya?ml$/i.test(path)) return reviewedYaml(text, resources);

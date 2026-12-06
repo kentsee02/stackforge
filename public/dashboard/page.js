@@ -4,11 +4,28 @@ import { activityLabels, activityOutcomes } from '/projects/activity.js';
 
 setupI18n();
 const $ = id => document.getElementById(id);
-const projectLabels = { ready: '已就绪', running: '运行中', starting: 'Starting…', stopping: 'Stopping…',
-  offline: 'Project folder missing', failed: 'Startup failed', deleting: 'Moving to trash…', stopped: 'Stopped' };
-const databaseLabels = { attention: 'Review configuration', connected: 'Connection previously verified',
-  development: 'Development database recorded', configured: 'Connection configured', declared: 'Detected' };
-const databaseSections = { controls: 'project-database', development: 'project-development-postgres', discovery: 'project-database-discovery' };
+const projectLabels = {
+  ready: 'Ready to open',
+  running: 'Running',
+  starting: 'Starting…',
+  stopping: 'Stopping…',
+  offline: 'Project folder missing',
+  failed: 'Startup failed',
+  deleting: 'Moving to trash…',
+  stopped: 'Stopped'
+};
+const databaseLabels = {
+  attention: 'Review configuration',
+  connected: 'Connection previously verified',
+  development: 'Development database recorded',
+  configured: 'Connection configured',
+  declared: 'Detected'
+};
+const databaseSections = {
+  controls: 'project-database',
+  development: 'project-development-postgres',
+  discovery: 'project-database-discovery'
+};
 const serviceLabels = { web: 'Web app', api: 'API service', service: 'Service' };
 let snapshot, loading, timer;
 
@@ -55,11 +72,15 @@ function projectRow(project) {
 }
 
 function serviceRow(service) {
-  const project = link(projectLink(service.projectId), service.name || serviceLabels[service.kind] || 'Service', !service.name);
+  const project = link(
+    projectLink(service.projectId),
+    service.name || serviceLabels[service.kind] || 'Service',
+    !service.name
+  );
   const detail = document.createElement('span');
   detail.textContent = service.projectName;
   if (!service.url) return row(project, 'ready', 'Access link unavailable', detail);
-  const open = link(service.url, ({ api: 'Open API', web: 'Open app' })[service.kind] ?? 'Open service', true);
+  const open = link(service.url, { api: 'Open API', web: 'Open app' }[service.kind] ?? 'Open service', true);
   open.target = '_blank';
   open.rel = 'noopener noreferrer';
   return row(project, 'ready', open, detail);
@@ -86,9 +107,14 @@ function renderRows(section, rows, createRow, empty, notice) {
   const list = $('overview-' + section);
   const key = JSON.stringify(rows);
   if (list.dataset.key !== key) {
-    const focused = list.contains(document.activeElement) ? document.activeElement.getAttribute('href') : undefined;
+    const focused = list.contains(document.activeElement)
+      ? document.activeElement.getAttribute('href')
+      : undefined;
     list.replaceChildren(...rows.map(createRow));
-    if (focused) [...list.querySelectorAll('a')].find(element => element.getAttribute('href') === focused)?.focus({ preventScroll: true });
+    if (focused)
+      [...list.querySelectorAll('a')]
+        .find(element => element.getAttribute('href') === focused)
+        ?.focus({ preventScroll: true });
     list.dataset.key = key;
   }
   list.hidden = rows.length === 0;
@@ -100,17 +126,41 @@ function render() {
   const { projects, services, databases, tasks } = snapshot;
   const locale = document.documentElement.lang;
   const format = new Intl.NumberFormat(locale);
-  for (const [name, count] of Object.entries({ running: projects.running, ready: services.total, 'database-attention': databases.attention, active: tasks.active })) {
+  for (const [name, count] of Object.entries({
+    running: projects.running,
+    ready: services.total,
+    'database-attention': databases.attention,
+    active: tasks.active
+  })) {
     const value = count === undefined ? '—' : format.format(count);
     if ($('dashboard-' + name).textContent !== value) $('dashboard-' + name).textContent = value;
   }
   $('dashboard-database-attention').toggleAttribute('data-attention', databases.attention > 0);
   renderRows('projects', projects.rows, projectRow, 'Create or import a project to get started.');
-  renderRows('services', services.rows, serviceRow, 'No services are ready. Start a project to see its ready services.');
-  renderRows('databases', databases.rows, databaseRow, 'No database configuration has been recorded.',
-    databases.unavailable && 'Saved database information is temporarily unavailable.');
-  renderRows('tasks', tasks.rows, taskRow, 'No recent tasks.', tasks.unavailable ? 'Task information is temporarily unavailable.' :
-    tasks.partial ? 'Some task history may be unavailable.' : '');
+  renderRows(
+    'services',
+    services.rows,
+    serviceRow,
+    'No services are ready. Start a project to see its ready services.'
+  );
+  renderRows(
+    'databases',
+    databases.rows,
+    databaseRow,
+    'No database configuration has been recorded.',
+    databases.unavailable && 'Saved database information is temporarily unavailable.'
+  );
+  renderRows(
+    'tasks',
+    tasks.rows,
+    taskRow,
+    'No recent tasks.',
+    tasks.unavailable
+      ? 'Task information is temporarily unavailable.'
+      : tasks.partial
+        ? 'Some task history may be unavailable.'
+        : ''
+  );
   const formatTime = new Intl.DateTimeFormat(locale, { dateStyle: 'short', timeStyle: 'short' });
   for (const time of $('overview-tasks').querySelectorAll('time')) {
     const value = formatTime.format(new Date(time.dateTime));
@@ -127,7 +177,12 @@ async function refresh() {
     render();
     message('dashboard-feedback', '');
   } catch {
-    message('dashboard-feedback', snapshot ? 'Could not refresh the overview. Showing the last available results.' : 'Could not load the workspace overview.');
+    message(
+      'dashboard-feedback',
+      snapshot
+        ? 'Could not refresh the overview. Showing the last available results.'
+        : 'Could not load the workspace overview.'
+    );
   } finally {
     loading = false;
     if (!document.hidden) timer = setTimeout(refresh, 5000);

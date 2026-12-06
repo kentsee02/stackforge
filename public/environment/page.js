@@ -3,8 +3,13 @@ import { setText, setupI18n } from '/i18n.js';
 
 setupI18n();
 const $ = id => document.getElementById(id);
-const statuses = { available: 'Available', missing: 'Tool not found', outdated: 'Below minimum version',
-  unavailable: 'Tool could not run', unverified: 'Version unverified' };
+const statuses = {
+  available: 'Available',
+  missing: 'Tool not found',
+  outdated: 'Below minimum version',
+  unavailable: 'Tool could not run',
+  unverified: 'Version unverified'
+};
 const groups = { workspace: 'Workspace tools', toolchains: 'Project toolchains', databases: 'Database clients' };
 const platforms = { win32: 'Windows', linux: 'Linux', darwin: 'macOS' };
 let report, checking;
@@ -90,19 +95,28 @@ function toolGroup(id, name, tools) {
 
 function render() {
   if (!report) return;
-  $('environment-host').textContent = (platforms[report.platform] ?? report.platform) + ' · ' + report.architecture;
+  $('environment-host').textContent =
+    (platforms[report.platform] ?? report.platform) + ' · ' + report.architecture;
   const date = $('environment-checked');
   date.dateTime = report.checkedAt;
-  date.textContent = new Intl.DateTimeFormat(document.documentElement.lang, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(date.dateTime));
+  date.textContent = new Intl.DateTimeFormat(document.documentElement.lang, {
+    dateStyle: 'medium',
+    timeStyle: 'short'
+  }).format(new Date(date.dateTime));
   const query = $('environment-search').value.trim().toLocaleLowerCase();
   const filter = $('environment-filter').value;
-  const tools = report.tools.filter(tool => `${tool.name} ${tool.id} ${tool.path ?? ''}`.toLocaleLowerCase().includes(query) &&
-    (filter === 'all' || (tool.status === 'available') === (filter === 'available')));
+  const tools = report.tools.filter(
+    tool =>
+      `${tool.name} ${tool.id} ${tool.path ?? ''}`.toLocaleLowerCase().includes(query) &&
+      (filter === 'all' || (tool.status === 'available') === (filter === 'available'))
+  );
   $('environment-empty').hidden = tools.length > 0;
-  $('environment-groups').replaceChildren(...Object.entries(groups).flatMap(([id, name]) => {
-    const items = tools.filter(tool => tool.group === id);
-    return items.length ? [toolGroup(id, name, items)] : [];
-  }));
+  $('environment-groups').replaceChildren(
+    ...Object.entries(groups).flatMap(([id, name]) => {
+      const items = tools.filter(tool => tool.group === id);
+      return items.length ? [toolGroup(id, name, items)] : [];
+    })
+  );
   $('environment-results').hidden = false;
 }
 
@@ -116,7 +130,12 @@ async function refresh() {
     render();
     setText($('environment-message'), '');
   } catch {
-    setText($('environment-message'), report ? 'Could not refresh tools. Showing the last available results.' : 'Could not read the local environment. Try checking again.');
+    setText(
+      $('environment-message'),
+      report
+        ? 'Could not refresh tools. Showing the last available results.'
+        : 'Could not read the local environment. Try checking again.'
+    );
   } finally {
     checking = false;
     $('environment-refresh').disabled = false;

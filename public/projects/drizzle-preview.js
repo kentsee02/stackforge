@@ -15,9 +15,11 @@ const statuses = {
   'configuration-needed': 'Save a supported direct PostgreSQL URL in the displayed variable, then check again.',
   'environment-conflict': 'The connection variable has conflicting sources. Resolve them and check again.',
   'remote-target': 'Choose a local PostgreSQL URL to verify migration history.',
-  'history-conflict': 'Database history and local migration files could not be matched. Review the target before migrating.',
+  'history-conflict':
+    'Database history and local migration files could not be matched. Review the target before migrating.',
   'loopback-ambiguous': 'Both IPv4 and IPv6 are listening. Use an explicit loopback address in the database URL.',
-  'docker-unreachable': 'Open Project PostgreSQL and verify that the container is running and its port is reachable.',
+  'docker-unreachable':
+    'Open Project PostgreSQL and verify that the container is running and its port is reachable.',
   authentication: 'PostgreSQL rejected the username or password.',
   database: 'The configured PostgreSQL database is missing.',
   server: 'No server responded on this port. Start PostgreSQL and check again.',
@@ -34,9 +36,11 @@ const mysqlStatuses = {
   'remote-target': 'Choose a local MySQL URL to verify migration history.',
   'docker-unreachable': 'Open Project MySQL and verify that the container is running and its port is reachable.',
   'project-mysql-required': 'To apply these migrations, configure a project-owned MySQL database.',
-  'history-upgrade-required': 'Upgrade the legacy MySQL migration history with Drizzle before using these v1 folders.',
+  'history-upgrade-required':
+    'Upgrade the legacy MySQL migration history with Drizzle before using these v1 folders.',
   'unscoped-account': 'MySQL migrations require an account with grants restricted to the target database.',
-  'recovery-required': 'MySQL may have committed some changes. Check the target and restore a verified backup to an empty project database before retrying.',
+  'recovery-required':
+    'MySQL may have committed some changes. Check the target and restore a verified backup to an empty project database before retrying.',
   'apply-unverified': 'MySQL changes ran, but the resulting migration history could not be verified.',
   authentication: 'MySQL rejected the username or password.',
   database: 'The configured MySQL database is missing.',
@@ -49,31 +53,37 @@ const mysqlStatuses = {
 const sqliteStatuses = {
   'files-unavailable': 'The SQLite Drizzle journal or one of its SQL files could not be verified.',
   'configuration-needed': 'Choose a SQLite database file inside the project, then check again.',
-  'history-upgrade-required': 'Upgrade the legacy SQLite migration history with Drizzle before using these v1 folders.',
+  'history-upgrade-required':
+    'Upgrade the legacy SQLite migration history with Drizzle before using these v1 folders.',
   'sqlite-file-invalid': 'SQLite could not read or verify the database file.',
   'sqlite-locked': 'The SQLite database is locked. Stop the writer or retry.',
   'sqlite-runtime': 'Use Node.js 24.10 or later to apply SQLite migrations in StackForge.',
   'sqlite-sql-blocked': 'SQLite rolled back the batch because it contains unsupported migration commands.',
-  'sqlite-foreign-keys': 'SQLite rolled back the migration because the resulting data failed its foreign key check.',
+  'sqlite-foreign-keys':
+    'SQLite rolled back the migration because the resulting data failed its foreign key check.',
   'apply-failed': 'Could not apply the SQLite migrations. The batch was rolled back.',
   'apply-unverified': 'SQLite changes ran, but the resulting migration history could not be verified.'
 };
 const tursoStatuses = {
   'files-unavailable': 'The Turso Drizzle journal or one of its SQL files could not be verified.',
-  'hosted-preview': 'Save a Turso database URL and database token in the variables declared by the Drizzle configuration to check hosted history.',
+  'hosted-preview':
+    'Save a Turso database URL and database token in the variables declared by the Drizzle configuration to check hosted history.',
   'hosted-review': 'Review the Turso host and token variable before connecting to read migration history.',
-  'hosted-configuration-needed': 'The reviewed Turso connection settings are unavailable. Check the project configuration again.',
+  'hosted-configuration-needed':
+    'The reviewed Turso connection settings are unavailable. Check the project configuration again.',
   'hosted-authentication': 'Turso rejected the database token. Check the token and its access to this database.',
   'hosted-target-missing': 'The reviewed Turso database is unavailable at this hostname.',
   'hosted-unreachable': 'Could not verify Turso migration history over HTTPS.',
-  'history-upgrade-required': 'Upgrade the legacy Turso migration history with Drizzle before using these v1 folders.'
+  'history-upgrade-required':
+    'Upgrade the legacy Turso migration history with Drizzle before using these v1 folders.'
 };
 const dialectStatuses = {
   'files-unavailable': 'The Drizzle v1 migration files could not be verified.',
   'dialect-remote-target': 'Use a supported loopback target to verify this migration history.',
   'dialect-target-mismatch': 'The server does not match the selected database dialect or catalog.',
   'dialect-connection': 'Could not verify the configured Drizzle database.',
-  'history-upgrade-required': 'Upgrade the legacy migration history with Drizzle before checking these v1 folders.',
+  'history-upgrade-required':
+    'Upgrade the legacy migration history with Drizzle before checking these v1 folders.',
   authentication: 'The database rejected the configured username or password.',
   database: 'The configured database is missing.',
   server: 'No database server responded on the configured port.',
@@ -139,8 +149,11 @@ export function drizzlePreview(projectId, requirement) {
   previewRollback.className = 'secondary';
   previewRollback.disabled = true;
   setText(previewRollback, 'Preview rollback plan');
-  rollbackSettings.append(labelledMigrationControl('Target revision', revision),
-    labelledMigrationControl('Rollback SQL file relative to the project', scriptFile), previewRollback);
+  rollbackSettings.append(
+    labelledMigrationControl('Target revision', revision),
+    labelledMigrationControl('Rollback SQL file relative to the project', scriptFile),
+    previewRollback
+  );
   fields.className = 'drizzle-confirmation';
   hint.className = 'hint';
   review.className = 'drizzle-sql-review';
@@ -161,7 +174,18 @@ export function drizzlePreview(projectId, requirement) {
   form.append(range, review, risk, fields);
   setText(summary, 'Preview Drizzle migrations');
   setText(refresh, 'Check again');
-  details.append(summary, target, status, databaseChoice, cancel, files, rollbackSettings, form, refresh, checkHosted);
+  details.append(
+    summary,
+    target,
+    status,
+    databaseChoice,
+    cancel,
+    files,
+    rollbackSettings,
+    form,
+    refresh,
+    checkHosted
+  );
   let active, plan, hostedPlan;
 
   async function load(approval, selection) {
@@ -179,26 +203,52 @@ export function drizzlePreview(projectId, requirement) {
       target.hidden = true;
       files.replaceChildren();
     }
-    setText(status, approval ? selection ? 'Running the migration tool and verifying database history…' : 'Applying Drizzle migrations…' :
-      'Reading migration files and database history…');
+    setText(
+      status,
+      approval
+        ? selection
+          ? 'Running the migration tool and verifying database history…'
+          : 'Applying Drizzle migrations…'
+        : 'Reading migration files and database history…'
+    );
     try {
       const endpointName = approval ? 'database-drizzle-apply' : 'database-drizzle-preview';
-      const result = await post('/api/projects/' + projectId + '/' + endpointName,
-        { requirementId: requirement.id, ...selection, ...approval,
-          ...(!databaseChoice.hidden && databaseFile.value.trim() && { databaseFile: databaseFile.value.trim() }) },
-        approval ? 170000 : 60000, operation.signal);
+      const result = await post(
+        '/api/projects/' + projectId + '/' + endpointName,
+        {
+          requirementId: requirement.id,
+          ...selection,
+          ...approval,
+          ...(!databaseChoice.hidden && databaseFile.value.trim() && { databaseFile: databaseFile.value.trim() })
+        },
+        approval ? 170000 : 60000,
+        operation.signal
+      );
       const endpoint = result.target;
       const address = endpoint?.host && (endpoint.host.includes(':') ? '[' + endpoint.host + ']' : endpoint.host);
-      target.textContent = [result.variable, endpoint?.path ?? (address && (result.engine === 'turso' ? address : address + ':' + endpoint.port + '/' + endpoint.name)),
-        result.tokenVariable, result.history].filter(Boolean).join(' · ');
+      target.textContent = [
+        result.variable,
+        endpoint?.path ??
+          (address && (result.engine === 'turso' ? address : address + ':' + endpoint.port + '/' + endpoint.name)),
+        result.tokenVariable,
+        result.history
+      ]
+        .filter(Boolean)
+        .join(' · ');
       target.hidden = false;
       databaseChoice.hidden = !result.chooseFile;
       const mysql = result.engine === 'mysql';
       const sqlite = result.engine === 'sqlite';
       const additional = ['cockroach', 'singlestore', 'mssql'].includes(result.engine);
-      const engineStatuses = additional ? dialectStatuses : { mysql: mysqlStatuses, sqlite: sqliteStatuses, turso: tursoStatuses }[result.engine];
-      setText(status, [engineStatuses?.[result.status] || statuses[result.status], result.sources?.join(', '),
-        result.applyBlocked && 'This batch contains SQL outside the supported migration commands for this database.']);
+      const engineStatuses = additional
+        ? dialectStatuses
+        : { mysql: mysqlStatuses, sqlite: sqliteStatuses, turso: tursoStatuses }[result.engine];
+      setText(status, [
+        engineStatuses?.[result.status] || statuses[result.status],
+        result.sources?.join(', '),
+        result.applyBlocked &&
+          'This batch contains SQL outside the supported migration commands for this database.'
+      ]);
       hostedPlan = result.historyPlan;
       checkHosted.hidden = !hostedPlan;
       files.replaceChildren();
@@ -223,10 +273,16 @@ export function drizzlePreview(projectId, requirement) {
         plan = { id: result.planId, name: endpoint.name, selection };
         review.hidden = risk.hidden = !result.reviewSql;
         review.textContent = result.reviewSql ?? '';
-        setText(risk, mysql ? 'Back up the database before applying. MySQL schema changes can commit even when a later statement fails.' :
-          result.rebuild ? 'Back up the SQLite file before applying. StackForge checks copied row counts and foreign keys before committing the table rebuild.' :
-          sqlite ? 'Back up the SQLite file before applying. If the selected file is missing, StackForge will create it.' :
-          'Review the full SQL and back up this project database. The migration may change or remove existing data.');
+        setText(
+          risk,
+          mysql
+            ? 'Back up the database before applying. MySQL schema changes can commit even when a later statement fails.'
+            : result.rebuild
+              ? 'Back up the SQLite file before applying. StackForge checks copied row counts and foreign keys before committing the table rebuild.'
+              : sqlite
+                ? 'Back up the SQLite file before applying. If the selected file is missing, StackForge will create it.'
+                : 'Review the full SQL and back up this project database. The migration may change or remove existing data.'
+        );
         range.hidden = !result.toRevision;
         range.textContent = result.toRevision ? result.fromRevision + ' → ' + result.toRevision : '';
         setText(apply, selection ? 'Run reviewed rollback' : 'Apply Drizzle migrations');
@@ -235,7 +291,12 @@ export function drizzlePreview(projectId, requirement) {
         form.hidden = false;
       }
     } catch (error) {
-      setText(status, operation.signal.aborted ? 'Cancellation requested. Check database history before starting again.' : error.message);
+      setText(
+        status,
+        operation.signal.aborted
+          ? 'Cancellation requested. Check database history before starting again.'
+          : error.message
+      );
     } finally {
       refresh.hidden = false;
       rollbackSettings.disabled = false;
@@ -243,9 +304,13 @@ export function drizzlePreview(projectId, requirement) {
       active = undefined;
     }
   }
-  details.addEventListener('toggle', () => { if (details.open) void load(); });
+  details.addEventListener('toggle', () => {
+    if (details.open) void load();
+  });
   refresh.addEventListener('click', () => void load());
-  checkHosted.addEventListener('click', () => { if (hostedPlan) void load(undefined, { historyCheck: hostedPlan }); });
+  checkHosted.addEventListener('click', () => {
+    if (hostedPlan) void load(undefined, { historyCheck: hostedPlan });
+  });
   cancel.addEventListener('click', () => active?.abort());
   const updateRollback = () => {
     previewRollback.disabled = !scriptFile.value.trim();
@@ -260,13 +325,22 @@ export function drizzlePreview(projectId, requirement) {
     plan = undefined;
   });
   scriptFile.addEventListener('input', updateRollback);
-  previewRollback.addEventListener('click', () => void load(undefined, {
-    operation: 'rollback', revision: revision.value || null, scriptFile: scriptFile.value.trim()
-  }));
-  confirm.addEventListener('input', () => { apply.disabled = !plan || confirm.value !== plan.name; });
+  previewRollback.addEventListener(
+    'click',
+    () =>
+      void load(undefined, {
+        operation: 'rollback',
+        revision: revision.value || null,
+        scriptFile: scriptFile.value.trim()
+      })
+  );
+  confirm.addEventListener('input', () => {
+    apply.disabled = !plan || confirm.value !== plan.name;
+  });
   form.addEventListener('submit', event => {
     event.preventDefault();
-    if (plan && confirm.value === plan.name) void load({ planId: plan.id, confirmName: confirm.value }, plan.selection);
+    if (plan && confirm.value === plan.name)
+      void load({ planId: plan.id, confirmName: confirm.value }, plan.selection);
   });
   return details;
 }

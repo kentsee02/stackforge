@@ -60,7 +60,16 @@ function match(routes, method, pathname) {
  * @param {(res: ServerResponse, pathname: string) => Promise<boolean>} options.serveAsset
  * @returns {(req: IncomingMessage, res: ServerResponse) => Promise<unknown>}
  */
-export function createRequestHandler({ routes, token, ordinaryTimeout, archiveTimeout, ready, closing, guards, serveAsset }) {
+export function createRequestHandler({
+  routes,
+  token,
+  ordinaryTimeout,
+  archiveTimeout,
+  ready,
+  closing,
+  guards,
+  serveAsset
+}) {
   /** @param {RouteGuard[]} [names] */
   function blocked(names = []) {
     for (const name of names) {
@@ -72,16 +81,21 @@ export function createRequestHandler({ routes, token, ordinaryTimeout, archiveTi
   return async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
-    res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+    res.setHeader(
+      'Content-Security-Policy',
+      "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+    );
     const { host, origin } = req.headers;
     const validHosts = [`127.0.0.1:${req.socket.localPort}`, `localhost:${req.socket.localPort}`];
-    if (!host || !validHosts.includes(host)) return send(res, 403, { error: '只允许从本机地址访问。' });
+    if (!host || !validHosts.includes(host)) return send(res, 403, { error: 'Only local addresses are allowed.' });
     try {
       const url = new URL(req.url ?? '/', 'http://' + host);
       const { route, params } = match(routes, req.method, url.pathname);
       const context = { req, res, url, params };
-      const contentType = route?.method === 'POST' && route.input === 'stream' ? route.contentType : 'application/json';
-      const validSource = (!origin || origin === 'http://' + host) && req.headers['content-type']?.split(';')[0] === contentType;
+      const contentType =
+        route?.method === 'POST' && route.input === 'stream' ? route.contentType : 'application/json';
+      const validSource =
+        (!origin || origin === 'http://' + host) && req.headers['content-type']?.split(';')[0] === contentType;
       const authorized = validSource && req.headers['x-stackforge-token'] === token;
       const extended = authorized && route?.method === 'POST' && route.input === 'stream' && route.extendedTimeout;
       limitRequestBody(req, res, extended ? archiveTimeout : ordinaryTimeout);
@@ -90,14 +104,14 @@ export function createRequestHandler({ routes, token, ordinaryTimeout, archiveTi
       await ready();
       if (res.writableEnded || res.destroyed) return;
       if (!route) {
-        if (req.method === 'GET' && await serveAsset(res, url.pathname)) return;
-        return send(res, 404, { error: '页面不存在。' });
+        if (req.method === 'GET' && (await serveAsset(res, url.pathname))) return;
+        return send(res, 404, { error: 'Page not found.' });
       }
       if (route.method === 'GET') return await route.handle(context);
       if (!authorized) {
         // This response is sent before any write handler runs, so the client can refresh its token and retry once.
         if (validSource) res.setHeader('X-StackForge-Write-Token', 'refresh');
-        return send(res, 403, { error: '请求来源无效，请刷新本机页面后重试。' });
+        return send(res, 403, { error: 'Invalid request origin. Refresh the local page and retry.' });
       }
       if (route.input === 'stream') return await route.handle(context);
 
@@ -108,7 +122,7 @@ export function createRequestHandler({ routes, token, ordinaryTimeout, archiveTi
       let size = 0;
       for await (const chunk of req) {
         size += chunk.length;
-        if (size > 16_384) return send(res, 413, { error: '请求内容过大。' });
+        if (size > 16_384) return send(res, 413, { error: 'The request body is too large.' });
         chunks.push(chunk);
       }
       if (closing()) return send(res, 409, { error: 'StackForge is shutting down.' });
@@ -118,7 +132,9 @@ export function createRequestHandler({ routes, token, ordinaryTimeout, archiveTi
       try {
         payload = JSON.parse(Buffer.concat(chunks).toString('utf8'));
         if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new Error();
-      } catch { return send(res, 400, { error: 'Invalid JSON request.' }); }
+      } catch {
+        return send(res, 400, { error: 'Invalid JSON request.' });
+      }
       const after = blocked(route.after);
       if (after) return send(res, 409, { error: after });
       return await route.handle({ ...context, payload });

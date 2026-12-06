@@ -22,18 +22,41 @@ export function createDatabaseOperations({ removals, configWrites, projectOperat
   }
 
   function trackTransfer(project, controller, done, action) {
-    const active = { path: project.path, projectId: project.id, controller, action,
-      id: randomUUID(), startedAt: new Date().toISOString() };
-    active.done = done.finally(() => { active.finished = true; });
+    const active = {
+      path: project.path,
+      projectId: project.id,
+      controller,
+      action,
+      id: randomUUID(),
+      startedAt: new Date().toISOString()
+    };
+    active.done = done.finally(() => {
+      active.finished = true;
+    });
     transfer = active;
-    return { done: active.done, release() { if (transfer === active) transfer = undefined; } };
+    return {
+      done: active.done,
+      release() {
+        if (transfer === active) transfer = undefined;
+      }
+    };
   }
 
   async function trackWrite(project, controller, done, action, canCancel = false) {
-    databaseWrites.set(project.path, { done, controller, action, canCancel, projectId: project.id,
-      id: randomUUID(), startedAt: new Date().toISOString() });
-    try { return await done; }
-    finally { databaseWrites.delete(project.path); }
+    databaseWrites.set(project.path, {
+      done,
+      controller,
+      action,
+      canCancel,
+      projectId: project.id,
+      id: randomUUID(),
+      startedAt: new Date().toISOString()
+    });
+    try {
+      return await done;
+    } finally {
+      databaseWrites.delete(project.path);
+    }
   }
 
   async function shutdown() {
@@ -52,11 +75,20 @@ export function createDatabaseOperations({ removals, configWrites, projectOperat
   }
 
   function tasks() {
-    return [...databaseWrites.values(), transfer].filter(task => task?.action && !task.finished).map(task => {
-      const { id, projectId, action, startedAt, controller, canCancel } = task;
-      const stopping = controller.signal.aborted;
-      return { id, projectId, action, startedAt, status: stopping ? 'cancelling' : 'running', canCancel: Boolean(canCancel) && !stopping };
-    });
+    return [...databaseWrites.values(), transfer]
+      .filter(task => task?.action && !task.finished)
+      .map(task => {
+        const { id, projectId, action, startedAt, controller, canCancel } = task;
+        const stopping = controller.signal.aborted;
+        return {
+          id,
+          projectId,
+          action,
+          startedAt,
+          status: stopping ? 'cancelling' : 'running',
+          canCancel: Boolean(canCancel) && !stopping
+        };
+      });
   }
 
   function cancelTask(id) {
@@ -66,6 +98,16 @@ export function createDatabaseOperations({ removals, configWrites, projectOperat
     return true;
   }
 
-  return { transferBlocked, resourceBlocked, initializationBlocked, trackTransfer, trackWrite,
-    shutdown, operation, blocksProjectAction, tasks, cancelTask };
+  return {
+    transferBlocked,
+    resourceBlocked,
+    initializationBlocked,
+    trackTransfer,
+    trackWrite,
+    shutdown,
+    operation,
+    blocksProjectAction,
+    tasks,
+    cancelTask
+  };
 }

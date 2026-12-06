@@ -34,7 +34,7 @@ export function localTarget(host) {
 }
 
 /**
- * @param {Pick<import('../projects/project-record.mjs').ProjectRecord, 'id'>} project
+ * @param {Pick<import('../contracts/project-record.mjs').ProjectRecord, 'id'>} project
  * @param {DatabaseRequirement} requirement
  * @param {number} [port]
  * @returns {DatabaseResource | undefined}
@@ -44,21 +44,54 @@ export function databaseResource(project, requirement, port) {
   if (!Object.hasOwn(engineNames, engine)) return;
   if (requirement.variant === 'cockroach' || requirement.variant === 'singlestore') return;
   if (requirement.status === 'placeholder' || requirement.status === 'ambiguous') return;
-  const provider = kind === 'compose' ? 'docker' : path ? 'sqlite' : host && name ? localTarget(host) ? 'local' : 'remote' : undefined;
+  const provider =
+    kind === 'compose'
+      ? 'docker'
+      : path
+        ? 'sqlite'
+        : host && name
+          ? localTarget(host)
+            ? 'local'
+            : 'remote'
+          : undefined;
   if (!provider) return;
-  const serverId = provider === 'sqlite' ? undefined : provider === 'docker' ? databaseKey(provider, project.id, requirement.id) :
-    databaseKey(engine, host === 'localhost' ? '127.0.0.1' : host, requirement.port);
-  const instanceId = databaseKey(provider, serverId, provider === 'docker' ? undefined : name, path && project.id, path);
+  const serverId =
+    provider === 'sqlite'
+      ? undefined
+      : provider === 'docker'
+        ? databaseKey(provider, project.id, requirement.id)
+        : databaseKey(engine, host === 'localhost' ? '127.0.0.1' : host, requirement.port);
+  const instanceId = databaseKey(
+    provider,
+    serverId,
+    provider === 'docker' ? undefined : name,
+    path && project.id,
+    path
+  );
   return {
-    ...(serverId && { server: {
-      id: serverId, engine, provider, ...(host && { host }),
-      ...(port || requirement.port ? { port: port ?? requirement.port } : {})
-    } }),
+    ...(serverId && {
+      server: {
+        id: serverId,
+        engine,
+        provider,
+        ...(host && { host }),
+        ...(port || requirement.port ? { port: port ?? requirement.port } : {})
+      }
+    }),
     instance: {
-      id: instanceId, ...(serverId && { serverId }), engine, provider,
-      ...(name && databaseName.test(name) && { name }), ...(path && { path }),
+      id: instanceId,
+      ...(serverId && { serverId }),
+      engine,
+      provider,
+      ...(name && databaseName.test(name) && { name }),
+      ...(path && { path }),
       ownership: provider === 'local' || provider === 'remote' ? 'external' : 'unverified'
     },
-    binding: { id: databaseKey(project.id, requirement.id, instanceId), projectId: project.id, requirementId: requirement.id, instanceId }
+    binding: {
+      id: databaseKey(project.id, requirement.id, instanceId),
+      projectId: project.id,
+      requirementId: requirement.id,
+      instanceId
+    }
   };
 }

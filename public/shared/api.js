@@ -8,9 +8,14 @@ let tokenRequest;
 /** @param {Response} response @param {string} [fallback] */
 async function responseError(response, fallback) {
   const data = await response.json().catch(() => ({}));
-  return Object.assign(new Error(data?.error || fallback || 'StackForge could not complete this request. Try again.'), {
-    status: response.status, diagnostic: data?.diagnostic, data
-  });
+  return Object.assign(
+    new Error(data?.error || fallback || 'StackForge could not complete this request. Try again.'),
+    {
+      status: response.status,
+      diagnostic: data?.diagnostic,
+      data
+    }
+  );
 }
 
 /** @param {string} path @param {{ signal?: AbortSignal, timeout?: number | null, fallback?: string }} [options] */
@@ -29,10 +34,14 @@ function deadline(timeout) {
 
 async function writeToken() {
   if (token) return token;
-  tokenRequest ??= request('/api/state').then(() => {
-    if (!token) throw new Error('StackForge could not complete this request. Try again.');
-    return token;
-  }).finally(() => { tokenRequest = undefined; });
+  tokenRequest ??= request('/api/state')
+    .then(() => {
+      if (!token) throw new Error('StackForge could not complete this request. Try again.');
+      return token;
+    })
+    .finally(() => {
+      tokenRequest = undefined;
+    });
   return tokenRequest;
 }
 
@@ -43,7 +52,8 @@ async function writeToken() {
 export async function writeResponse(path, { body, headers = {}, timeout = 5000, signal } = {}) {
   // A write token is sent only to same-origin API endpoints.
   const url = new URL(path, location.origin);
-  if (url.origin !== location.origin || !url.pathname.startsWith('/api/')) throw new TypeError('Invalid local API path.');
+  if (url.origin !== location.origin || !url.pathname.startsWith('/api/'))
+    throw new TypeError('Invalid local API path.');
   async function send() {
     signal?.throwIfAborted();
     const usedToken = await writeToken();
@@ -54,7 +64,7 @@ export async function writeResponse(path, { body, headers = {}, timeout = 5000, 
       redirect: 'error',
       headers: { ...headers, 'X-StackForge-Token': usedToken },
       body,
-      signal: signal && limit ? AbortSignal.any([signal, limit]) : signal ?? limit
+      signal: signal && limit ? AbortSignal.any([signal, limit]) : (signal ?? limit)
     });
     if (response.status === 403 && token === usedToken) token = undefined;
     return response;
@@ -72,7 +82,10 @@ export async function writeResponse(path, { body, headers = {}, timeout = 5000, 
 /** @param {string} path @param {object} [data] @param {number | null} [timeout] @param {AbortSignal} [signal] */
 export async function post(path, data = {}, timeout = 5000, signal) {
   const response = await writeResponse(path, {
-    body: JSON.stringify(data), headers: { 'Content-Type': 'application/json' }, timeout, signal
+    body: JSON.stringify(data),
+    headers: { 'Content-Type': 'application/json' },
+    timeout,
+    signal
   });
   return response.json();
 }

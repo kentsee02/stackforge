@@ -1,5 +1,6 @@
 function databaseSource(database) {
-  if (database === 'sqlserver') return `from contextlib import closing
+  if (database === 'sqlserver')
+    return `from contextlib import closing
 import os
 
 import mssql_python
@@ -42,7 +43,11 @@ ${postgres ? '        options="-c statement_timeout=3000",\n' : '        read_ti
 }
 
 export function fastapiFiles({ name, database }) {
-  const driver = { postgres: 'psycopg[binary]==3.3.9', mysql: 'PyMySQL[rsa]==1.2.4', sqlserver: 'mssql-python==1.19.0' }[database];
+  const driver = {
+    postgres: 'psycopg[binary]==3.3.9',
+    mysql: 'PyMySQL[rsa]==1.2.4',
+    sqlserver: 'mssql-python==1.19.0'
+  }[database];
   const sqlite = database === 'sqlite';
   return {
     'backend/.python-version': '3.12\n',
@@ -64,19 +69,26 @@ entrypoint = "app.main:app"
     'backend/app/__init__.py': '',
     'backend/app/main.py': `${sqlite ? 'from contextlib import asynccontextmanager\n\n' : ''}from fastapi import FastAPI${database !== 'none' ? ', HTTPException\n\nfrom app.database import check_database' : ''}${sqlite ? ', initialize_database' : ''}
 
-${sqlite ? `@asynccontextmanager
+${
+  sqlite
+    ? `@asynccontextmanager
 async def lifespan(_app):
     initialize_database()
     yield
 
 
-` : ''}app = FastAPI(title="${name} API"${sqlite ? ', lifespan=lifespan' : ''})
+`
+    : ''
+}app = FastAPI(title="${name} API"${sqlite ? ', lifespan=lifespan' : ''})
 
 
 @app.get("/api/health")
 def health():
     return {"status": "ok", "message": "Hello, ${name}! The frontend and backend are connected."}
-${database === 'none' ? '' : `
+${
+  database === 'none'
+    ? ''
+    : `
 
 @app.get("/api/db")
 def database_health():
@@ -86,9 +98,11 @@ def database_health():
     except Exception as error:
         print(f"Database health check failed: {type(error).__name__}")
     raise HTTPException(status_code=503, detail="Database unavailable")
-`}`,
+`
+}`,
     ...(driver && { 'backend/app/database.py': databaseSource(database) }),
-    ...(sqlite && { 'backend/app/database.py': `from contextlib import closing
+    ...(sqlite && {
+      'backend/app/database.py': `from contextlib import closing
 from pathlib import Path
 import sqlite3
 
@@ -106,7 +120,8 @@ def initialize_database():
 def check_database():
     with closing(sqlite3.connect(DATABASE_PATH.as_uri() + "?mode=ro", uri=True, timeout=3)) as connection:
         return connection.execute("SELECT COUNT(*) FROM notes").fetchone() is not None
-` }),
+`
+    }),
     'backend/tests/test_health.py': `${sqlite ? 'from pathlib import Path\nfrom tempfile import TemporaryDirectory\n' : ''}from unittest import TestCase${sqlite ? '\nfrom unittest.mock import patch' : ''}
 
 from fastapi.testclient import TestClient
@@ -115,11 +130,15 @@ from app.main import app
 
 
 class HealthTests(TestCase):
-${sqlite ? `    def setUp(self):
+${
+  sqlite
+    ? `    def setUp(self):
         directory = self.enterContext(TemporaryDirectory())
         self.enterContext(patch("app.database.DATABASE_PATH", Path(directory) / "test.sqlite"))
 
-` : ''}    def test_health(self):
+`
+    : ''
+}    def test_health(self):
         with TestClient(app) as client:
             response = client.get("/api/health")
             self.assertEqual(response.status_code, 200)
@@ -127,13 +146,17 @@ ${sqlite ? `    def setUp(self):
             self.assertIn("${name}", response.json()["message"])
             schema = client.get("/openapi.json").json()
             self.assertIn("/api/health", schema["paths"])
-${sqlite ? `
+${
+  sqlite
+    ? `
     def test_database(self):
         with TestClient(app) as client:
             response = client.get("/api/db")
             self.assertEqual(response.status_code, 200)
             self.assertEqual(response.json(), {"status": "ok", "database": "sqlite"})
-` : ''}
+`
+    : ''
+}
 `
   };
 }

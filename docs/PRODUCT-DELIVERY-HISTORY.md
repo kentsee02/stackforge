@@ -2,6 +2,13 @@
 
 This archive preserves release work and regression notes. Current priorities are in the [product backlog](PRODUCT-BACKLOG.md). Reproducible adapter cases are in the [migration test matrix](MIGRATION-TEST-CASES.md).
 
+## v0.83.0 Full type checking, shared workspace layer, formatting, and English source keys
+
+- Enable `checkJs: true` across all backend modules under `src/` and `public/shared/api.js` (`tsconfig.check.json`), while retaining `strict: true` contract checks (`tsconfig.strict.json`) on core routing, identity, project, database, and port modules.
+- Extract shared repository scanning and folder verification into `src/workspace/` and shared record/port contracts into `src/contracts/`, eliminating direct imports from `src/projects/` inside `src/database/` and enforcing the boundary with an AST-based `scripts/check-architecture.mjs`.
+- Standardize all source code and HTML templates on English source keys enforced by `scripts/check-localization.mjs` while keeping legacy Chinese task log translation in `public/shared/messages.js`.
+- Add Prettier formatting enforcement (`npm run format`, `npm run format:check`), expand `scripts/clean-work.mjs` across historical `work/` fixtures with `--measure` and `--apply-all`, and verify all static gates with `test/platform/static-checks.test.mjs`.
+
 ## v0.82.0 Shared workspace and database workflows
 
 - Use the same sidebar and top bar across the seven workspace pages. Preserve the active navigation link, the creation page requirements, and the language selector on each page.

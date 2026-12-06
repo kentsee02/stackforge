@@ -55,7 +55,9 @@ print("ready")
 `;
 
 function preparationError(status) {
-  return Object.assign(new Error('The Alembic dependency runtime could not be prepared.'), { dependencyStatus: status });
+  return Object.assign(new Error('The Alembic dependency runtime could not be prepared.'), {
+    dependencyStatus: status
+  });
 }
 
 export async function withIsolatedAlembicRuntime({ scope, image, directory, signal, lock, verify }, execute) {
@@ -63,14 +65,40 @@ export async function withIsolatedAlembicRuntime({ scope, image, directory, sign
   const owner = randomBytes(16).toString('hex');
   const name = 'stackforge-alembic-' + owner;
   const mount = 'type=volume,src=' + name + ',dst=' + alembicDependencyPath;
-  const ownedVolume = async (options = {}) => (await cli(['volume', 'inspect', '--format',
-    '{{.Driver}} {{index .Labels "' + label + '"}}', name], options)).trim() === 'local ' + owner;
+  const ownedVolume = async (options = {}) =>
+    (
+      await cli(['volume', 'inspect', '--format', '{{.Driver}} {{index .Labels "' + label + '"}}', name], options)
+    ).trim() ===
+    'local ' + owner;
   async function ownedNetwork(options = {}) {
-    const result = (await cli(['network', 'inspect', '--format', '{{.Id}} {{.Driver}} {{.Internal}} {{.EnableIPv6}} {{index .Options "' +
-      gateway + '"}} {{index .Labels "' + label + '"}}', name], options)).trim().split(' ');
+    const result = (
+      await cli(
+        [
+          'network',
+          'inspect',
+          '--format',
+          '{{.Id}} {{.Driver}} {{.Internal}} {{.EnableIPv6}} {{index .Options "' +
+            gateway +
+            '"}} {{index .Labels "' +
+            label +
+            '"}}',
+          name
+        ],
+        options
+      )
+    )
+      .trim()
+      .split(' ');
     const [id, driver, internal, ipv6, mode, marked] = result;
-    if (/^[a-f\d]{64}$/.test(id ?? '') && driver === 'bridge' && internal === 'true' && ipv6 === 'false' &&
-        mode === 'isolated' && marked === owner) return id;
+    if (
+      /^[a-f\d]{64}$/.test(id ?? '') &&
+      driver === 'bridge' &&
+      internal === 'true' &&
+      ipv6 === 'false' &&
+      mode === 'isolated' &&
+      marked === owner
+    )
+      return id;
   }
   try {
     if (lock) {
@@ -79,11 +107,26 @@ export async function withIsolatedAlembicRuntime({ scope, image, directory, sign
         throwIfCancelled(signal);
         await cli(['volume', 'create', '--driver', 'local', '--label', label + '=' + owner, name], maintenance);
         const verifyInstall = async () => {
-          if (!await ownedVolume()) throw preparationError('dependency-install-failed');
+          if (!(await ownedVolume())) throw preparationError('dependency-install-failed');
         };
-        result = await runMigrationContainer({ cli, image, directory, signal, network: 'bridge', mounts: [mount], user: '0:0', timeout: 120000,
-          args: [], env: {}, verify: verifyInstall,
-          files: new Map([['run.py', installer], ['requirements.txt', lock.requirements], ['packages.json', JSON.stringify(lock.packages)]]) });
+        result = await runMigrationContainer({
+          cli,
+          image,
+          directory,
+          signal,
+          network: 'bridge',
+          mounts: [mount],
+          user: '0:0',
+          timeout: 120000,
+          args: [],
+          env: {},
+          verify: verifyInstall,
+          files: new Map([
+            ['run.py', installer],
+            ['requirements.txt', lock.requirements],
+            ['packages.json', JSON.stringify(lock.packages)]
+          ])
+        });
       } catch (error) {
         if (error.name === 'AbortError') throw error;
         throwIfCancelled(signal);
@@ -98,8 +141,22 @@ export async function withIsolatedAlembicRuntime({ scope, image, directory, sign
     throwIfCancelled(signal);
     let network;
     try {
-      await cli(['network', 'create', '--driver', 'bridge', '--internal', '--ipv6=false', '--opt', gateway + '=isolated',
-        '--label', label + '=' + owner, name], maintenance);
+      await cli(
+        [
+          'network',
+          'create',
+          '--driver',
+          'bridge',
+          '--internal',
+          '--ipv6=false',
+          '--opt',
+          gateway + '=isolated',
+          '--label',
+          label + '=' + owner,
+          name
+        ],
+        maintenance
+      );
       network = await ownedNetwork();
       if (!network) throw new Error();
       await cli(['network', 'connect', '--alias', databaseHost, network, container], maintenance);
@@ -108,16 +165,22 @@ export async function withIsolatedAlembicRuntime({ scope, image, directory, sign
       throwIfCancelled(signal);
       throw preparationError('dependency-network-failed');
     }
-    return await execute({ network, mounts: lock ? [mount + ',readonly'] : [], host: databaseHost,
+    return await execute({
+      network,
+      mounts: lock ? [mount + ',readonly'] : [],
+      host: databaseHost,
       async verify() {
-        if (await ownedNetwork() !== network || lock && !await ownedVolume()) throw preparationError('dependency-network-failed');
-      } });
+        if ((await ownedNetwork()) !== network || (lock && !(await ownedVolume())))
+          throw preparationError('dependency-network-failed');
+      }
+    });
   } finally {
     const network = await ownedNetwork(maintenance).catch(() => undefined);
     if (network) {
       await cli(['network', 'disconnect', '--force', network, container], maintenance).catch(() => {});
       await cli(['network', 'rm', network], maintenance).catch(() => {});
     }
-    if (lock && await ownedVolume(maintenance).catch(() => false)) await cli(['volume', 'rm', name], maintenance).catch(() => {});
+    if (lock && (await ownedVolume(maintenance).catch(() => false)))
+      await cli(['volume', 'rm', name], maintenance).catch(() => {});
   }
 }

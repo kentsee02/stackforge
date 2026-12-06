@@ -17,7 +17,10 @@ function taskRow(task) {
   setText(action, labels[task.action]);
   const link = document.createElement(task.projectMissing ? 'span' : 'a');
   link.id = 'task-link-' + task.id;
-  if (!task.projectMissing) link.href = task.jobId ? '/?job=' + encodeURIComponent(task.jobId) + '#activity' : '/projects?project=' + encodeURIComponent(task.projectId);
+  if (!task.projectMissing)
+    link.href = task.jobId
+      ? '/?job=' + encodeURIComponent(task.jobId) + '#activity'
+      : '/projects?project=' + encodeURIComponent(task.projectId);
   link.textContent = task.name;
   const time = document.createElement('time');
   time.className = 'task-time';
@@ -49,7 +52,10 @@ function taskRow(task) {
 }
 
 function renderTimes() {
-  const format = new Intl.DateTimeFormat(document.documentElement.lang, { dateStyle: 'medium', timeStyle: 'medium' });
+  const format = new Intl.DateTimeFormat(document.documentElement.lang, {
+    dateStyle: 'medium',
+    timeStyle: 'medium'
+  });
   for (const time of document.querySelectorAll('.task-time')) {
     const value = format.format(new Date(time.dateTime));
     if (time.textContent !== value) time.textContent = value;
@@ -64,7 +70,13 @@ function renderList(id, rows) {
     list.replaceChildren(...rows.map(taskRow));
     if (focused) {
       const target = $(focused);
-      const heading = $({ 'active-tasks': 'active-task-title', 'scheduled-tasks': 'scheduled-task-title', 'recent-tasks': 'task-history-title' }[id]);
+      const heading = $(
+        {
+          'active-tasks': 'active-task-title',
+          'scheduled-tasks': 'scheduled-task-title',
+          'recent-tasks': 'task-history-title'
+        }[id]
+      );
       (target && !target.disabled ? target : heading).focus();
     }
     list.dataset.key = key;
@@ -78,18 +90,36 @@ function render() {
   const { active, scheduled = [], history, limited, historyUnavailable, scheduleUnavailable } = snapshot;
   const query = $('task-search').value.trim().toLocaleLowerCase();
   const status = $('task-status').value;
-  const visible = history.filter(task => (status === 'all' || task.status === status) &&
-    (!query || [task.name, labels[task.action], translate(labels[task.action])].some(value => value?.toLocaleLowerCase().includes(query))));
+  const visible = history.filter(
+    task =>
+      (status === 'all' || task.status === status) &&
+      (!query ||
+        [task.name, labels[task.action], translate(labels[task.action])].some(value =>
+          value?.toLocaleLowerCase().includes(query)
+        ))
+  );
   renderList('active-tasks', active);
   renderList('scheduled-tasks', scheduled);
   renderList('recent-tasks', visible);
   $('active-task-empty').hidden = active.length > 0;
   $('scheduled-task-empty').hidden = scheduled.length > 0 || Boolean(scheduleUnavailable);
-  showMessage($('scheduled-task-notice'), scheduleUnavailable ? 'Scheduled task storage is temporarily unavailable.' : '');
+  showMessage(
+    $('scheduled-task-notice'),
+    scheduleUnavailable ? 'Scheduled task storage is temporarily unavailable.' : ''
+  );
   $('history-task-empty').hidden = visible.length > 0;
-  showMessage($('history-task-empty'), history.length ? 'No recent tasks match these filters.' : 'Finished tasks will appear here.');
-  showMessage($('history-task-notice'), historyUnavailable ? 'Some task history is temporarily unavailable.' :
-    limited ? 'Older records may be outside the recent activity window.' : '');
+  showMessage(
+    $('history-task-empty'),
+    history.length ? 'No recent tasks match these filters.' : 'Finished tasks will appear here.'
+  );
+  showMessage(
+    $('history-task-notice'),
+    historyUnavailable
+      ? 'Some task history is temporarily unavailable.'
+      : limited
+        ? 'Older records may be outside the recent activity window.'
+        : ''
+  );
   renderTimes();
 }
 
@@ -99,10 +129,13 @@ async function load() {
   loading = true;
   try {
     snapshot = await request('/api/tasks');
-    for (const id of pending) if (![...snapshot.active, ...(snapshot.scheduled ?? [])].some(task => task.id === id && task.canCancel)) pending.delete(id);
+    for (const id of pending)
+      if (![...snapshot.active, ...(snapshot.scheduled ?? [])].some(task => task.id === id && task.canCancel))
+        pending.delete(id);
     if (feedback === 'Loading tasks…' || feedback === 'Could not load tasks. Reconnecting…') feedback = '';
-  } catch { feedback = 'Could not load tasks. Reconnecting…'; }
-  finally {
+  } catch {
+    feedback = 'Could not load tasks. Reconnecting…';
+  } finally {
     loading = false;
     render();
     if (!document.hidden) timer = setTimeout(load, 3000);
@@ -116,8 +149,11 @@ async function cancel({ id, action }) {
   if (button) button.disabled = true;
   try {
     const result = await post('/api/tasks/cancel', { id });
-    feedback = result.cancelled ? 'Scheduled check cancelled.' : ['database-migrate', 'database-rollback'].includes(action) ?
-      'Cancellation requested. Check database history before starting again.' : 'Cancellation requested.';
+    feedback = result.cancelled
+      ? 'Scheduled check cancelled.'
+      : ['database-migrate', 'database-rollback'].includes(action)
+        ? 'Cancellation requested. Check database history before starting again.'
+        : 'Cancellation requested.';
   } catch (error) {
     pending.delete(id);
     const current = $('task-cancel-' + id);

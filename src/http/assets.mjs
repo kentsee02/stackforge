@@ -69,7 +69,10 @@ export async function serveAsset(res, pathname) {
   if (!asset) return false;
   const extension = asset.split('.').at(-1);
   const file = new URL('../../public/' + asset, import.meta.url);
-  const content = extension === 'html' ? await renderWorkspace(await readFile(file, 'utf8'), pathname, metadata.version) : await readFile(file);
+  const content =
+    extension === 'html'
+      ? await renderWorkspace(await readFile(file, 'utf8'), pathname, metadata.version)
+      : await readFile(file);
   res.writeHead(200, { 'Content-Type': contentTypes[extension], 'Cache-Control': 'no-cache' });
   res.end(content);
   return true;

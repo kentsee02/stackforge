@@ -7,7 +7,7 @@ This checklist records the v0.32.0 refactor. The [Release 1.0 maintenance backlo
 ## P0 — Baseline, project identity, and removal
 
 - [x] Record the creation, import, clone, startup, database, and removal capabilities and persisted formats from v0.32.0. See the [product baseline](PRODUCT-BASELINE-v0.32.0.md).
-- [x] Route import and clone through the same registration path. Keep verified relocation with the registry and verify clone and filesystem identity before recycling. See the [registry](../src/projects/project-registry.mjs), [clone workflow](../src/projects/project-clone.mjs), and [folder checks](../src/projects/project-folder.mjs).
+- [x] Route import and clone through the same registration path. Keep verified relocation with the registry and verify clone and filesystem identity before recycling. See the [registry](../src/projects/project-registry.mjs), [clone workflow](../src/projects/project-clone.mjs), and [folder checks](../src/workspace/project-folder.mjs).
 - [x] Give registration removal and verified recycling one project workflow. Preserve exact-name confirmation, folder identity checks, saved binding cleanup, and independent Docker volume deletion. See [project removal](../src/projects/project-removal.mjs) and [lifecycle and replacement-folder tests](../test/projects/project-runtime.test.mjs).
 - [x] Hold the same project lock during registration removal and credential cleanup. A failed vault cleanup leaves registration available for retry and releases the lock. See the [concurrent removal regression](../test/database/database-p2.test.mjs).
 
@@ -16,7 +16,7 @@ This checklist records the v0.32.0 refactor. The [Release 1.0 maintenance backlo
 - [x] Keep request authorization and server composition in the HTTP entry point. Route project and generation requests through their adapters and coordinate operations in the owning workflow. See the [HTTP entry point](../src/http/server.mjs), [project workflows](../src/projects/project-workflows.mjs), and [generation routes](../src/http/generation-routes.mjs).
 - [x] Keep binding, target, backup, and restore decisions in the database workflow. Separate Compose lifecycle operations from the HTTP paths for JSON and archive streaming. See [database workflows](../src/database/workflows.mjs), [Compose lifecycle](../src/database/docker/project-database.mjs), and [archive transport](../src/http/database-archive-routes.mjs).
 - [x] Share process shutdown and streaming secret redaction across callers. Keep creation jobs, project services, and finite operations under their respective owners. See [process helpers](../src/platform/process.mjs) and [redaction](../src/platform/log-redaction.mjs).
-- [x] Move the shared loopback port probe and command diagnostics to [ports](../src/platform/ports.mjs) and [project diagnostics](../src/projects/project-diagnostics.mjs), retaining the same probe and response keys.
+- [x] Move the shared loopback port probe and command diagnostics to [ports](../src/platform/ports.mjs) and [project diagnostics](../src/platform/project-diagnostics.mjs), retaining the same probe and response keys.
 - [x] Check static source dependencies for cycles and enforce the HTTP and platform dependency boundaries through [npm run check](../scripts/check-architecture.mjs).
 
 ## P2 — Page modules, documentation, and verification

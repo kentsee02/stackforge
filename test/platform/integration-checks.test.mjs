@@ -15,8 +15,16 @@ test('integration inspection verifies local Docker and capabilities without cont
   const checks = createIntegrationChecks({
     platform: 'linux',
     env: { DOCKER_HOST: 'ssh://private-host', DOCKER_CONTEXT: 'selected', DOCKER_CERT_PATH: '/private-cert' },
-    inspectTools: async ({ ids }) => { assert.deepEqual(ids, tools.map(tool => tool.id)); return { tools }; },
-    desktop: { capabilities: async () => ({ picker: true, folder: true, terminal: false, vscode: false, extra: 'private' }) },
+    inspectTools: async ({ ids }) => {
+      assert.deepEqual(
+        ids,
+        tools.map(tool => tool.id)
+      );
+      return { tools };
+    },
+    desktop: {
+      capabilities: async () => ({ picker: true, folder: true, terminal: false, vscode: false, extra: 'private' })
+    },
     command: async (name, args, { env }) => {
       calls.push([name, ...args]);
       if (name.endsWith('/git')) return 'unreported-identity';
@@ -38,7 +46,10 @@ test('integration inspection verifies local Docker and capabilities without cont
   assert.equal(view.git.identity, 'configured');
   assert.deepEqual(view.desktop, { picker: true, folder: true, terminal: false, vscode: false });
   assert.doesNotMatch(JSON.stringify(view), /private|\/tools\/|unreported|docker\.sock/);
-  assert.equal(calls.some(([name]) => name === 'gh' || name.endsWith('/gh')), false);
+  assert.equal(
+    calls.some(([name]) => name === 'gh' || name.endsWith('/gh')),
+    false
+  );
 });
 
 test('local Docker checks distinguish different engine states and skip unsupported endpoints', async () => {
@@ -51,10 +62,21 @@ test('local Docker checks distinguish different engine states and skip unsupport
   ];
   for (const [endpoint, output, status] of cases) {
     let dockerCalls = 0;
-    const checks = createIntegrationChecks({ platform: 'win32', env: { DOCKER_HOST: endpoint },
+    const checks = createIntegrationChecks({
+      platform: 'win32',
+      env: { DOCKER_HOST: endpoint },
       inspectTools: async () => ({ tools: tools.slice(2) }),
-      desktop: { capabilities: async () => { throw new Error('private-desktop-error'); } },
-      command: async () => { dockerCalls++; if (output instanceof Error) throw output; return output; } });
+      desktop: {
+        capabilities: async () => {
+          throw new Error('private-desktop-error');
+        }
+      },
+      command: async () => {
+        dockerCalls++;
+        if (output instanceof Error) throw output;
+        return output;
+      }
+    });
     const report = await checks.inspect();
     assert.equal(report.docker.engine.status, status);
     assert.equal(dockerCalls, status === 'non-local' ? 0 : 1);
@@ -80,7 +102,8 @@ test('GitHub verification requires the local write token and exposes only the ve
   t.after(() => new Promise(resolve => app.close(resolve)));
   const origin = 'http://127.0.0.1:' + app.address().port;
   const url = origin + '/api/integrations/github';
-  const request = headers => fetch(url, { method: 'POST', body: '{}', headers: { 'content-type': 'application/json', ...headers } });
+  const request = headers =>
+    fetch(url, { method: 'POST', body: '{}', headers: { 'content-type': 'application/json', ...headers } });
   const unauthorized = await request();
   assert.equal(unauthorized.status, 403);
   assert.equal(count, 0);

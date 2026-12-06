@@ -4,7 +4,7 @@ These checks use temporary project and workspace folders. The acceptance script 
 
 ## Reclaiming test build artifacts
 
-Run `npm run clean:work` for a read-only list of recognized generated integration runs with removable dependencies and build output. It reports file counts and logical sizes. Shut down the target run before applying cleanup. Copy its listed name into `npm run clean:work -- --apply "group/run"` to remove only the reported artifact directories for that run. Source files, reports, database files, and unrelated paths stay intact. For worktrees with linked folders, the cleaner checks the directory identities and skips links.
+Run `npm run clean:work` for a fast read-only list of recognized test runs and historical fixtures under `work/` with removable dependency and build directories (`node_modules`, `dist`, `.venv`, `target`, `bin`, `obj`). Pass `--measure` to compute file counts and logical sizes, `--apply "run"` to clean one listed run, or `--apply-all` to remove all listed artifact directories. Shut down any active run before applying cleanup. Source files, reports, database files, and unrelated paths stay intact. For worktrees with linked folders, the cleaner checks directory identities and skips links.
 
 ## FastAPI
 

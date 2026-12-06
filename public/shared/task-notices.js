@@ -1,19 +1,24 @@
 import { request } from './api.js';
 
 export const taskNoticeKey = 'stackforge.taskNotices';
-export const normalizeTaskNotice = mode => ['attention', 'all'].includes(mode) ? mode : 'off';
+export const normalizeTaskNotice = mode => (['attention', 'all'].includes(mode) ? mode : 'off');
 const cursorKey = 'stackforge.taskNoticeCursor';
 const pollInterval = 5000;
 
 export function readTaskNoticeMode() {
-  try { return normalizeTaskNotice(localStorage.getItem(taskNoticeKey)); } catch { return 'off'; }
+  try {
+    return normalizeTaskNotice(localStorage.getItem(taskNoticeKey));
+  } catch {
+    return 'off';
+  }
 }
 
 export function startTaskNotices(setText) {
   let mode, cursor, timer, polling, notice;
   function saveCursor() {
     try {
-      if (cursor) sessionStorage.setItem(cursorKey, JSON.stringify({ mode, since: cursor.since, seen: [...cursor.seen] }));
+      if (cursor)
+        sessionStorage.setItem(cursorKey, JSON.stringify({ mode, since: cursor.since, seen: [...cursor.seen] }));
       else sessionStorage.removeItem(cursorKey);
     } catch {}
   }
@@ -49,7 +54,10 @@ export function startTaskNotices(setText) {
       document.body.append(notice);
     }
     notice.hidden = false;
-    setText(notice.firstElementChild, [attention && `Tasks needing attention: ${attention}`, completed && `Successful tasks: ${completed}`]);
+    setText(notice.firstElementChild, [
+      attention && `Tasks needing attention: ${attention}`,
+      completed && `Successful tasks: ${completed}`
+    ]);
   }
   async function poll() {
     clearTimeout(timer);
@@ -59,7 +67,8 @@ export function startTaskNotices(setText) {
     try {
       const { history } = await request('/api/tasks', { timeout: 5000 });
       if (current !== cursor || document.hidden || !Array.isArray(history)) return;
-      let completed = 0, attention = 0;
+      let completed = 0,
+        attention = 0;
       for (const task of history) {
         if (typeof task.id !== 'string' || !(Date.parse(task.finishedAt) >= current.since)) continue;
         const key = task.id + '|' + task.finishedAt;
@@ -71,8 +80,9 @@ export function startTaskNotices(setText) {
       while (current.seen.size > 120) current.seen.delete(current.seen.values().next().value);
       saveCursor();
       if (completed || attention) showNotice(completed, attention);
-    } catch { /* the next foreground poll can recover */ }
-    finally {
+    } catch {
+      /* the next foreground poll can recover */
+    } finally {
       polling = false;
       if (cursor && !document.hidden) timer = setTimeout(poll, pollInterval);
     }

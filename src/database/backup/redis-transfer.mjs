@@ -5,7 +5,8 @@ import { backupLimit } from './docker-transfer.mjs';
 
 const label = 'io.stackforge.redis-restore-check';
 const limits = 'Redis backup and restore support up to 2048 keys and 32 MiB of serialized key data.';
-const unsupported = 'Redis backup and restore require core key types and an instance without function libraries or search indexes.';
+const unsupported =
+  'Redis backup and restore require core key types and an instance without function libraries or search indexes.';
 const empty = 'Redis restore requires a verified empty project instance.';
 const rdb = Buffer.from('REDIS');
 const maxKeys = 2048;
@@ -74,14 +75,16 @@ const install = `
 
 async function collectKeys(query, payload = false) {
   try {
-    if (payload) return await query(['EVAL', collect, '0', 'payload'], { binaryLimit: packetLimit + 1, timeout: 45000 });
+    if (payload)
+      return await query(['EVAL', collect, '0', 'payload'], { binaryLimit: packetLimit + 1, timeout: 45000 });
     const stdout = await query(['EVAL', collect, '0', 'inventory'], { stdoutLimit: maxKeys * 96, timeout: 45000 });
     const objects = stdout.trim().split('\n').filter(Boolean);
     if (objects.some(item => !/^[a-f\d]{40}\|[a-z-]+\|\d{1,13}$/.test(item))) throw new Error(limits);
     return { objects, count: objects.length };
   } catch (error) {
     if (error.name === 'AbortError') throw error;
-    if (error.code === 'OUTPUT_LIMIT' || /StackForge (?:key|byte|expiration) limit/.test(error.message)) throw new Error(limits);
+    if (error.code === 'OUTPUT_LIMIT' || /StackForge (?:key|byte|expiration) limit/.test(error.message))
+      throw new Error(limits);
     if (/StackForge unsupported key type/.test(error.message)) throw new Error(unsupported);
     throw new Error('Could not read the Redis key inventory.');
   }
@@ -89,16 +92,20 @@ async function collectKeys(query, payload = false) {
 
 function compareInventory(expected, actual) {
   const now = Date.now();
-  const live = rows => rows.filter(row => {
-    const deadline = Number(row.slice(row.lastIndexOf('|') + 1));
-    return deadline === 0 || deadline > now;
-  }).sort();
+  const live = rows =>
+    rows
+      .filter(row => {
+        const deadline = Number(row.slice(row.lastIndexOf('|') + 1));
+        return deadline === 0 || deadline > now;
+      })
+      .sort();
   return JSON.stringify(live(expected)) === JSON.stringify(live(actual));
 }
 
 async function verifyDataScope(query) {
   if (await query(['FUNCTION', 'LIST'])) throw new Error(unsupported);
-  if ((await query(['COMMAND', 'INFO', 'FT._LIST'])).trim() && await query(['FT._LIST'])) throw new Error(unsupported);
+  if ((await query(['COMMAND', 'INFO', 'FT._LIST'])).trim() && (await query(['FT._LIST'])))
+    throw new Error(unsupported);
 }
 
 async function isolatedRedis(cli, image, data, signal, examine) {
@@ -112,14 +119,51 @@ async function isolatedRedis(cli, image, data, signal, examine) {
       fi
       sleep 1
     done; exit 1`;
-    const id = (await cli(['run', '-d', '--pull=never', '--network', 'none', '--name', name, '--label', label + '=' + nonce,
-      '--memory', '512m', '--pids-limit', '128', '--cap-drop', 'ALL', '--user', 'redis', '--tmpfs', '/data:rw,size=96m,mode=1777',
-      '--entrypoint', 'sh', image, '-ec', launch], { timeout: 30000 })).trim();
+    const id = (
+      await cli(
+        [
+          'run',
+          '-d',
+          '--pull=never',
+          '--network',
+          'none',
+          '--name',
+          name,
+          '--label',
+          label + '=' + nonce,
+          '--memory',
+          '512m',
+          '--pids-limit',
+          '128',
+          '--cap-drop',
+          'ALL',
+          '--user',
+          'redis',
+          '--tmpfs',
+          '/data:rw,size=96m,mode=1777',
+          '--entrypoint',
+          'sh',
+          image,
+          '-ec',
+          launch
+        ],
+        { timeout: 30000 }
+      )
+    ).trim();
     if (!containerId.test(id)) throw new Error('Invalid Redis verifier container.');
-    await cli(['exec', '-i', id, 'sh', '-ec', 'umask 077; set -C; cat > /data/dump.rdb; redis-check-rdb /data/dump.rdb >/dev/null; touch /data/ready'],
-      { input: data, timeout: 45000 });
+    await cli(
+      [
+        'exec',
+        '-i',
+        id,
+        'sh',
+        '-ec',
+        'umask 077; set -C; cat > /data/dump.rdb; redis-check-rdb /data/dump.rdb >/dev/null; touch /data/ready'
+      ],
+      { input: data, timeout: 45000 }
+    );
     const query = redisCli(cli, id, false);
-    await waitForRedis(async () => await query(['PING']) === 'PONG', signal);
+    await waitForRedis(async () => (await query(['PING'])) === 'PONG', signal);
     await verifyDataScope(query);
     return await examine(query);
   } catch (error) {
@@ -127,15 +171,24 @@ async function isolatedRedis(cli, image, data, signal, examine) {
     throw new Error('The Redis backup could not be loaded and verified in isolation.');
   } finally {
     try {
-      const [id, owner] = (await cli(['container', 'inspect', '--format', '{{.Id}} {{index .Config.Labels "' + label + '"}}', name],
-        { signal: null, timeout: 10000 })).trim().split(' ');
-      if (containerId.test(id) && owner === nonce) await cli(['container', 'rm', '-fv', id], { signal: null, timeout: 30000 });
-    } catch { /* Only the identified verifier container can be removed. */ }
+      const [id, owner] = (
+        await cli(['container', 'inspect', '--format', '{{.Id}} {{index .Config.Labels "' + label + '"}}', name], {
+          signal: null,
+          timeout: 10000
+        })
+      )
+        .trim()
+        .split(' ');
+      if (containerId.test(id) && owner === nonce)
+        await cli(['container', 'rm', '-fv', id], { signal: null, timeout: 30000 });
+    } catch {
+      /* Only the identified verifier container can be removed. */
+    }
   }
 }
 
 export async function redisRestoreAllowed(cli, container) {
-  return await redisCli(cli, container)(['DBSIZE']) === '0';
+  return (await redisCli(cli, container)(['DBSIZE'])) === '0';
 }
 
 export async function redisArchiveTarget({ cli, record, verify, identity, beginWrite, signal }) {
@@ -143,30 +196,53 @@ export async function redisArchiveTarget({ cli, record, verify, identity, beginW
   const query = redisCli(cli, container);
   const image = (await cli(['container', 'inspect', '--format', '{{.Image}}', container])).trim();
   const version = /^redis_version:(8\.0\.\d+)\r?$/m.exec(await query(['INFO', 'server']))?.[1];
-  if (!/^sha256:[a-f\d]{64}$/.test(image) || !version) throw new Error('Could not verify the project Redis database.');
+  if (!/^sha256:[a-f\d]{64}$/.test(image) || !version)
+    throw new Error('Could not verify the project Redis database.');
   async function isolate(data, examine) {
-    if (!Buffer.isBuffer(data) || data.length < 9 || !data.subarray(0, rdb.length).equals(rdb) || !/^\d{4}$/.test(data.toString('ascii', 5, 9))) {
+    if (
+      !Buffer.isBuffer(data) ||
+      data.length < 9 ||
+      !data.subarray(0, rdb.length).equals(rdb) ||
+      !/^\d{4}$/.test(data.toString('ascii', 5, 9))
+    ) {
       throw new Error('The Redis RDB archive is invalid.');
     }
     return isolatedRedis(cli, image, data, signal, examine);
   }
-  return { engine: 'redis', name: record.name, version, identity, canRestore: await redisRestoreAllowed(cli, container), compareInventory,
-    check: data => isolate(data, async check => {
-      const inventory = await collectKeys(check);
-      await collectKeys(check, true);
-      return inventory;
-    }),
-    async inventory() { await verify(); return collectKeys(query); },
+  return {
+    engine: 'redis',
+    name: record.name,
+    version,
+    identity,
+    canRestore: await redisRestoreAllowed(cli, container),
+    compareInventory,
+    check: data =>
+      isolate(data, async check => {
+        const inventory = await collectKeys(check);
+        await collectKeys(check, true);
+        return inventory;
+      }),
+    async inventory() {
+      await verify();
+      return collectKeys(query);
+    },
     async export() {
       await verify();
       await verifyDataScope(query);
       await collectKeys(query);
       try {
-        if (await query(['SAVE'], { timeout: 60000 }) !== 'OK') throw new Error('Snapshot failed.');
-        return { data: await cli(['exec', container, 'cat', '/data/dump.rdb'], { binaryLimit: backupLimit, timeout: 60000 }) };
+        if ((await query(['SAVE'], { timeout: 60000 })) !== 'OK') throw new Error('Snapshot failed.');
+        return {
+          data: await cli(['exec', container, 'cat', '/data/dump.rdb'], {
+            binaryLimit: backupLimit,
+            timeout: 60000
+          })
+        };
       } catch (error) {
         if (error.name === 'AbortError' || error.code === 'OUTPUT_LIMIT') throw error;
-        throw new Error('Could not save the Redis snapshot. Check for an active snapshot or insufficient disk space and retry.');
+        throw new Error(
+          'Could not save the Redis snapshot. Check for an active snapshot or insufficient disk space and retry.'
+        );
       }
     },
     async restore(data, verifyShared) {
@@ -174,13 +250,14 @@ export async function redisArchiveTarget({ cli, record, verify, identity, beginW
       const payload = await isolate(data, check => collectKeys(check, true));
       await verifyShared();
       await verify();
-      if (!await redisRestoreAllowed(cli, container)) throw new Error(empty);
+      if (!(await redisRestoreAllowed(cli, container))) throw new Error(empty);
       if (!payload.length) return;
       throwIfCancelled(signal);
       beginWrite();
       try {
-        if (await query(['-x', 'EVAL', install, '0'], { input: payload, timeout: 60000 }) !== 'OK') throw new Error('Restore failed.');
-        if (await query(['SAVE'], { timeout: 60000 }) !== 'OK') throw new Error('Snapshot failed.');
+        if ((await query(['-x', 'EVAL', install, '0'], { input: payload, timeout: 60000 })) !== 'OK')
+          throw new Error('Restore failed.');
+        if ((await query(['SAVE'], { timeout: 60000 })) !== 'OK') throw new Error('Snapshot failed.');
       } catch {
         throw new Error('Redis could not finish or persist the restore. Inspect the target before retrying.');
       }

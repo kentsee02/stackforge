@@ -27,17 +27,40 @@ export const redisBootstrap = `
 
 export function redisCli(cli, container, owned = true) {
   const cliArgs = ['redis-cli', '-e', '--raw', '-D', '', '-s', redisSocket];
-  const command = owned ? ['sh', '-ec', `REDISCLI_AUTH="$${redisAdminPassword}" exec "$@"`, 'stackforge',
-    ...cliArgs, '--user', 'stackforge_admin'] : cliArgs;
-  return (args, options = {}) => cli(['exec', ...(options.input ? ['-i'] : []), container, ...command, ...args], options);
+  const command = owned
+    ? [
+        'sh',
+        '-ec',
+        `REDISCLI_AUTH="$${redisAdminPassword}" exec "$@"`,
+        'stackforge',
+        ...cliArgs,
+        '--user',
+        'stackforge_admin'
+      ]
+    : cliArgs;
+  return (args, options = {}) =>
+    cli(['exec', ...(options.input ? ['-i'] : []), container, ...command, ...args], options);
 }
 
 export function redisDevelopment(cli, container, record) {
   const query = redisCli(cli, container);
   async function verify() {
     try {
-      const owner = await cli(['exec', container, 'sh', '-ec', 'test -f "$1" && test ! -L "$1" && cat "$1"', 'stackforge', redisOwnerFile]);
-      if (owner !== record.key || await query(['PING']) !== 'PONG' || await query(['CONFIG', 'GET', 'databases']) !== 'databases\n1') throw new Error(changed);
+      const owner = await cli([
+        'exec',
+        container,
+        'sh',
+        '-ec',
+        'test -f "$1" && test ! -L "$1" && cat "$1"',
+        'stackforge',
+        redisOwnerFile
+      ]);
+      if (
+        owner !== record.key ||
+        (await query(['PING'])) !== 'PONG' ||
+        (await query(['CONFIG', 'GET', 'databases'])) !== 'databases\n1'
+      )
+        throw new Error(changed);
       return true;
     } catch (error) {
       if (error.name === 'AbortError') throw error;
@@ -50,9 +73,13 @@ export function redisDevelopment(cli, container, record) {
 export async function waitForRedis(probe, signal) {
   const deadline = Date.now() + 30000;
   for (;;) {
-    try { if (await probe()) return; }
-    catch (error) { if (error.name === 'AbortError') throw error; }
-    if (Date.now() >= deadline) throw new Error('Redis did not become ready. Check the Docker container and retry.');
+    try {
+      if (await probe()) return;
+    } catch (error) {
+      if (error.name === 'AbortError') throw error;
+    }
+    if (Date.now() >= deadline)
+      throw new Error('Redis did not become ready. Check the Docker container and retry.');
     await delay(400, undefined, { signal });
   }
 }

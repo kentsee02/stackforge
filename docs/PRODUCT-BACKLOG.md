@@ -9,6 +9,7 @@ Fix defects and improve maintainability within the [release boundary](../ARCHITE
 - [x] **P0.** Bound slow backup uploads, protect HTTP error responses, verify Windows Maven wrapper execution, and add clean-up and formatting rules.
 - [x] **P1.** Check core JSDoc contracts with `npm run check`, declare request handling and locks at the route, and enforce the Projects and Database dependency boundary. [Code map](CODE-MAP.md)
 - [x] **P2.** Share the browser API client and workspace layout. Split database workflows and project controls by responsibility, with one owner for operation locks and task state. [Code map](CODE-MAP.md)
+- [x] **P3.** Enforce full `src/` `checkJs: true` and strict core contract checks, extract shared `src/workspace/` and `src/contracts/` modules to eliminate `database/` to `projects/` imports, enforce English source keys with `check-localization.mjs`, add Prettier format gating, and broaden `work/` artifact cleanup. [Code map](CODE-MAP.md)
 
 ## Current priority
 

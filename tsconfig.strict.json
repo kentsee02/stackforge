@@ -1,0 +1,17 @@
+{
+  "extends": "./tsconfig.check.json",
+  "compilerOptions": {
+    "checkJs": false,
+    "strict": true
+  },
+  "include": [
+    "src/http/router.mjs",
+    "src/http/response.mjs",
+    "src/platform/project-identity.mjs",
+    "src/projects/project-record.mjs",
+    "src/database/resource-record.mjs",
+    "src/database/initialization.mjs",
+    "src/contracts/development-ports.mjs",
+    "public/shared/api.js"
+  ]
+}

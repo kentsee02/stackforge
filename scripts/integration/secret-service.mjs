@@ -14,22 +14,39 @@ assert.equal(process.platform, 'linux', 'This integration test uses GNOME Keyrin
 const root = await realpath(await mkdtemp(join(tmpdir(), 'stackforge-secret-service-')));
 const runtime = join(root, 'runtime');
 const socket = 'unix:path=' + join(runtime, 'bus');
-const env = { ...process.env, DBUS_SESSION_BUS_ADDRESS: socket, XDG_RUNTIME_DIR: runtime,
-  XDG_DATA_HOME: join(root, 'data'), XDG_CONFIG_HOME: join(root, 'config') };
+const env = {
+  ...process.env,
+  DBUS_SESSION_BUS_ADDRESS: socket,
+  XDG_RUNTIME_DIR: runtime,
+  XDG_DATA_HOME: join(root, 'data'),
+  XDG_CONFIG_HOME: join(root, 'config')
+};
 for (const name of ['DISPLAY', 'WAYLAND_DISPLAY', 'GNOME_KEYRING_CONTROL', 'GNOME_KEYRING_PID']) delete env[name];
 
-const shell = (program, args, options = {}) => run(program, args, { stdoutOnly: true, timeout: 10000, env, ...options });
+const shell = (program, args, options = {}) =>
+  run(program, args, { stdoutOnly: true, timeout: 10000, env, ...options });
 const daemons = [];
 let app;
 
 function startDaemon(program, args, options = {}) {
   const controller = new AbortController();
   let failure;
-  const task = shell(program, args, { ...options, timeout: 0, signal: controller.signal })
-    .then(() => { failure = new Error(program + ' exited before the test finished.'); }, error => { failure = error; });
+  const task = shell(program, args, { ...options, timeout: 0, signal: controller.signal }).then(
+    () => {
+      failure = new Error(program + ' exited before the test finished.');
+    },
+    error => {
+      failure = error;
+    }
+  );
   const daemon = {
-    check() { if (failure) throw failure; },
-    async stop() { controller.abort(); await task; }
+    check() {
+      if (failure) throw failure;
+    },
+    async stop() {
+      controller.abort();
+      await task;
+    }
   };
   daemons.push(daemon);
   return daemon;
@@ -45,14 +62,23 @@ async function waitFor(verify, ensureRunning) {
 }
 
 const service = '/org/freedesktop/secrets';
-const busCall = (destination, path, method, ...args) => shell('gdbus',
-  ['call', '--session', '--dest', destination, '--object-path', path, '--method', method, ...args], { timeout: 1500 });
+const busCall = (destination, path, method, ...args) =>
+  shell(
+    'gdbus',
+    ['call', '--session', '--dest', destination, '--object-path', path, '--method', method, ...args],
+    { timeout: 1500 }
+  );
 const dbus = (...args) => busCall('org.freedesktop.DBus', '/org/freedesktop/DBus', ...args);
 const keyring = (path, method, ...args) => busCall('org.freedesktop.secrets', path, method, ...args);
 const keyringInput = { input: Buffer.from(randomUUID()) };
-const startKeyring = control => startDaemon('gnome-keyring-daemon',
-  ['--foreground', '--unlock', '--components=secrets', '--control-directory=' + join(runtime, control)], keyringInput);
-const hasKeyring = async () => (await dbus('org.freedesktop.DBus.NameHasOwner', 'org.freedesktop.secrets')).trim() === '(true,)';
+const startKeyring = control =>
+  startDaemon(
+    'gnome-keyring-daemon',
+    ['--foreground', '--unlock', '--components=secrets', '--control-directory=' + join(runtime, control)],
+    keyringInput
+  );
+const hasKeyring = async () =>
+  (await dbus('org.freedesktop.DBus.NameHasOwner', 'org.freedesktop.secrets')).trim() === '(true,)';
 const unavailable = 'The operating system credential store is unavailable.';
 
 try {
@@ -64,7 +90,8 @@ try {
   const alias = await keyring(service, 'org.freedesktop.Secret.Service.ReadAlias', 'default');
   const collection = /\/org\/freedesktop\/secrets\/collection\/\w+/.exec(alias)?.[0];
   assert.ok(collection, 'The isolated keyring has a default collection.');
-  const lockState = () => keyring(collection, 'org.freedesktop.DBus.Properties.Get', 'org.freedesktop.Secret.Collection', 'Locked');
+  const lockState = () =>
+    keyring(collection, 'org.freedesktop.DBus.Properties.Get', 'org.freedesktop.Secret.Collection', 'Locked');
   assert.match(await lockState(), /<false>/);
 
   const project = join(root, 'portal');
@@ -89,10 +116,17 @@ try {
   const origin = 'http://127.0.0.1:' + app.address().port;
   const { token } = await (await fetch(origin + '/api/state')).json();
   async function request(path, payload) {
-    const response = await fetch(origin + path, payload === undefined ? undefined : {
-      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-StackForge-Token': token },
-      body: JSON.stringify(payload), signal: AbortSignal.timeout(15000)
-    });
+    const response = await fetch(
+      origin + path,
+      payload === undefined
+        ? undefined
+        : {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-StackForge-Token': token },
+            body: JSON.stringify(payload),
+            signal: AbortSignal.timeout(15000)
+          }
+    );
     const data = await response.json();
     assert.equal(JSON.stringify(data).includes(password), false);
     return { status: response.status, data };
@@ -100,8 +134,13 @@ try {
   const registration = await request('/api/projects/import', { path: project });
   assert.equal(registration.status, 201);
   const route = '/api/projects/' + registration.data.id;
-  const { data: { bindings: [binding] } } = await request(route + '/database-discovery');
-  const profile = (mode, fields) => request(route + '/database-remote-profile', { bindingId: binding.id, mode, ...fields });
+  const {
+    data: {
+      bindings: [binding]
+    }
+  } = await request(route + '/database-discovery');
+  const profile = (mode, fields) =>
+    request(route + '/database-remote-profile', { bindingId: binding.id, mode, ...fields });
   assert.equal((await profile('save', { user: 'operator', password, ca })).status, 200);
   async function recordedProfile() {
     const stored = await readFile(catalog, 'utf8');
@@ -112,7 +151,9 @@ try {
   assert.match(ref, /^[a-f0-9-]{36}$/);
   assert.equal((await profile('test')).status, 200);
   const offlineEnv = { ...env, DBUS_SESSION_BUS_ADDRESS: 'unix:path=' + join(runtime, 'absent-bus') };
-  const offline = databaseVault(vaultDir, { command: (program, args, options) => shell(program, args, { ...options, env: offlineEnv }) });
+  const offline = databaseVault(vaultDir, {
+    command: (program, args, options) => shell(program, args, { ...options, env: offlineEnv })
+  });
   await assert.rejects(offline.read(ref), { message: unavailable });
 
   await keyring(service, 'org.freedesktop.Secret.Service.Lock', "['" + collection + "']");
@@ -123,16 +164,21 @@ try {
 
   await firstKeyring.stop();
   const reopened = startKeyring('reopened-keyring');
-  await waitFor(async () => await hasKeyring() && /<false>/.test(await lockState()), reopened.check);
+  await waitFor(async () => (await hasKeyring()) && /<false>/.test(await lockState()), reopened.check);
   assert.equal((await profile('test')).status, 200);
   assert.deepEqual(await profile('remove'), { status: 200, data: { saved: false } });
   assert.equal(await recordedProfile(), undefined);
   await assert.rejects(vault.read(ref), { message: unavailable });
 
-  console.log('Verified Linux Secret Service profile persistence, lookup, locked and unavailable keyrings, and removal.');
+  console.log(
+    'Verified Linux Secret Service profile persistence, lookup, locked and unavailable keyrings, and removal.'
+  );
   if (process.argv.includes('--native-projects')) {
     const fixture = fileURLToPath(new URL('./native-project-lifecycle.mjs', import.meta.url));
-    await shell(process.execPath, [fixture], { timeout: 300000, log: (line, stream) => process[stream].write(line) });
+    await shell(process.execPath, [fixture], {
+      timeout: 300000,
+      log: (line, stream) => process[stream].write(line)
+    });
   }
 } finally {
   try {

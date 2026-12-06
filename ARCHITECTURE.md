@@ -1,6 +1,6 @@
 # StackForge Architecture & Modular Design Specification
 
-- Specification version 1.4 at StackForge v0.82.0
+- Specification version 1.5 at StackForge v0.83.0
 - Historical regression baseline [StackForge v0.32.0](docs/PRODUCT-BASELINE-v0.32.0.md)
 - Implementation map [StackForge code map](docs/CODE-MAP.md)
 - Work and verification [Architecture refactor checklist](docs/REFACTOR-CHECKLIST.md)
@@ -54,11 +54,11 @@ Composition root -> HTTP adapters, application workflows, infrastructure impleme
 
 Use focused modules and explicit dependencies where a workflow crosses a boundary. The layers describe responsibilities and dependency direction. Their names need not appear in every module's directory tree.
 
-Projects and Generation receive database capabilities from the composition root. Databases can read project identity and discovery evidence. Project operations track task state, while database workflows select and verify the actual Compose resources. Platform helpers are independent of application modules. The source dependency check enforces these directions and detects cycles.
+Projects and Generation receive database capabilities from the composition root. Shared workspace discovery and contracts (`src/workspace/` and `src/contracts/`) supply project folder identity, service inventory, and default port definitions so Databases and Projects remain mutually decoupled. Platform helpers and shared contracts are independent of application modules, and workspace scanning depends only on platform helpers and contracts. The source dependency check enforces these directions and detects cycles.
 
 HTTP route declarations identify the method, path, body handling, and applicable operation guards. The request dispatcher enforces loopback access and write authorization. Verified archive previews and restores use a bounded upload deadline. Archive handlers retain their target, staging, and transfer checks.
 
-Checked JSDoc contracts cover project records, recorded folder identities, database resource bindings, initialization plans, and HTTP dispatch. Type checking uses development dependencies and emits no files.
+Type checking (`npm run check:types`) enables `checkJs: true` across all backend modules under `src/` and `public/shared/api.js`, alongside `strict: true` JSDoc checks for core contracts covering project records, recorded folder identities, default development ports, database resource bindings, initialization plans, and HTTP dispatch. Type checking uses development dependencies and emits no files.
 
 ## 3. Module responsibilities
 
@@ -197,7 +197,8 @@ Notifications are optional and read the existing task history while a workspace 
 
 ## 4. Reusable capabilities
 
-- **Discovery** provides shared service directory and framework rules for import, clone, dependencies, startup suggestions, and checks. Database-specific discovery can consume the same project scan and interpret its own configuration. Surface unsupported or ambiguous findings and allow manual setup.
+- **Discovery** (`src/workspace/`) provides shared service directory, folder verification, and framework rules for import, clone, dependencies, startup suggestions, checks, and database discovery without coupling Databases to Projects. Surface unsupported or ambiguous findings and allow manual setup.
+- **Contracts** (`src/contracts/`) holds shared type definitions and constants (such as project records, default development ports, and SQL Server Compose constants) used across modules without application dependencies.
 - **Environment checks** share tool and prerequisite probes where they measure the same capability.
 - **Execution** shares process, cancellation, and logging primitives. Long-lived services and resumable jobs retain their own orchestration.
 - **Database workflows** reuse identity and permission checks between preview, execution, and verification. Provider commands stay in their own adapters.
@@ -216,6 +217,7 @@ Notifications are optional and read the existing task history while a workspace 
 Use the dependency direction in section 2. The root composes the dependencies and passes narrow capabilities to workflows when modules need to collaborate. A module should use the owning module's interface for reads and writes.
 
 - Projects owns registration, persistent project identity, and folder location. Generation owns creation checkpoints. Services owns the meaning of service definitions and runtime owns live process state.
+- Workspace discovery (`src/workspace/`) and shared contracts (`src/contracts/`) own folder verification, repository scanning, and cross-module data shapes; neither Projects nor Databases may import directly from the other.
 - Databases owns requirements, targets, connections, bindings, migration approvals, and database audit records. It does not own project folders or their registration.
 - Tasks and execution primitives carry out approved work. They do not decide whether a database, volume, or project can be changed.
 - Integrations and platform adapters expose tools. Their consumers decide what a workflow is allowed to request.
@@ -238,7 +240,7 @@ Separate persisted settings and records, live state, discovery observations, and
 
 The web app has seven main entry points. The launcher opens `/dashboard`, the workspace overview. `/` is **Create project**, including templates and creation task history. `/projects` is **Projects**, including import, clone, and project details. `/tasks` shows active work and recent task outcomes across projects. `/environment` checks local tools, versions and executable paths. `/integrations` shows Git, GitHub, Docker, and desktop integration status. `/settings` manages workspace preferences. Dependencies, startup, Git status, checks, and database controls are presented in the selected project. File previews describe generated output on the creation page.
 
-The server renders shared sidebar and top bar fragments before sending each page. The browser uses one API client for requests, JSON writes, and archive transfers. The client keeps the write token in page memory. When the server flags an outdated token before dispatching a write, the client refreshes it and retries once. New shared navigation labels use English catalog keys, and localization still recognizes older keys and messages.
+The server renders shared sidebar and top bar fragments before sending each page. The browser uses one API client for requests, JSON writes, and archive transfers. The client keeps the write token in page memory. When the server flags an outdated token before dispatching a write, the client refreshes it and retries once. All source code and HTML templates use English source keys enforced by `npm run check`, while `public/shared/messages.js` still translates both English keys and legacy Chinese task records.
 
 Render server capabilities and operation states with accurate labels. Keep runtime status, server reachability, database existence, connection status, and migration status distinct. Use structured results where available and localize their presentation. Preserve runtime English and Chinese switching, trusted custom commands, and exact-target confirmations.
 

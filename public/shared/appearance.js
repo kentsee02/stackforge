@@ -4,8 +4,10 @@
   const lightThemeColor = meta?.content;
   function applyTheme() {
     let preferred;
-    try { preferred = localStorage.getItem('stackforge.theme'); } catch {}
-    const dark = preferred === 'dark' || preferred === 'system' && system.matches;
+    try {
+      preferred = localStorage.getItem('stackforge.theme');
+    } catch {}
+    const dark = preferred === 'dark' || (preferred === 'system' && system.matches);
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
     if (meta) meta.content = dark ? '#151c1d' : lightThemeColor;
   }

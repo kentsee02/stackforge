@@ -7,7 +7,8 @@ setupI18n();
 const $ = id => document.getElementById(id);
 const themeKey = 'stackforge.theme';
 const themes = ['light', 'dark', 'system'];
-let state, working = false;
+let state,
+  working = false;
 
 function readTheme() {
   try {
@@ -36,24 +37,42 @@ function saveBrowserPreference({ key, value, select, eventName, feedbackId, read
 
 const theme = $('theme');
 theme.value = readTheme();
-theme.addEventListener('change', () => saveBrowserPreference({
-  key: themeKey, value: themes.includes(theme.value) ? theme.value : 'light', select: theme, eventName: 'stackforge:theme',
-  feedbackId: 'appearance-feedback', read: readTheme
-}));
+theme.addEventListener('change', () =>
+  saveBrowserPreference({
+    key: themeKey,
+    value: themes.includes(theme.value) ? theme.value : 'light',
+    select: theme,
+    eventName: 'stackforge:theme',
+    feedbackId: 'appearance-feedback',
+    read: readTheme
+  })
+);
 const mode = $('task-notice-mode');
 mode.value = readTaskNoticeMode();
-mode.addEventListener('change', () => saveBrowserPreference({
-  key: taskNoticeKey, value: normalizeTaskNotice(mode.value), select: mode, eventName: 'stackforge:task-notices',
-  feedbackId: 'notices-feedback', read: readTaskNoticeMode
-}));
+mode.addEventListener('change', () =>
+  saveBrowserPreference({
+    key: taskNoticeKey,
+    value: normalizeTaskNotice(mode.value),
+    select: mode,
+    eventName: 'stackforge:task-notices',
+    feedbackId: 'notices-feedback',
+    read: readTaskNoticeMode
+  })
+);
 window.addEventListener('storage', event => {
   if (event.key === themeKey || event.key === null) theme.value = readTheme();
   if (event.key === taskNoticeKey || event.key === null) mode.value = readTaskNoticeMode();
 });
 $('language').addEventListener('change', () => {
   let saved = false;
-  try { saved = localStorage.getItem('stackforge.language') === $('language').value; } catch {}
-  feedback('appearance-feedback', saved ? 'Preference saved in this browser.' : 'This browser could not save the preference.', !saved);
+  try {
+    saved = localStorage.getItem('stackforge.language') === $('language').value;
+  } catch {}
+  feedback(
+    'appearance-feedback',
+    saved ? 'Preference saved in this browser.' : 'This browser could not save the preference.',
+    !saved
+  );
 });
 
 const directory = $('settings-directory');
@@ -90,7 +109,9 @@ async function loadLocation() {
 }
 
 remember.addEventListener('change', updateLocationControls);
-$('settings-use-default').addEventListener('click', () => { directory.value = state.defaultDir; });
+$('settings-use-default').addEventListener('click', () => {
+  directory.value = state.defaultDir;
+});
 $('settings-location-retry').addEventListener('click', loadLocation);
 browse.addEventListener('click', async () => {
   if (working || browse.disabled) return;
@@ -98,7 +119,10 @@ browse.addEventListener('click', async () => {
   updateLocationControls();
   locationFeedback('Choose a folder in the system dialog.');
   try {
-    const payload = { initialDir: directory.value.trim() || state.defaultDir, language: document.documentElement.lang };
+    const payload = {
+      initialDir: directory.value.trim() || state.defaultDir,
+      language: document.documentElement.lang
+    };
     const { path } = await post('/api/desktop/pick-directory', payload, 610_000);
     if (path) directory.value = path;
     locationFeedback(path ? 'Folder selected. Save to use it for new projects.' : 'Folder selection cancelled.');
@@ -120,7 +144,11 @@ directoryForm.addEventListener('submit', async event => {
     const payload = { rememberDirectory: remember.checked, directory: directory.value.trim() };
     state.preferences = await post('/api/preferences', payload, 10_000);
     renderLocation();
-    locationFeedback(state.preferences.rememberDirectory ? 'Location saved on this computer.' : 'Location history cleared. This choice will not be remembered.');
+    locationFeedback(
+      state.preferences.rememberDirectory
+        ? 'Location saved on this computer.'
+        : 'Location history cleared. This choice will not be remembered.'
+    );
   } catch (error) {
     locationFeedback(error.message, true);
   } finally {
@@ -135,7 +163,8 @@ const aiSelect = $('settings-ai-model');
 const aiSave = $('settings-ai-save');
 const aiRefresh = $('settings-ai-refresh');
 const aiFeedback = (message, error) => feedback('settings-ai-feedback', message, error);
-let aiState, aiWorking = false;
+let aiState,
+  aiWorking = false;
 
 function updateAiControls() {
   aiRefresh.disabled = aiWorking;
@@ -153,7 +182,8 @@ function renderAiSettings(draft = aiState.model) {
     aiSelect.append(missing);
   }
   aiSelect.value = draft && (aiState.models.includes(draft) || draft === aiState.model) ? draft : '';
-  $('settings-ai-setup').hidden = aiState.status === 'ready' || aiState.status === 'unconfigured' && !!aiState.models.length;
+  $('settings-ai-setup').hidden =
+    aiState.status === 'ready' || (aiState.status === 'unconfigured' && !!aiState.models.length);
 }
 
 async function loadAiSettings() {
@@ -166,8 +196,14 @@ async function loadAiSettings() {
     aiState = await request('/api/ai/settings?models=1', { timeout: 12000 });
     renderAiSettings(draft);
     const { status, model } = aiState;
-    aiFeedback(status === 'ready' ? `Using local model ${model}.` : status === 'unconfigured' ? 'Choose a model, then save AI settings.' : aiConfigurationMessages[status],
-      status === 'offline' || status === 'missing');
+    aiFeedback(
+      status === 'ready'
+        ? `Using local model ${model}.`
+        : status === 'unconfigured'
+          ? 'Choose a model, then save AI settings.'
+          : aiConfigurationMessages[status],
+      status === 'offline' || status === 'missing'
+    );
   } catch {
     aiFeedback(aiConfigurationMessages.unknown, true);
   } finally {
@@ -187,9 +223,17 @@ $('settings-ai-form').addEventListener('submit', async event => {
   aiFeedback('Saving AI settings…');
   try {
     await post('/api/ai/settings', { model }, 12_000);
-    try { localStorage.setItem(aiSettingsChangeKey, crypto.randomUUID()); } catch { /* Other tabs recheck on focus. */ }
+    try {
+      localStorage.setItem(aiSettingsChangeKey, crypto.randomUUID());
+    } catch {
+      /* Other tabs recheck on focus. */
+    }
     const offline = aiState.status === 'offline';
-    aiState = { ...aiState, model, status: model ? 'ready' : offline ? 'offline' : aiState.models.length ? 'unconfigured' : 'empty' };
+    aiState = {
+      ...aiState,
+      model,
+      status: model ? 'ready' : offline ? 'offline' : aiState.models.length ? 'unconfigured' : 'empty'
+    };
     renderAiSettings();
     aiFeedback(model ? `Default AI model saved as ${model}.` : 'Local AI is off.');
   } catch (error) {

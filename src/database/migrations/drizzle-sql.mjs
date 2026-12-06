@@ -1,19 +1,30 @@
 // Recognize transactional statements emitted by Drizzle. The original file is
 // still used for the Drizzle hash.
-const token = /\s+|--[^\r\n]*|\$([a-zA-Z_][a-zA-Z_0-9]*|)\$[^]*?\$\1\$|"(?:[^"]|"")*"|'(?:[^']|'')*'|[a-zA-Z_][\w$]*|\d+(?:\.\d+)?|[;()[\],.=:+*/<>-]/gy;
+const token =
+  /\s+|--[^\r\n]*|\$([a-zA-Z_][a-zA-Z_0-9]*|)\$[^]*?\$\1\$|"(?:[^"]|"")*"|'(?:[^']|'')*'|[a-zA-Z_][\w$]*|\d+(?:\.\d+)?|[;()[\],.=:+*/<>-]/gy;
 const name = '(?:identifier|[a-z_][a-z_0-9$]*)(?: \\. (?:identifier|[a-z_][a-z_0-9$]*))?';
 const shapes = [
   new RegExp('^create table (?:if not exists )?' + name + ' \\('),
-  new RegExp('^create (?:unique )?index (?:if not exists )?' + name + ' on (?:only )?' + name + ' (?:using [a-z_]+ )?\\('),
+  new RegExp(
+    '^create (?:unique )?index (?:if not exists )?' + name + ' on (?:only )?' + name + ' (?:using [a-z_]+ )?\\('
+  ),
   new RegExp('^create type ' + name + ' as enum \\('),
   new RegExp('^create schema (?:if not exists )?' + name + '$'),
   new RegExp('^alter table (?:if exists )?(?:only )?' + name + ' add (?:column |constraint )')
 ];
-const disallowed = /\b(?:drop|truncate|copy|execute|call|grant|revoke|concurrently|replace|attach|detach|disable|enable|owner|vacuum)\b/;
-const expandedDisallowed = /\b(?:truncate|copy|execute|call|grant|revoke|concurrently|attach|detach|disable|enable|owner|vacuum)\b/;
+const disallowed =
+  /\b(?:drop|truncate|copy|execute|call|grant|revoke|concurrently|replace|attach|detach|disable|enable|owner|vacuum)\b/;
+const expandedDisallowed =
+  /\b(?:truncate|copy|execute|call|grant|revoke|concurrently|attach|detach|disable|enable|owner|vacuum)\b/;
 const expandedShapes = [
-  new RegExp('^alter table (?:if exists )?(?:only )?' + name + ' (?:drop (?:column|constraint)|alter column|rename (?:column|constraint|to)) '),
-  new RegExp('^drop (?:table|index|view|sequence|type|schema) (?:if exists )?' + name + '(?: (?:cascade|restrict))?$'),
+  new RegExp(
+    '^alter table (?:if exists )?(?:only )?' +
+      name +
+      ' (?:drop (?:column|constraint)|alter column|rename (?:column|constraint|to)) '
+  ),
+  new RegExp(
+    '^drop (?:table|index|view|sequence|type|schema) (?:if exists )?' + name + '(?: (?:cascade|restrict))?$'
+  ),
   new RegExp('^alter type ' + name + ' (?:add value|rename (?:value|to)) '),
   new RegExp('^create (?:or replace )?view ' + name + ' as select '),
   new RegExp('^create sequence (?:if not exists )?' + name + '(?: |$)'),
@@ -38,14 +49,26 @@ function supported(words, expanded) {
 export function drizzleStatements(sql, { expanded = false, allowWrapper = true } = {}) {
   const scanner = new RegExp(token);
   const statements = [];
-  let words = [], body, start = 0, depth = 0;
+  let words = [],
+    body,
+    start = 0,
+    depth = 0;
   function finish(end) {
     if (words.length) {
       // Earlier Drizzle versions wrap additive foreign keys in this exact
       // duplicate-object handler. Review the inner statement as well.
-      const wrapper = allowWrapper && words.join(' ') === 'do dollar-string' &&
-        /^\s*begin\s+(alter\s+table\b[^]+?;)\s*exception\s+when\s+duplicate_object\s+then\s+null;\s*end\s*;?\s*$/i.exec(body);
-      if (wrapper ? drizzleStatements(wrapper[1], { allowWrapper: false })?.length !== 1 : !supported(words, expanded)) return false;
+      const wrapper =
+        allowWrapper &&
+        words.join(' ') === 'do dollar-string' &&
+        /^\s*begin\s+(alter\s+table\b[^]+?;)\s*exception\s+when\s+duplicate_object\s+then\s+null;\s*end\s*;?\s*$/i.exec(
+          body
+        );
+      if (
+        wrapper
+          ? drizzleStatements(wrapper[1], { allowWrapper: false })?.length !== 1
+          : !supported(words, expanded)
+      )
+        return false;
       statements.push(sql.slice(start, end).trim());
     }
     words = [];

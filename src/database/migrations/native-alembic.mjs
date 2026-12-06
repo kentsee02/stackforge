@@ -1,7 +1,7 @@
 import { createHmac, randomBytes } from 'node:crypto';
 import { join, posix } from 'node:path';
 import { throwIfCancelled } from '../../platform/process.mjs';
-import { resolveStartup } from '../../projects/project-startup.mjs';
+import { resolveStartup } from '../../workspace/service-directories.mjs';
 import { localSession } from '../adapters/local.mjs';
 import { buildMigrationImage, runMigrationContainer } from '../docker/migration-container.mjs';
 import { alembicDependencyPath, withIsolatedAlembicRuntime } from '../docker/alembic-dependency-runtime.mjs';
@@ -18,18 +18,22 @@ const version = '1.20.1';
 const signingKey = randomBytes(32);
 const changed = 'The migration plan changed or expired. Preview it again.';
 const unsupported = 'Guided Alembic requires a verified revision graph and self-contained migration scripts.';
-const environmentUnsupported = 'Choose an Alembic environment that accepts the supplied connection and list its local Python files.';
+const environmentUnsupported =
+  'Choose an Alembic environment that accepts the supplied connection and list its local Python files.';
 const invalidHistory = 'Check the migration history and target database before preparing a write.';
 const marker = 'public.__stackforge_alembic_pending';
 const markerQuery = "SELECT to_regclass('" + marker + "') IS NOT NULL";
-const recovery = 'An interrupted Alembic migration requires recovery. Restore a verified backup to an empty project database before retrying.';
-const dockerfile = [
-  'FROM python@sha256:935c3c5b12357a7e10caa9c1e6ca5692344d97cf229832ef584be2cec9fc03df',
-  'RUN python -m pip --isolated install --no-cache-dir --only-binary=:all: alembic==' + version +
-    ' sqlalchemy==2.0.48 psycopg[binary]==3.3.3 sqlmodel==0.0.27',
-  'USER 65534:65534',
-  'ENTRYPOINT ["python", "-B", "/stackforge/run.py"]'
-].join('\n') + '\n';
+const recovery =
+  'An interrupted Alembic migration requires recovery. Restore a verified backup to an empty project database before retrying.';
+const dockerfile =
+  [
+    'FROM python@sha256:935c3c5b12357a7e10caa9c1e6ca5692344d97cf229832ef584be2cec9fc03df',
+    'RUN python -m pip --isolated install --no-cache-dir --only-binary=:all: alembic==' +
+      version +
+      ' sqlalchemy==2.0.48 psycopg[binary]==3.3.3 sqlmodel==0.0.27',
+    'USER 65534:65534',
+    'ENTRYPOINT ["python", "-B", "/stackforge/run.py"]'
+  ].join('\n') + '\n';
 const imageReference = 'stackforge-alembic-runtime:' + databaseKey(dockerfile).slice(0, 24);
 
 const runner = [
@@ -93,13 +97,15 @@ const runner = [
   '',
   'with create_engine(url, poolclass=NullPool).connect() as connection:',
   '    with connection.begin():',
-  '        connection.exec_driver_sql("SET lock_timeout = \'5s\'; SET statement_timeout = \'130s\'")',
+  "        connection.exec_driver_sql(\"SET lock_timeout = '5s'; SET statement_timeout = '130s'\")",
   '        connection.exec_driver_sql("SELECT pg_advisory_lock(hashtext(\'stackforge:alembic\'::text))")',
   '        check_target(connection, "SF_CURRENT")',
   '        if connection.exec_driver_sql(' + JSON.stringify(markerQuery) + ').scalar_one():',
   '            raise RuntimeError("Alembic recovery is required")',
   '        if nontransactional:',
-  '            connection.exec_driver_sql("CREATE TABLE ' + marker + ' (started_at timestamptz NOT NULL DEFAULT clock_timestamp())")',
+  '            connection.exec_driver_sql("CREATE TABLE ' +
+    marker +
+    ' (started_at timestamptz NOT NULL DEFAULT clock_timestamp())")',
   '        else:',
   '            migrate(connection)',
   '            check_outcome(connection)',
@@ -149,22 +155,38 @@ async function readSource(project, sourceId, scanned, signal, runtime) {
   if (!source) throw new Error(unsupported);
   const preview = await previewAlembic(project, sourceId, signal, scanned);
   const { revisions } = preview;
-  if (preview.status !== 'ready' || revisions.some(({ revision }) =>
-      revision.length > 32 || /^(?:base|head|heads)$/i.test(revision))) throw new Error(unsupported);
-  const files = new Map([['run.py', runner], ['alembic/env.py', runtime ? projectEnvironment : environment]]);
+  if (
+    preview.status !== 'ready' ||
+    revisions.some(({ revision }) => revision.length > 32 || /^(?:base|head|heads)$/i.test(revision))
+  )
+    throw new Error(unsupported);
+  const files = new Map([
+    ['run.py', runner],
+    ['alembic/env.py', runtime ? projectEnvironment : environment]
+  ]);
   const resources = [];
   if (runtime) {
     const { files: modules } = runtime;
-    if (!Array.isArray(modules) || modules.length > 24 || new Set(modules).size !== modules.length ||
-        modules.some(file => typeof file !== 'string' || file.length > 220 || !/^(?:[a-zA-Z_]\w*\/)*[a-zA-Z_]\w*\.py$/.test(file))) {
+    if (
+      !Array.isArray(modules) ||
+      modules.length > 24 ||
+      new Set(modules).size !== modules.length ||
+      modules.some(
+        file =>
+          typeof file !== 'string' || file.length > 220 || !/^(?:[a-zA-Z_]\w*\/)*[a-zA-Z_]\w*\.py$/.test(file)
+      )
+    ) {
       throw new Error(environmentUnsupported);
     }
     try {
       const prefix = source.directory === '.' ? '' : source.directory + '/';
       const env = prefix + posix.join(posix.dirname(source.versions), 'env.py');
       const text = await readMigrationFile(join(scanned.root, env), 256 * 1024);
-      if (!/\.attributes(?:\.get\s*\(\s*['"]connection['"]|\s*\[\s*['"]connection['"]\s*\])/.test(text) ||
-          /\bautocommit_block\s*\(/.test(text)) throw new Error(environmentUnsupported);
+      if (
+        !/\.attributes(?:\.get\s*\(\s*['"]connection['"]|\s*\[\s*['"]connection['"]\s*\])/.test(text) ||
+        /\bautocommit_block\s*\(/.test(text)
+      )
+        throw new Error(environmentUnsupported);
       files.set('alembic/project_env.py', text);
       resources.push(env);
       for (const file of modules) {
@@ -193,7 +215,14 @@ async function readSource(project, sourceId, scanned, signal, runtime) {
       files.set('alembic/versions/' + filename, text);
     }
     const config = await readMigrationFile(join(scanned.root, source.source), 64 * 1024);
-    return { revisions, heads: preview.heads, files, resources, directory: source.directory, fingerprint: databaseKey(source, config, [...files]) };
+    return {
+      revisions,
+      heads: 'heads' in preview ? preview.heads : [],
+      files,
+      resources,
+      directory: source.directory,
+      fingerprint: databaseKey(source, config, [...files])
+    };
   } catch (error) {
     if (error.name === 'AbortError') throw error;
     throw new Error(unsupported);
@@ -203,12 +232,22 @@ async function readSource(project, sourceId, scanned, signal, runtime) {
 function selectedRevision(source, state, operation, requested) {
   const { revisions, heads } = source;
   const graph = new Map(revisions.map(item => [item.revision, item]));
-  if (operation === 'rollback' && !state.heads.length) throw new Error('There are no eligible migrations for this operation.');
+  if (operation === 'rollback' && !state.heads.length)
+    throw new Error('There are no eligible migrations for this operation.');
   const previous = state.heads.length === 1 && graph.get(state.heads[0]).parents;
-  const selected = requested ?? (operation === 'apply' ? heads.length === 1 ? heads[0] : 'heads' :
-    previous && previous.length <= 1 ? previous[0] ?? 'base' : undefined);
-  if (!selected && operation === 'rollback') throw new Error('Choose an explicit rollback revision for a branched Alembic history.');
-  if (selected !== 'base' && selected !== 'heads' && !graph.has(selected)) throw new Error('Choose a revision in the requested migration direction.');
+  const selected =
+    requested ??
+    (operation === 'apply'
+      ? heads.length === 1
+        ? heads[0]
+        : 'heads'
+      : previous && previous.length <= 1
+        ? (previous[0] ?? 'base')
+        : undefined);
+  if (!selected && operation === 'rollback')
+    throw new Error('Choose an explicit rollback revision for a branched Alembic history.');
+  if (selected !== 'base' && selected !== 'heads' && !graph.has(selected))
+    throw new Error('Choose a revision in the requested migration direction.');
   return selected;
 }
 
@@ -226,14 +265,24 @@ function revisionPlan(source, state, operation, selected) {
   const current = new Set(state.revisions.filter(item => item.state === 'applied').map(item => item.revision));
   const apply = operation === 'apply';
   const [from, to] = apply ? [current, desired] : [desired, current];
-  if (from.size >= to.size || [...from].some(id => !to.has(id))) throw new Error('Choose a revision in the requested migration direction.');
+  if (from.size >= to.size || [...from].some(id => !to.has(id)))
+    throw new Error('Choose a revision in the requested migration direction.');
   const range = revisions.filter(item => to.has(item.revision) && !from.has(item.revision));
   return { expected, range: apply ? range : range.reverse() };
 }
 
-export async function nativeAlembicMigration({ project, payload, target, client, signal, directory, verifyShared }) {
+export async function nativeAlembicMigration({
+  project,
+  payload,
+  target,
+  client,
+  signal,
+  directory,
+  verifyShared
+}) {
   const { mode, operation, sourceId } = payload;
-  if (!['preview', 'execute'].includes(mode) || !['apply', 'rollback'].includes(operation)) throw new Error(unsupported);
+  if (!['preview', 'execute'].includes(mode) || !['apply', 'rollback'].includes(operation))
+    throw new Error(unsupported);
   const runtime = payload.projectEnvironment === true ? { files: payload.runtimeFiles ?? [] } : undefined;
   const scanned = await discoverDatabases(project, { includeMigrations: true });
   const source = await readSource(project, sourceId, scanned, signal, runtime);
@@ -247,23 +296,53 @@ export async function nativeAlembicMigration({ project, payload, target, client,
   const interrupted = async () => (await session.query(markerQuery + ';', target.name)).trim() === 't';
   if (await interrupted()) throw new Error(recovery);
   const readIdentity = () => migrationDatabaseIdentity(session, target.name, history, 'alembic');
-  const compare = () => compareAlembicHistory({ revisions, history, selection: target, credentials, resolveClient: async () => client,
-    signal, includeFingerprint: true });
+  const compare = () =>
+    compareAlembicHistory({
+      revisions,
+      history,
+      selection: target,
+      credentials,
+      resolveClient: async () => client,
+      signal,
+      includeFingerprint: true
+    });
   const before = await readIdentity();
   const state = await compare();
-  if (!['current', 'pending'].includes(state.status) || !state.heads.length && before.populated) {
+  if (!['current', 'pending'].includes(state.status) || (!state.heads.length && before.populated)) {
     throw new Error(invalidHistory);
   }
   const selected = selectedRevision(source, state, operation, payload.revision);
   const crossBranch = revisions.some(item => item.dependencies.length);
   const localPlan = crossBranch ? undefined : revisionPlan(source, state, operation, selected);
-  const image = await buildMigrationImage({ ...scope, reference: imageReference, dockerfile, allowBuild: mode === 'preview', directory });
-  if (!image) throw new Error(changed);
-  const { expected, range } = localPlan ?? await planAlembicDependencies({
-    revisions, heads: state.heads, operation, selected, scope, image, directory, signal
+  const image = await buildMigrationImage({
+    ...scope,
+    reference: imageReference,
+    dockerfile,
+    allowBuild: mode === 'preview',
+    directory
   });
-  const nontransactional = range.some(({ file }) => /\bautocommit_block\s*\(/.test(source.files.get('alembic/versions/' + posix.basename(file))));
-  if (operation === 'rollback' && range.some(row => !/^def downgrade\s*\(/m.test(source.files.get('alembic/versions/' + posix.basename(row.file))))) {
+  if (!image) throw new Error(changed);
+  const { expected, range } =
+    localPlan ??
+    (await planAlembicDependencies({
+      revisions,
+      heads: state.heads,
+      operation,
+      selected,
+      scope,
+      image,
+      directory,
+      signal
+    }));
+  const nontransactional = range.some(({ file }) =>
+    /\bautocommit_block\s*\(/.test(source.files.get('alembic/versions/' + posix.basename(file)))
+  );
+  if (
+    operation === 'rollback' &&
+    range.some(
+      row => !/^def downgrade\s*\(/m.test(source.files.get('alembic/versions/' + posix.basename(row.file)))
+    )
+  ) {
     throw new Error('A selected Alembic revision does not declare a downgrade.');
   }
   const reviewedRange = range.map(item => item.revision).sort();
@@ -275,68 +354,143 @@ export async function nativeAlembicMigration({ project, payload, target, client,
       else reviewedGraph[dependency].push(row.revision);
     }
   }
-  const expires = mode === 'preview' ? String(Date.now() + 300000) : /^(\d{13})\.[a-f\d]{64}$/.exec(payload.planId ?? '')?.[1];
-  const signature = createHmac('sha256', signingKey).update(JSON.stringify([
-    expires, project.id, scanned.identity, sourceId, source.fingerprint, operation, selected,
-    target, scope.container, image, history, before, state.fingerprint, expected, reviewedRange, lock?.fingerprint, nontransactional
-  ])).digest('hex');
+  const expires =
+    mode === 'preview' ? String(Date.now() + 300000) : /^(\d{13})\.[a-f\d]{64}$/.exec(payload.planId ?? '')?.[1];
+  const signature = createHmac('sha256', signingKey)
+    .update(
+      JSON.stringify([
+        expires,
+        project.id,
+        scanned.identity,
+        sourceId,
+        source.fingerprint,
+        operation,
+        selected,
+        target,
+        scope.container,
+        image,
+        history,
+        before,
+        state.fingerprint,
+        expected,
+        reviewedRange,
+        lock?.fingerprint,
+        nontransactional
+      ])
+    )
+    .digest('hex');
   const planId = expires + '.' + signature;
-  const plan = { target, history, tool: 'Alembic', version, directory: source.directory,
+  const plan = {
+    target,
+    history,
+    tool: 'Alembic',
+    version,
+    directory: source.directory,
     ...(source.resources.length && { resources: source.resources }),
     ...(lock && { dependencyLock: lock.path, packages: lock.packages }),
     ...(nontransactional && { nontransactional: true }),
-    fromRevision: state.heads.join(', ') || 'base', toRevision: selected, ...(crossBranch && { expectedHeads: expected }),
-    migrations: range.map(({ file, revision }) => ({ file, revision })) };
+    fromRevision: state.heads.join(', ') || 'base',
+    toRevision: selected,
+    ...(crossBranch && { expectedHeads: expected }),
+    migrations: range.map(({ file, revision }) => ({ file, revision }))
+  };
   if (mode === 'preview') return { status: 'planned', planId, ...plan };
-  if (!expires || Number(expires) <= Date.now() || payload.planId !== planId || payload.confirmName !== target.name) throw new Error(changed);
-  if (nontransactional && payload.acceptPartialCommit !== true) throw new Error('Confirm that you have a verified backup before running the nontransactional migration.');
+  if (
+    !expires ||
+    Number(expires) <= Date.now() ||
+    payload.planId !== planId ||
+    payload.confirmName !== target.name
+  )
+    throw new Error(changed);
+  if (nontransactional && payload.acceptPartialCommit !== true)
+    throw new Error('Confirm that you have a verified backup before running the nontransactional migration.');
   await verifyShared(target);
   const verifyInputs = async () => {
     const latest = await discoverDatabases(project, { includeMigrations: true });
-    if ((await readSource(project, sourceId, latest, signal, runtime)).fingerprint !== source.fingerprint ||
-        (await readAlembicDependencyLock(latest.root, payload.dependencyLock))?.fingerprint !== lock?.fingerprint ||
-        Number(expires) <= Date.now()) throw new Error(changed);
+    if (
+      (await readSource(project, sourceId, latest, signal, runtime)).fingerprint !== source.fingerprint ||
+      (await readAlembicDependencyLock(latest.root, payload.dependencyLock))?.fingerprint !== lock?.fingerprint ||
+      Number(expires) <= Date.now()
+    )
+      throw new Error(changed);
     await resolveStartup(project, [], scanned.identity);
   };
   const verifyDatabase = async () => {
     await scope.verify();
     if (await interrupted()) throw new Error(recovery);
-    if (databaseKey(await readIdentity()) !== databaseKey(before) || (await compare()).fingerprint !== state.fingerprint) throw new Error(changed);
+    if (
+      databaseKey(await readIdentity()) !== databaseKey(before) ||
+      (await compare()).fingerprint !== state.fingerprint
+    )
+      throw new Error(changed);
   };
   await verifyInputs();
   const application = 'stackforge_migration_' + randomBytes(12).toString('hex');
   const checkRange = crossBranch || nontransactional;
-  const files = checkRange ? new Map([...source.files, ['reviewed-graph.json', JSON.stringify(reviewedGraph)]]) : source.files;
-  const execute = dependencies => runMigrationContainer({ ...scope, image, args: [operation, selected], files, directory, signal,
-    network: dependencies?.network, mounts: dependencies?.mounts,
-    env: { SF_USER: credentials.user, SF_PASSWORD: credentials.password, SF_PORT: String(scope.port), SF_DATABASE: target.name,
-      SF_APPLICATION: application, SF_SCHEMA: history.schema, SF_TABLE: history.table,
-      SF_TARGET: JSON.stringify([target.name, before.startedAt, before.oid]), SF_CURRENT: JSON.stringify(state.heads), SF_EXPECTED: JSON.stringify(expected),
-      ...(checkRange && { SF_CHECK_RANGE: '1', PYTHONHASHSEED: '0' }),
-      ...(dependencies && { SF_HOST: dependencies.host }),
-      ...(lock && { SF_LOCKED_DEPENDENCIES: '1' }), ...(nontransactional && { SF_NONTRANSACTIONAL: '1' }) },
-    cancel: () => scope.cancel(application),
-    async verify() {
-      await dependencies?.verify();
-      await verifyDatabase();
-    }
-  });
+  const files = checkRange
+    ? new Map([...source.files, ['reviewed-graph.json', JSON.stringify(reviewedGraph)]])
+    : source.files;
+  const execute = dependencies =>
+    runMigrationContainer({
+      ...scope,
+      image,
+      args: [operation, selected],
+      files,
+      directory,
+      signal,
+      network: dependencies?.network,
+      mounts: dependencies?.mounts,
+      env: {
+        SF_USER: credentials.user,
+        SF_PASSWORD: credentials.password,
+        SF_PORT: String(scope.port),
+        SF_DATABASE: target.name,
+        SF_APPLICATION: application,
+        SF_SCHEMA: history.schema,
+        SF_TABLE: history.table,
+        SF_TARGET: JSON.stringify([target.name, before.startedAt, before.oid]),
+        SF_CURRENT: JSON.stringify(state.heads),
+        SF_EXPECTED: JSON.stringify(expected),
+        ...(checkRange && { SF_CHECK_RANGE: '1', PYTHONHASHSEED: '0' }),
+        ...(dependencies && { SF_HOST: dependencies.host }),
+        ...(lock && { SF_LOCKED_DEPENDENCIES: '1' }),
+        ...(nontransactional && { SF_NONTRANSACTIONAL: '1' })
+      },
+      cancel: () => scope.cancel(application),
+      async verify() {
+        await dependencies?.verify();
+        await verifyDatabase();
+      }
+    });
   try {
     if (lock || nontransactional) {
-      await withIsolatedAlembicRuntime({ scope, image, directory, signal, lock, async verify() {
-        await verifyInputs();
-        await verifyShared(target);
-        await verifyDatabase();
-      } }, execute);
+      await withIsolatedAlembicRuntime(
+        {
+          scope,
+          image,
+          directory,
+          signal,
+          lock,
+          async verify() {
+            await verifyInputs();
+            await verifyShared(target);
+            await verifyDatabase();
+          }
+        },
+        execute
+      );
     } else await execute();
   } catch (error) {
     if (error.name === 'AbortError' || error.message === changed || error.message === recovery) throw error;
-    if (nontransactional && await interrupted().catch(() => true)) return { status: 'execution-partial' };
+    if (nontransactional && (await interrupted().catch(() => true))) return { status: 'execution-partial' };
     return { status: error.dependencyStatus ?? 'execution-failed' };
   }
   try {
     const currentState = await compare();
-    if ((await readIdentity()).id !== before.id || JSON.stringify(currentState.heads) !== JSON.stringify(expected)) {
+    if (
+      (await readIdentity()).id !== before.id ||
+      JSON.stringify(currentState.heads) !== JSON.stringify(expected)
+    ) {
       return { status: 'execution-unverified' };
     }
   } catch (error) {

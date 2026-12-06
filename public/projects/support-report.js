@@ -10,27 +10,48 @@ export function createSupportReportPanel({ $, selectedProject, followAction }) {
   const startupButton = $('startup-diagnostic-report');
   const installButton = $('install-diagnostic-report');
   let active;
-  const ai = localAi($('diagnostic-ai'), 'diagnosis', () => active?.reviewId && { reviewId: active.reviewId }, (result, advice) => {
-    const summary = aiElement('p');
-    summary.textContent = advice.summary;
-    result.append(summary);
-    for (const [title, items] of [['Evidence', advice.evidence], ['Still to check', advice.questions]]) {
-      if (!items.length) continue;
-      const list = aiElement('ul');
-      for (const item of items) { const row = aiElement('li'); row.textContent = item; list.append(row); }
-      result.append(aiElement('h4', title), list);
+  const ai = localAi(
+    $('diagnostic-ai'),
+    'diagnosis',
+    () => active?.reviewId && { reviewId: active.reviewId },
+    (result, advice) => {
+      const summary = aiElement('p');
+      summary.textContent = advice.summary;
+      result.append(summary);
+      for (const [title, items] of [
+        ['Evidence', advice.evidence],
+        ['Still to check', advice.questions]
+      ]) {
+        if (!items.length) continue;
+        const list = aiElement('ul');
+        for (const item of items) {
+          const row = aiElement('li');
+          row.textContent = item;
+          list.append(row);
+        }
+        result.append(aiElement('h4', title), list);
+      }
+      const labels = {
+        database: 'Review database configuration',
+        ports: 'Review development ports',
+        environment: 'Open environment',
+        startup: 'Review startup configuration',
+        dependencies: 'Review dependency plan',
+        preflight: 'Review startup checks'
+      };
+      const actions = aiElement('div', undefined, 'ai-controls');
+      for (const id of advice.actions) {
+        const button = aiElement('button', labels[id], 'text-button');
+        button.type = 'button';
+        button.addEventListener('click', () => {
+          dialog.close();
+          void followAction(id);
+        });
+        actions.append(button);
+      }
+      result.append(actions);
     }
-    const labels = { database: 'Review database configuration', ports: 'Review development ports',
-      environment: 'Open environment', startup: 'Review startup configuration', dependencies: 'Review dependency plan', preflight: 'Review startup checks' };
-    const actions = aiElement('div', undefined, 'ai-controls');
-    for (const id of advice.actions) {
-      const button = aiElement('button', labels[id], 'text-button');
-      button.type = 'button';
-      button.addEventListener('click', () => { dialog.close(); void followAction(id); });
-      actions.append(button);
-    }
-    result.append(actions);
-  });
+  );
 
   async function open(source) {
     const project = selectedProject();
@@ -44,7 +65,12 @@ export function createSupportReportPanel({ $, selectedProject, followAction }) {
     setText(status, 'Preparing diagnostic report…');
     dialog.showModal();
     try {
-      const { report, aiReview } = await post('/api/projects/' + encodeURIComponent(project.id) + '/diagnostic-report', { source }, 30000, controller.signal);
+      const { report, aiReview } = await post(
+        '/api/projects/' + encodeURIComponent(project.id) + '/diagnostic-report',
+        { source },
+        30000,
+        controller.signal
+      );
       if (controller.signal.aborted || !dialog.open) return;
       preview.textContent = report;
       active.reviewId = aiReview;
@@ -52,7 +78,8 @@ export function createSupportReportPanel({ $, selectedProject, followAction }) {
       preview.hidden = download.disabled = false;
       setText(status, '');
     } catch {
-      if (!controller.signal.aborted) setText(status, 'Could not prepare the report. Close this window and try again.');
+      if (!controller.signal.aborted)
+        setText(status, 'Could not prepare the report. Close this window and try again.');
     }
   }
 

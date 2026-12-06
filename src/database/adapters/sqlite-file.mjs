@@ -22,7 +22,11 @@ export function sqliteFileState(file) {
   const [main, wal, shm, journal] = files;
   // Opening an idle WAL database for reading can leave an empty WAL file.
   const walRevision = wal?.size ? revision(wal) : undefined;
-  return { main, files, identity: JSON.stringify([signatures(directory), main && signatures(main)]),
+  return {
+    main,
+    files,
+    identity: JSON.stringify([signatures(directory), main && signatures(main)]),
     revision: JSON.stringify([revision(main), walRevision, revision(journal)]),
-    orphaned: !main && Boolean(wal || shm || journal) };
+    orphaned: !main && Boolean(wal || shm || journal)
+  };
 }

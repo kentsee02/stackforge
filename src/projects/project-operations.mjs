@@ -2,14 +2,29 @@ import { lstat, realpath } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { hasNodeBackend } from '../generation/catalog.mjs';
-import { installMavenDependencies, installNodeDependencies, installUvDependencies, maven, npm, restoreDotnetDependencies, run, throwIfCancelled } from '../platform/process.mjs';
-import { projectPathKey } from './project-config.mjs';
-import { commandDiagnostic, pnpmBuildPackages } from './project-diagnostics.mjs';
+import {
+  installMavenDependencies,
+  installNodeDependencies,
+  installUvDependencies,
+  maven,
+  npm,
+  restoreDotnetDependencies,
+  run,
+  throwIfCancelled
+} from '../platform/process.mjs';
+import { projectPathKey } from '../platform/paths.mjs';
+import { commandDiagnostic, pnpmBuildPackages } from '../platform/project-diagnostics.mjs';
 import { directoryIdentity } from '../platform/project-identity.mjs';
-import { inspectRecordedProject } from './project-folder.mjs';
-import { checkChanged, prepareProjectCheck, projectCheckId, projectChecks, projectGitStatus } from './project-tools.mjs';
+import { inspectRecordedProject } from '../workspace/project-folder.mjs';
+import {
+  checkChanged,
+  prepareProjectCheck,
+  projectCheckId,
+  projectChecks,
+  projectGitStatus
+} from './project-tools.mjs';
 import { addProjectLogSecrets, databaseRedactor, redactedProcessOutput } from '../platform/log-redaction.mjs';
-import { resolveStartup } from './project-startup.mjs';
+import { resolveStartup } from '../workspace/service-directories.mjs';
 import { detectDependencyPlan } from './dependency-plan.mjs';
 
 const logLimit = 64 * 1024;
@@ -30,42 +45,91 @@ export class ProjectOperations {
     const entry = this.projects.get(projectPathKey(project.path));
     if (!entry) return {};
     const result = { operation: entry.active?.kind };
-    if (includeLogs) for (const kind of ['dependencies', 'databaseTask', 'checkTask']) {
-      const task = entry[kind];
-      if (task) result[kind] = { status: task.status, phase: task.phase, log: task.log, error: task.error, diagnostic: task.diagnostic,
-        ...(kind === 'dependencies' && { startedAt: task.startedAt }),
-        ...(task.buildApproval && { buildApproval: task.buildApproval }) };
-    }
+    if (includeLogs)
+      for (const kind of ['dependencies', 'databaseTask', 'checkTask']) {
+        const task = entry[kind];
+        if (task)
+          result[kind] = {
+            status: task.status,
+            phase: task.phase,
+            log: task.log,
+            error: task.error,
+            diagnostic: task.diagnostic,
+            ...(kind === 'dependencies' && { startedAt: task.startedAt }),
+            ...(task.buildApproval && { buildApproval: task.buildApproval })
+          };
+      }
     return result;
   }
 
   buildApprovalTarget(project) {
     const task = this.projects.get(projectPathKey(project.path))?.dependencies;
-    if (task?.status === 'failed' && task.projectId === project.id && task.buildApproval) return task.installTarget;
+    if (task?.status === 'failed' && task.projectId === project.id && task.buildApproval)
+      return task.installTarget;
   }
 
-  start(project, action, { checkId, approval, taskId, installPlanId, activity = action, runDatabase, record, prepare } = {}) {
+  /**
+   * @param {import('../contracts/project-record.mjs').ProjectRecord} project
+   * @param {string} action
+   * @param {object} [options]
+   * @param {string} [options.checkId]
+   * @param {Awaited<ReturnType<typeof prepareProjectCheck>>['approval']} [options.approval]
+   * @param {string} [options.taskId]
+   * @param {string} [options.installPlanId]
+   * @param {string} [options.activity]
+   * @param {(options: { signal: AbortSignal, log: (chunk: string) => void }) => Promise<unknown>} [options.runDatabase]
+   * @param {(outcome: string, startedAt: string, error?: string) => void | Promise<void>} [options.record]
+   * @param {{ write?: (signal: AbortSignal) => Promise<unknown>, start: (options: { signal: AbortSignal }) => Promise<unknown> }} [options.prepare]
+   */
+  start(
+    project,
+    action,
+    { checkId, approval, taskId, installPlanId, activity = action, runDatabase, record, prepare } = {}
+  ) {
     if (this.closing) throw new Error('StackForge is shutting down.');
     const key = projectPathKey(project.path);
     const entry = this.projects.get(key) ?? {};
     if (entry.active) throw new Error('Wait for the current project operation to finish.');
-    const kind = action === 'install' || action === 'prepare' ? 'dependencies' : action === 'run-check' ? 'checkTask' : 'databaseTask';
+    const kind =
+      action === 'install' || action === 'prepare'
+        ? 'dependencies'
+        : action === 'run-check'
+          ? 'checkTask'
+          : 'databaseTask';
     if (kind === 'checkTask' && (typeof checkId !== 'string' || !projectCheckId.test(checkId))) {
       throw new Error('Choose an available project check.');
     }
     const controller = new AbortController();
-    const task = { id: taskId ?? randomUUID(), action: activity, startedAt: new Date().toISOString(), kind,
-      phase: kind === 'checkTask' ? checkId : action, status: 'running', controller, log: '', projectId: project.id };
+    const task = {
+      id: taskId ?? randomUUID(),
+      action: activity,
+      startedAt: new Date().toISOString(),
+      kind,
+      phase: kind === 'checkTask' ? checkId : action,
+      status: 'running',
+      controller,
+      log: '',
+      projectId: project.id
+    };
     entry.active = entry[kind] = task;
     this.projects.set(key, entry);
-    const append = chunk => { task.log = (task.log + chunk).slice(-logLimit); };
+    const append = chunk => {
+      task.log = (task.log + chunk).slice(-logLimit);
+    };
     const redact = databaseRedactor(process.env);
     const output = redactedProcessOutput(append, redact);
-    const options = { signal: controller.signal, log: output.write,
-      addDatabaseSecrets: redact.add, loadLogSecrets: directory => addProjectLogSecrets(redact, directory) };
+    const options = {
+      signal: controller.signal,
+      log: output.write,
+      addDatabaseSecrets: redact.add,
+      loadLogSecrets: directory => addProjectLogSecrets(redact, directory)
+    };
     const work = {
       dependencies: async () => {
-        if (project.unmanaged) return installPlanId ? this.installDetectedDependencies(project, task, options, installPlanId) : this.installConfiguredDependencies(project, task, options);
+        if (project.unmanaged)
+          return installPlanId
+            ? this.installDetectedDependencies(project, task, options, installPlanId)
+            : this.installConfiguredDependencies(project, task, options);
         if (prepare?.write) {
           await prepare.write(options.signal);
           await options.loadLogSecrets(project.path);
@@ -82,31 +146,40 @@ export class ProjectOperations {
       checkTask: () => this.runCheck(project, checkId, options, approval)
     };
     let outcome = 'succeeded';
-    task.done = options.loadLogSecrets(project.path).then(() => work[kind]())
-      .then(() => { if (kind === 'dependencies') throwIfCancelled(controller.signal); })
+    task.done = options
+      .loadLogSecrets(project.path)
+      .then(() => work[kind]())
+      .then(() => {
+        if (kind === 'dependencies') throwIfCancelled(controller.signal);
+      })
       .catch(error => {
         outcome = error.name === 'AbortError' ? 'cancelled' : 'failed';
         if (outcome === 'failed') {
           const message = redact.text(error.message);
-          task.error = kind === 'checkTask' && Number.isInteger(error.exitCode)
-            ? `Check command exited with code ${error.exitCode}.`
-            : message.split('\n')[0].trim();
+          task.error =
+            kind === 'checkTask' && Number.isInteger(error.exitCode)
+              ? `Check command exited with code ${error.exitCode}.`
+              : message.split('\n')[0].trim();
           output.flush();
           const diagnosis = commandDiagnostic(message + '\n' + task.log.slice(-12000));
           task.diagnostic = diagnosis;
           if (kind === 'dependencies' && diagnosis === 'pnpmBuildApproval' && task.installTarget) {
             const packages = pnpmBuildPackages(message);
-            task.buildApproval = { directory: task.installTarget.directory,
-              packages: packages.length ? packages : pnpmBuildPackages(task.log.slice(-12000)), steps: task.installPlan,
-              command: process.platform === 'win32' ? 'pnpm.cmd approve-builds' : 'pnpm approve-builds' };
+            task.buildApproval = {
+              directory: task.installTarget.directory,
+              packages: packages.length ? packages : pnpmBuildPackages(task.log.slice(-12000)),
+              steps: task.installPlan,
+              command: process.platform === 'win32' ? 'pnpm.cmd approve-builds' : 'pnpm approve-builds'
+            };
           }
         }
       })
       .finally(async () => {
         task.finishing = true;
         output.flush();
-        try { if (record) await record(outcome, task.startedAt, task.error); }
-        finally {
+        try {
+          if (record) await record(outcome, task.startedAt, task.error);
+        } finally {
           task.status = outcome;
           entry.active = undefined;
         }
@@ -124,7 +197,13 @@ export class ProjectOperations {
     const task = this.active(project);
     if (!task || task.projectId !== project.id) return;
     const { id, action, status, startedAt, finishing, kind } = task;
-    return { id, action, status, startedAt, canCancel: status === 'running' && !finishing && kind !== 'databaseTask' };
+    return {
+      id,
+      action,
+      status,
+      startedAt,
+      canCancel: status === 'running' && !finishing && kind !== 'databaseTask'
+    };
   }
 
   cancelTask(project, id) {
@@ -135,7 +214,14 @@ export class ProjectOperations {
   }
 
   async checks(project) {
-    return (await projectChecks(project)).map(({ id, scope, directory, tool, name, command }) => ({ id, scope, directory, tool, name, command }));
+    return (await projectChecks(project)).map(({ id, scope, directory, tool, name, command }) => ({
+      id,
+      scope,
+      directory,
+      tool,
+      name,
+      command
+    }));
   }
 
   git(project) {
@@ -150,7 +236,9 @@ export class ProjectOperations {
     throwIfCancelled(options.signal);
     await options.loadLogSecrets(check.cwd);
     if (approval) {
-      const reviewed = await prepareProjectCheck(project, checkId, true).catch(() => { throw new Error(checkChanged); });
+      const reviewed = await prepareProjectCheck(project, checkId, true).catch(() => {
+        throw new Error(checkChanged);
+      });
       if (reviewed.approval !== approval) throw new Error(checkChanged);
       check = reviewed.check;
     }
@@ -175,8 +263,11 @@ export class ProjectOperations {
     if (project.backend === 'spring') {
       task.phase = 'maven';
       const backend = join(directory, 'backend');
-      const wrapper = await lstat(join(backend, process.platform === 'win32' ? 'mvnw.cmd' : 'mvnw')).catch(() => null);
-      if (!wrapper?.isFile() || projectPathKey(await realpath(backend)) !== projectPathKey(backend)) throw new Error('The project is missing its Maven Wrapper.');
+      const wrapper = await lstat(join(backend, process.platform === 'win32' ? 'mvnw.cmd' : 'mvnw')).catch(
+        () => null
+      );
+      if (!wrapper?.isFile() || projectPathKey(await realpath(backend)) !== projectPathKey(backend))
+        throw new Error('The project is missing its Maven Wrapper.');
       await options.loadLogSecrets(backend);
       await installMavenDependencies({ ...options, cwd: backend }, this.command);
     }
@@ -187,8 +278,12 @@ export class ProjectOperations {
       const environment = await lstat(join(backend, '.venv')).catch(error => {
         if (error.code !== 'ENOENT') throw error;
       });
-      if (!manifest?.isFile() || projectPathKey(await realpath(backend)) !== projectPathKey(backend) ||
-          environment && !environment.isDirectory()) throw new Error('The Python project or its virtual environment has moved or been replaced.');
+      if (
+        !manifest?.isFile() ||
+        projectPathKey(await realpath(backend)) !== projectPathKey(backend) ||
+        (environment && !environment.isDirectory())
+      )
+        throw new Error('The Python project or its virtual environment has moved or been replaced.');
       await options.loadLogSecrets(backend);
       await installUvDependencies({ ...options, cwd: backend }, this.command);
     }
@@ -221,7 +316,8 @@ export class ProjectOperations {
   async installDetectedDependencies(project, task, options, reviewedId) {
     const plan = await detectDependencyPlan(project);
     throwIfCancelled(options.signal);
-    if (!plan.steps.length || plan.id !== reviewedId) throw new Error('The detected install plan changed. Refresh detection and review it again.');
+    if (!plan.steps.length || plan.id !== reviewedId)
+      throw new Error('The detected install plan changed. Refresh detection and review it again.');
     const { commands } = await resolveStartup(project, plan.steps, plan.identity);
     task.phase = 'detected';
     task.installPlan = plan.steps.map(({ directory, command }) => ({ directory, command }));

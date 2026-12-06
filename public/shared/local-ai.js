@@ -56,17 +56,23 @@ export function localAi(panel, kind, readInput, render) {
   }
 
   function showConfiguration() {
-    setText(status, configuration?.status === 'ready' ? `Using local model ${configuration.model}.` :
-      aiConfigurationMessages[configuration?.status] ?? '');
+    setText(
+      status,
+      configuration?.status === 'ready'
+        ? `Using local model ${configuration.model}.`
+        : (aiConfigurationMessages[configuration?.status] ?? '')
+    );
   }
 
   async function loadConfiguration() {
     if (disabled || pending || !isOpen()) return;
-    const controller = pending = new AbortController();
+    const controller = (pending = new AbortController());
     setText(status, 'Checking local AI settings…');
     renderControls();
     try {
-      const next = await request('/api/ai/settings', { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]) });
+      const next = await request('/api/ai/settings', {
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12000)])
+      });
       if (pending === controller) configuration = next;
     } catch {
       if (pending === controller) configuration = { status: 'unknown' };
@@ -79,13 +85,18 @@ export function localAi(panel, kind, readInput, render) {
     }
   }
 
-  if (disclosure) panel.addEventListener('toggle', () => {
-    if (isOpen()) void loadConfiguration();
-    else cancelRequest();
-  });
+  if (disclosure)
+    panel.addEventListener('toggle', () => {
+      if (isOpen()) void loadConfiguration();
+      else cancelRequest();
+    });
   window.addEventListener('focus', loadConfiguration);
-  window.addEventListener('pageshow', event => { if (event.persisted) void loadConfiguration(); });
-  window.addEventListener('storage', event => { if (event.key === aiSettingsChangeKey) void loadConfiguration(); });
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) void loadConfiguration();
+  });
+  window.addEventListener('storage', event => {
+    if (event.key === aiSettingsChangeKey) void loadConfiguration();
+  });
   cancel.addEventListener('click', () => {
     cancelRequest();
     setText(status, 'AI request cancelled.');
@@ -93,26 +104,44 @@ export function localAi(panel, kind, readInput, render) {
   submit.addEventListener('click', async () => {
     if (disabled || pending || configuration?.status !== 'ready') return;
     const input = readInput();
-    if (!input) { setText(status, panel.dataset.aiMissing); return; }
-    const controller = pending = new AbortController();
+    if (!input) {
+      setText(status, panel.dataset.aiMissing);
+      return;
+    }
+    const controller = (pending = new AbortController());
     result.replaceChildren();
     setText(status, 'Waiting for the local model…');
     renderControls();
     try {
-      const data = await post('/api/ai/' + kind, { ...input, locale: document.documentElement.lang }, null, controller.signal);
+      const data = await post(
+        '/api/ai/' + kind,
+        { ...input, locale: document.documentElement.lang },
+        null,
+        controller.signal
+      );
       if (pending !== controller) return;
       render(result, data);
       setText(status, 'AI suggestions are ready for review.');
     } catch (error) {
       if (pending === controller) {
-        const stale = error.message === aiConfigurationMessages.unconfigured ? 'unconfigured' :
-          error.message === aiConfigurationMessages.offline ? 'offline' :
-            error.message === 'Choose an installed local Ollama model.' ? 'missing' : undefined;
-        if (stale) { configuration = { status: stale }; showConfiguration(); }
-        else setText(status, error.message);
+        const stale =
+          error.message === aiConfigurationMessages.unconfigured
+            ? 'unconfigured'
+            : error.message === aiConfigurationMessages.offline
+              ? 'offline'
+              : error.message === 'Choose an installed local Ollama model.'
+                ? 'missing'
+                : undefined;
+        if (stale) {
+          configuration = { status: stale };
+          showConfiguration();
+        } else setText(status, error.message);
       }
     } finally {
-      if (pending === controller) { pending = undefined; renderControls(); }
+      if (pending === controller) {
+        pending = undefined;
+        renderControls();
+      }
     }
   });
   renderControls();

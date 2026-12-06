@@ -4,7 +4,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { databaseKey } from '../discovery.mjs';
-import { resolveStartup } from '../../projects/project-startup.mjs';
+import { resolveStartup } from '../../workspace/service-directories.mjs';
 import { run, throwIfCancelled } from '../../platform/process.mjs';
 import { backupLimit } from '../backup/docker-transfer.mjs';
 import { sqliteFileState } from './sqlite-file.mjs';
@@ -17,9 +17,13 @@ const header = Buffer.from('SQLite format 3\0');
 
 export async function sqliteTarget(project, binding) {
   const path = binding.instance?.path;
-  if (binding.instance?.provider !== 'sqlite' || !path || isAbsolute(path) ||
-      !/\.(?:db|sqlite3?)$/i.test(path) ||
-      path.split('/').some(part => !part || /[. ]$/.test(part) || /[\\:\x00-\x1f]/.test(part))) {
+  if (
+    binding.instance?.provider !== 'sqlite' ||
+    !path ||
+    isAbsolute(path) ||
+    !/\.(?:db|sqlite3?)$/i.test(path) ||
+    path.split('/').some(part => !part || /[. ]$/.test(part) || /[\\:\x00-\x1f]/.test(part))
+  ) {
     throw new Error(invalid);
   }
   const { root, identity } = await resolveStartup(project, []);
@@ -27,30 +31,47 @@ export async function sqliteTarget(project, binding) {
   const within = relative(root, file);
   if (!within || isAbsolute(within) || within.startsWith('..' + sep)) throw new Error(invalid);
   const parent = dirname(file);
-  if (await realpath(parent).catch(() => '') !== parent) throw new Error('The SQLite database folder is missing or unsafe.');
+  if ((await realpath(parent).catch(() => '')) !== parent)
+    throw new Error('The SQLite database folder is missing or unsafe.');
   const { main, files, identity: fileIdentity, revision, orphaned } = sqliteFileState(file);
-  const key = databaseKey(identity, path, files.map(stat => stat && [String(stat.ino), String(stat.dev), String(stat.birthtimeNs)]));
-  const writable = !files.some(Boolean) && await access(parent, constants.W_OK).then(() => true, () => false);
+  const key = databaseKey(
+    identity,
+    path,
+    files.map(stat => stat && [String(stat.ino), String(stat.dev), String(stat.birthtimeNs)])
+  );
+  const writable =
+    !files.some(Boolean) &&
+    (await access(parent, constants.W_OK).then(
+      () => true,
+      () => false
+    ));
   return { file, parent, path, main, key, writable, fileIdentity, revision, orphaned };
 }
 
 export function sqliteAdapter(directory, { command = run } = {}) {
   async function native(action, file, output, signal) {
     try {
-      const result = await command(process.execPath, ['--experimental-sqlite', worker, action, file, ...(output ? [output] : [])],
-        { signal, timeout: 15000, stdoutOnly: true, stdoutLimit: 256 * 1024 });
+      const result = await command(
+        process.execPath,
+        ['--experimental-sqlite', worker, action, file, ...(output ? [output] : [])],
+        { signal, timeout: 15000, stdoutOnly: true, stdoutLimit: 256 * 1024 }
+      );
       return result ? JSON.parse(result) : undefined;
     } catch (error) {
       if (error.name === 'AbortError') throw error;
-      if (error.message.includes('SQLITE_BUSY')) throw new Error('The SQLite database is locked. Stop the writer or retry.');
+      if (error.message.includes('SQLITE_BUSY'))
+        throw new Error('The SQLite database is locked. Stop the writer or retry.');
       throw new Error(unavailable);
     }
   }
   async function temporary(work) {
     if (directory !== tmpdir()) await mkdir(directory, { recursive: true, mode: 0o700 });
     const folder = await mkdtemp(join(directory, 'sqlite-'));
-    try { return await work(join(folder, 'backup.sqlite')); }
-    finally { await rm(folder, { recursive: true, force: true }); }
+    try {
+      return await work(join(folder, 'backup.sqlite'));
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
   }
   async function verify(data, signal) {
     if (!data.subarray(0, header.length).equals(header)) throw new Error(unavailable);
@@ -62,9 +83,17 @@ export function sqliteAdapter(directory, { command = run } = {}) {
   async function inspect(project, binding, signal) {
     const target = await sqliteTarget(project, binding);
     const details = target.main ? await native('inspect', target.file, undefined, signal) : undefined;
-    return { path: target.path, exists: Boolean(target.main), details, capabilities: {
-      inspect: Boolean(target.main), backup: Boolean(details && details.bytes <= backupLimit), create: target.writable, restore: target.writable
-    } };
+    return {
+      path: target.path,
+      exists: Boolean(target.main),
+      details,
+      capabilities: {
+        inspect: Boolean(target.main),
+        backup: Boolean(details && details.bytes <= backupLimit),
+        create: target.writable,
+        restore: target.writable
+      }
+    };
   }
   async function backup(project, binding, signal) {
     const source = await sqliteTarget(project, binding);
@@ -75,8 +104,15 @@ export function sqliteAdapter(directory, { command = run } = {}) {
       await native('snapshot', source.file, output, signal);
       if ((await sqliteTarget(project, binding)).main?.ino !== source.main.ino) throw new Error(invalid);
       const snapshot = await native('verify', output, undefined, signal);
-      if ((await lstat(output)).size > backupLimit) throw new Error('The database backup exceeds the 64 MiB limit.');
-      return { data: await readFile(output), engine: 'sqlite', version: snapshot.version, objects: snapshot.objects.length, objectsLimited: snapshot.limited };
+      if ((await lstat(output)).size > backupLimit)
+        throw new Error('The database backup exceeds the 64 MiB limit.');
+      return {
+        data: await readFile(output),
+        engine: 'sqlite',
+        version: snapshot.version,
+        objects: snapshot.objects.length,
+        objectsLimited: snapshot.limited
+      };
     });
   }
   async function install(project, binding, data, signal) {
@@ -92,13 +128,18 @@ export function sqliteAdapter(directory, { command = run } = {}) {
       const current = await sqliteTarget(project, binding);
       throwIfCancelled(signal);
       if (!current.writable || current.key !== target.key) throw new Error(existsError);
-      await link(file, target.file).catch(() => { throw new Error(existsError); });
+      await link(file, target.file).catch(() => {
+        throw new Error(existsError);
+      });
       return { created: true, objects: schema.objects.length };
-    } finally { await rm(staging, { recursive: true, force: true }); }
+    } finally {
+      await rm(staging, { recursive: true, force: true });
+    }
   }
-  const empty = signal => temporary(async file => {
-    await native('create', file, undefined, signal);
-    return readFile(file);
-  });
+  const empty = signal =>
+    temporary(async file => {
+      await native('create', file, undefined, signal);
+      return readFile(file);
+    });
   return { inspect, backup, install, verify, empty };
 }

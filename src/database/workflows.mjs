@@ -16,37 +16,114 @@ import { createInitializationWorkflow } from './workflows/initialization.mjs';
 import { createMigrationWorkflows } from './workflows/migrations.mjs';
 import { createResourceWorkflow } from './workflows/resources.mjs';
 
-export function createDatabaseWorkflows({ stateDir, projectDatabase, projectOperationActive, databaseAdapters, projectConfig, managedProjects,
-  runtime, removals, configWrites, localDatabase, isClosing }) {
+export function createDatabaseWorkflows({
+  stateDir,
+  projectDatabase,
+  projectOperationActive,
+  databaseAdapters,
+  projectConfig,
+  managedProjects,
+  runtime,
+  removals,
+  configWrites,
+  localDatabase,
+  isClosing
+}) {
   const redactDatabase = databaseRedactor(process.env);
-  const databaseLog = databaseOperationLog(stateDir ? join(dirname(stateDir), 'database-operations.jsonl') : false);
+  const databaseLog = databaseOperationLog(
+    stateDir ? join(dirname(stateDir), 'database-operations.jsonl') : false
+  );
   const databaseRegistry = new DatabaseRegistry(stateDir ? join(dirname(stateDir), 'databases.json') : undefined);
   const stagingRoot = stateDir ? join(dirname(stateDir), 'stackforge-backup-work') : tmpdir();
-  const vault = databaseAdapters.vault ?? databaseVault(stateDir ? join(dirname(stateDir), 'credentials') : undefined);
+  const vault =
+    databaseAdapters.vault ?? databaseVault(stateDir ? join(dirname(stateDir), 'credentials') : undefined);
   const operations = createDatabaseOperations({ removals, configWrites, projectOperationActive, isClosing });
-  const bindings = createDatabaseBindings({ databaseRegistry, projectConfig, managedProjects,
-    findDedicated: (project, id) => development.archiveBinding(project, id) });
+  const bindings = createDatabaseBindings({
+    databaseRegistry,
+    projectConfig,
+    managedProjects,
+    findDedicated: (project, id) => development.archiveBinding(project, id)
+  });
   const { verifyShared } = bindings;
-  const cloud = cloudDatabaseLifecycle({ registry: databaseRegistry, vault, available: Boolean(stateDir),
-    fetchImpl: databaseAdapters.neonFetch, verifyShared });
-  const development = developmentProviders({ registry: databaseRegistry, vault, dockerOptions: databaseAdapters.developmentPostgres,
-    nativeOptions: databaseAdapters.nativeDevelopment, directory: stateDir ? join(dirname(stateDir), 'native-databases') : undefined,
-    verifyShared });
-  const resources = databaseResources({ registry: databaseRegistry, projectDatabase, directory: stagingRoot,
-    vault, ...databaseAdapters,
-    resolveLocalClient: development.client, resolveDedicated: development.archiveTarget });
+  const cloud = cloudDatabaseLifecycle({
+    registry: databaseRegistry,
+    vault,
+    available: Boolean(stateDir),
+    fetchImpl: databaseAdapters.neonFetch,
+    verifyShared
+  });
+  const development = developmentProviders({
+    registry: databaseRegistry,
+    vault,
+    dockerOptions: databaseAdapters.developmentPostgres,
+    nativeOptions: databaseAdapters.nativeDevelopment,
+    directory: stateDir ? join(dirname(stateDir), 'native-databases') : undefined,
+    verifyShared
+  });
+  const resources = databaseResources({
+    registry: databaseRegistry,
+    projectDatabase,
+    directory: stagingRoot,
+    vault,
+    ...databaseAdapters,
+    resolveLocalClient: development.client,
+    resolveDedicated: development.archiveTarget
+  });
 
   const discovery = databaseDiscovery({ bindings, databaseRegistry, development });
-  const compose = createComposeWorkflows({ projectDatabase, projectConfig, runtime, bindings, redact: redactDatabase.text });
-  const archives = createArchiveWorkflows({ projectDatabase, projectConfig, databaseLog, resources, bindings,
-    trackTransfer: operations.trackTransfer });
+  const compose = createComposeWorkflows({
+    projectDatabase,
+    projectConfig,
+    runtime,
+    bindings,
+    redact: redactDatabase.text
+  });
+  const archives = createArchiveWorkflows({
+    projectDatabase,
+    projectConfig,
+    databaseLog,
+    resources,
+    bindings,
+    trackTransfer: operations.trackTransfer
+  });
   const { trackWrite, initializationBlocked, resourceBlocked } = operations;
-  const migrations = createMigrationWorkflows({ development, runtime, localDatabase, databaseAdapters, stagingRoot,
-    databaseRegistry, databaseLog, bindings, managedProjects, trackWrite });
-  const resourceAction = createResourceWorkflow({ runtime, cloud, development, databaseLog, databaseRegistry, stagingRoot,
-    databaseAdapters, localDatabase, resources, bindings, migrations, trackWrite, resourceBlocked });
-  const localAction = createInitializationWorkflow({ bindings, runtime, databaseRegistry, databaseLog, development,
-    localDatabase, trackWrite, initializationBlocked });
+  const migrations = createMigrationWorkflows({
+    development,
+    runtime,
+    localDatabase,
+    databaseAdapters,
+    stagingRoot,
+    databaseRegistry,
+    databaseLog,
+    bindings,
+    managedProjects,
+    trackWrite
+  });
+  const resourceAction = createResourceWorkflow({
+    runtime,
+    cloud,
+    development,
+    databaseLog,
+    databaseRegistry,
+    stagingRoot,
+    databaseAdapters,
+    localDatabase,
+    resources,
+    bindings,
+    migrations,
+    trackWrite,
+    resourceBlocked
+  });
+  const localAction = createInitializationWorkflow({
+    bindings,
+    runtime,
+    databaseRegistry,
+    databaseLog,
+    development,
+    localDatabase,
+    trackWrite,
+    initializationBlocked
+  });
 
   function inspect(project, view, options) {
     if (view === 'database-development') return development.inspect(project);
@@ -75,13 +152,27 @@ export function createDatabaseWorkflows({ stateDir, projectDatabase, projectOper
   }
 
   return {
-    inspect, resourceAction, localAction, ...archives, stagingRoot,
-    runProjectAction: compose.runProjectAction, launcherEnvironment: compose.launcherEnvironment,
-    transferBlocked: operations.transferBlocked, operation: operations.operation,
-    blocksProjectAction: operations.blocksProjectAction, tasks: operations.tasks, cancelTask: operations.cancelTask,
-    redact: redactDatabase.text, scan: bindings.scanDatabases, cleanupReplacedClone, removeProfiles: removeDatabaseProfiles,
-    removeRegistration: id => databaseRegistry.remove(id), record: databaseLog.begin, activity: databaseLog.recent,
-    recentTasks: databaseLog.recentFor, overview: projects => databaseRegistry.overview(projects),
+    inspect,
+    resourceAction,
+    localAction,
+    ...archives,
+    stagingRoot,
+    runProjectAction: compose.runProjectAction,
+    launcherEnvironment: compose.launcherEnvironment,
+    transferBlocked: operations.transferBlocked,
+    operation: operations.operation,
+    blocksProjectAction: operations.blocksProjectAction,
+    tasks: operations.tasks,
+    cancelTask: operations.cancelTask,
+    redact: redactDatabase.text,
+    scan: bindings.scanDatabases,
+    cleanupReplacedClone,
+    removeProfiles: removeDatabaseProfiles,
+    removeRegistration: id => databaseRegistry.remove(id),
+    record: databaseLog.begin,
+    activity: databaseLog.recent,
+    recentTasks: databaseLog.recentFor,
+    overview: projects => databaseRegistry.overview(projects),
     async guardDevelopmentRemoval(project) {
       await development.guardRemoval(project);
       await cloud.guardRemoval(project);

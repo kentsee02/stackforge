@@ -34,7 +34,8 @@ try {
   if (action === 'snapshot') database.prepare('VACUUM INTO ?').run(destination);
   if (action === 'inspect' || action === 'verify') {
     database.exec('BEGIN');
-    if (action === 'verify' && database.prepare('PRAGMA quick_check(1)').get().quick_check !== 'ok') throw new Error();
+    if (action === 'verify' && database.prepare('PRAGMA quick_check(1)').get().quick_check !== 'ok')
+      throw new Error();
     const objects = [];
     let count = 0;
     const hash = createHash('sha256');
@@ -44,11 +45,24 @@ try {
     }
     const version = database.prepare('SELECT sqlite_version() AS version').get().version;
     const pages = database.prepare('PRAGMA page_count').get().page_count;
-    const bytes = database.prepare('PRAGMA page_size').get().page_size * pages;
+    const pageSize = database.prepare('PRAGMA page_size').get().page_size;
+    if (typeof pages !== 'number' || typeof pageSize !== 'number') throw new Error();
+    const bytes = pageSize * pages;
     database.exec('COMMIT');
-    process.stdout.write(JSON.stringify({ version, objects, count, digest: hash.digest('hex'), limited: count > objects.length, bytes }));
+    process.stdout.write(
+      JSON.stringify({
+        version,
+        objects,
+        count,
+        digest: hash.digest('hex'),
+        limited: count > objects.length,
+        bytes
+      })
+    );
   }
 } catch (error) {
   process.stderr.write(/locked|busy/i.test(error.message) ? 'SQLITE_BUSY' : 'SQLITE_INVALID');
   process.exitCode = 1;
-} finally { database?.close(); }
+} finally {
+  database?.close();
+}

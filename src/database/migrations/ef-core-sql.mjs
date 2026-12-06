@@ -1,11 +1,15 @@
-const token = /\s+|--[^\r\n]*|\/\*|\$([A-Za-z_][A-Za-z0-9_]*|)\$[\s\S]*?\$\1\$|[eE]'(?:[^'\\]|\\[\s\S]|'')*'|'(?:[^']|'')*'|"(?:[^"]|"")*"|[a-zA-Z_][\w$]*|./gyu;
-const transaction = /^(?:begin(?: work| transaction)?|start transaction|commit(?: work| transaction)?|end(?: work| transaction)?)$/;
-const supported = /^(?:(?:create|alter|drop) (?:table|schema|type|sequence|index|view)|create (?:unique index|or replace view)|insert into|update|delete from|comment on|do body)\b/;
+const token =
+  /\s+|--[^\r\n]*|\/\*|\$([A-Za-z_][A-Za-z0-9_]*|)\$[\s\S]*?\$\1\$|[eE]'(?:[^'\\]|\\[\s\S]|'')*'|'(?:[^']|'')*'|"(?:[^"]|"")*"|[a-zA-Z_][\w$]*|./guy;
+const transaction =
+  /^(?:begin(?: work| transaction)?|start transaction|commit(?: work| transaction)?|end(?: work| transaction)?)$/;
+const supported =
+  /^(?:(?:create|alter|drop) (?:table|schema|type|sequence|index|view)|create (?:unique index|or replace view)|insert into|update|delete from|comment on|do body)\b/;
 
 export function efPostgresStatements(sql) {
   const scanner = new RegExp(token);
   const statements = [];
-  let words = [], start = 0;
+  let words = [],
+    start = 0;
   function finish(end) {
     const command = words.join(' ');
     if (command && !transaction.test(command)) {
@@ -39,7 +43,8 @@ export function efPostgresStatements(sql) {
       if (!finish(match.index)) return;
     } else {
       if (["'", '"', '\\', '\0'].includes(text)) return;
-      if (words.length < 5) words.push(dollar !== undefined ? 'body' : /^[\w$]+$/.test(text) ? text.toLowerCase() : 'value');
+      if (words.length < 5)
+        words.push(dollar !== undefined ? 'body' : /^[\w$]+$/.test(text) ? text.toLowerCase() : 'value');
     }
   }
   if (!finish(sql.length) || !statements.length) return;

@@ -1,6 +1,9 @@
 function yamlImages(text) {
   const images = new Map();
-  let inServices = false, serviceIndent, propertyIndent, service;
+  let inServices = false,
+    serviceIndent,
+    propertyIndent,
+    service;
   for (const line of text.replace(/^\uFEFF/, '').split(/\r?\n/)) {
     if (/^\s*(?:#.*)?$/.test(line)) continue;
     const indent = /^ */.exec(line)[0].length;
@@ -20,7 +23,7 @@ function yamlImages(text) {
       propertyIndent ??= indent;
       if (indent !== propertyIndent) continue;
       const image = /^image:[ \t]*(?:"([^"]+)"|'([^']+)'|([^\s#]+))[ \t]*(?:#.*)?$/.exec(content);
-      if (image) images.set(service, images.has(service) ? undefined : image[1] ?? image[2] ?? image[3]);
+      if (image) images.set(service, images.has(service) ? undefined : (image[1] ?? image[2] ?? image[3]));
     }
   }
   return images;
@@ -29,13 +32,18 @@ function yamlImages(text) {
 export function composeImages(text) {
   try {
     const { services } = JSON.parse(text.replace(/^\uFEFF/, '')) ?? {};
-    return Object.entries(services ?? {}).filter(([service]) => /^[\w.-]{1,64}$/.test(service))
+    return Object.entries(services ?? {})
+      .filter(([service]) => /^[\w.-]{1,64}$/.test(service))
       .map(([service, spec]) => [service, spec?.image]);
-  } catch { return yamlImages(text); }
+  } catch {
+    return yamlImages(text);
+  }
 }
 
 export function composeImageName(image) {
   if (typeof image !== 'string') return;
-  const name = /^(mcr\.microsoft\.com\/mssql\/server|(?:(?:docker\.io\/)?library\/)?[\w-]+)(?=[:@]|$)/.exec(image)?.[1];
+  const name = /^(mcr\.microsoft\.com\/mssql\/server|(?:(?:docker\.io\/)?library\/)?[\w-]+)(?=[:@]|$)/.exec(
+    image
+  )?.[1];
   return name === 'mcr.microsoft.com/mssql/server' ? 'mssql' : name?.split('/').at(-1);
 }

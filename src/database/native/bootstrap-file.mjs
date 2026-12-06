@@ -15,10 +15,13 @@ export async function restrictNativeDirectory(folder, command = run, signal) {
   if (process.platform !== 'win32') return;
   const script = Buffer.from(privateDirectoryAcl, 'utf16le').toString('base64');
   await command('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', script], {
-    env: { ...process.env, STACKFORGE_PRIVATE_DATABASE_DIRECTORY: folder }, signal, timeout: 10000
+    env: { ...process.env, STACKFORGE_PRIVATE_DATABASE_DIRECTORY: folder },
+    signal,
+    timeout: 10000
   });
 }
 
+/** @template T @param {string} directory @param {string} content @param {(path: string) => Promise<T>} action @param {{ command?: typeof import('../../platform/process.mjs').run, signal?: AbortSignal }} [options] */
 export async function withNativeBootstrapFile(directory, content, action, { command = run, signal } = {}) {
   throwIfCancelled(signal);
   const folder = await mkdtemp(join(directory, 'bootstrap-'));
@@ -29,7 +32,9 @@ export async function withNativeBootstrapFile(directory, content, action, { comm
     await writeFile(file, content, { flag: 'wx', mode: 0o600, flush: true });
     return await action(file);
   } finally {
-    await unlink(file).catch(error => { if (error.code !== 'ENOENT') throw error; });
+    await unlink(file).catch(error => {
+      if (error.code !== 'ENOENT') throw error;
+    });
     await rmdir(folder);
   }
 }

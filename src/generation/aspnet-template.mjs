@@ -1,23 +1,41 @@
 const drivers = {
-  sqlserver: { package: 'Microsoft.Data.SqlClient', version: '8.0.0', connection: 'SqlConnection', port: 1433, settings: `DataSource = "tcp:127.0.0.1," + number,
+  sqlserver: {
+    package: 'Microsoft.Data.SqlClient',
+    version: '8.0.0',
+    connection: 'SqlConnection',
+    port: 1433,
+    settings: `DataSource = "tcp:127.0.0.1," + number,
             InitialCatalog = "app",
             UserID = "sa",
             Password = password,
             Encrypt = true,
             TrustServerCertificate = true,
-            ConnectTimeout = 3` },
-  postgres: { package: 'Npgsql', version: '10.0.4', connection: 'NpgsqlConnection', port: 5432, settings: `Host = Environment.GetEnvironmentVariable("DB_HOST") ?? "127.0.0.1",
+            ConnectTimeout = 3`
+  },
+  postgres: {
+    package: 'Npgsql',
+    version: '10.0.4',
+    connection: 'NpgsqlConnection',
+    port: 5432,
+    settings: `Host = Environment.GetEnvironmentVariable("DB_HOST") ?? "127.0.0.1",
             Port = number,
             Database = Environment.GetEnvironmentVariable("DB_NAME") ?? "app",
             Username = Environment.GetEnvironmentVariable("DB_USER") ?? "app",
             Password = password,
-            Timeout = 3` },
-  mysql: { package: 'MySqlConnector', version: '2.6.2', connection: 'MySqlConnection', port: 3306, settings: `Server = Environment.GetEnvironmentVariable("DB_HOST") ?? "127.0.0.1",
+            Timeout = 3`
+  },
+  mysql: {
+    package: 'MySqlConnector',
+    version: '2.6.2',
+    connection: 'MySqlConnection',
+    port: 3306,
+    settings: `Server = Environment.GetEnvironmentVariable("DB_HOST") ?? "127.0.0.1",
             Port = (uint)number,
             Database = Environment.GetEnvironmentVariable("DB_NAME") ?? "app",
             UserID = Environment.GetEnvironmentVariable("DB_USER") ?? "app",
             Password = password,
-            ConnectionTimeout = 3` },
+            ConnectionTimeout = 3`
+  },
   sqlite: { package: 'Microsoft.Data.Sqlite', version: '10.0.15' }
 };
 
@@ -101,7 +119,12 @@ export function aspnetFiles({ name, database }) {
   const driver = drivers[database];
   const sqlite = database === 'sqlite';
   return {
-    'backend/global.json': JSON.stringify({ sdk: { version: '10.0.100', rollForward: 'latestFeature', allowPrerelease: false } }, null, 2) + '\n',
+    'backend/global.json':
+      JSON.stringify(
+        { sdk: { version: '10.0.100', rollForward: 'latestFeature', allowPrerelease: false } },
+        null,
+        2
+      ) + '\n',
     'backend/StackForge.slnx': `<Solution>
   <Project Path="Api/Api.csproj" />
   <Project Path="Tests/Api.Tests.csproj" />
@@ -125,16 +148,27 @@ var app = builder.Build();
 
 app.MapOpenApi();
 app.MapGet("/api/health", () => new { status = "ok", message = "Hello, ${name}! The frontend and backend are connected." });
-${sqlite ? `var database = new ProjectDatabase(app.Environment.ContentRootPath, app.Configuration.GetConnectionString("App")!);
+${
+  sqlite
+    ? `var database = new ProjectDatabase(app.Environment.ContentRootPath, app.Configuration.GetConnectionString("App")!);
 database.Initialize();
 app.MapGet("/api/db", database.Check);
-` : driver ? 'app.MapGet("/api/db", ProjectDatabase.Check);\n' : ''}
+`
+    : driver
+      ? 'app.MapGet("/api/db", ProjectDatabase.Check);\n'
+      : ''
+}
 app.Run();
 
 public partial class Program { }
 `,
-    ...(driver && { 'backend/Api/ProjectDatabase.cs': sqlite ? sqliteDatabase : serverDatabase(database, driver) }),
-    ...(sqlite && { 'backend/Api/appsettings.json': JSON.stringify({ ConnectionStrings: { App: 'Data Source=../data/app.sqlite' } }, null, 2) + '\n' }),
+    ...(driver && {
+      'backend/Api/ProjectDatabase.cs': sqlite ? sqliteDatabase : serverDatabase(database, driver)
+    }),
+    ...(sqlite && {
+      'backend/Api/appsettings.json':
+        JSON.stringify({ ConnectionStrings: { App: 'Data Source=../data/app.sqlite' } }, null, 2) + '\n'
+    }),
     'backend/Tests/Api.Tests.csproj': `<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -159,7 +193,9 @@ using Xunit;
 
 public class HealthTests : IClassFixture<WebApplicationFactory<Program>>${sqlite ? ', IDisposable' : ''}
 {
-    private readonly HttpClient client;${sqlite ? `
+    private readonly HttpClient client;${
+      sqlite
+        ? `
     private readonly DirectoryInfo folder = Directory.CreateTempSubdirectory("stackforge-sqlite-test-");
     private readonly WebApplicationFactory<Program> sqliteFactory;
 
@@ -186,9 +222,11 @@ public class HealthTests : IClassFixture<WebApplicationFactory<Program>>${sqlite
         folder.Delete(recursive: true);
     }
 
-    public record DatabaseHealth(string Status, string Database);` : `
+    public record DatabaseHealth(string Status, string Database);`
+        : `
 
-    public HealthTests(WebApplicationFactory<Program> factory) => client = factory.CreateClient();`}
+    public HealthTests(WebApplicationFactory<Program> factory) => client = factory.CreateClient();`
+    }
 
     [Fact]
     public async Task HealthAndOpenApiRespond()

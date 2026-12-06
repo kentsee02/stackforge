@@ -1,19 +1,43 @@
 import { setText, translate } from '/i18n.js';
 
-export function createProjectToolsPanel({ $, request, post, showMessage, renderOutput, state, selectedId, renderPage: render, act }) {
+export function createProjectToolsPanel({
+  $,
+  request,
+  post,
+  showMessage,
+  renderOutput,
+  state,
+  selectedId,
+  renderPage: render,
+  act
+}) {
   let toolsView, scheduling, scheduledFor;
 
-  const checkStates = { running: 'Check running…', cancelling: 'Cancelling check…', succeeded: 'Check passed', failed: 'Check failed', cancelled: 'Check cancelled' };
-  const checkScopes = { root: 'Project · {command}', frontend: 'Frontend · {command}', backend: 'Backend · {command}', maven: 'Backend · {command}' };
+  const checkStates = {
+    running: 'Check running…',
+    cancelling: 'Cancelling check…',
+    succeeded: 'Check passed',
+    failed: 'Check failed',
+    cancelled: 'Check cancelled'
+  };
+  const checkScopes = {
+    root: 'Project · {command}',
+    frontend: 'Frontend · {command}',
+    backend: 'Backend · {command}',
+    maven: 'Backend · {command}'
+  };
   const checkTypes = { build: 'Build', test: 'Test', lint: 'Lint' };
   let checkConfigMessage;
 
   function checkLabel(id, check) {
     const parts = id.split(':');
-    const scope = parts[0], name = parts.at(-1);
+    const scope = parts[0],
+      name = parts.at(-1);
     const command = check?.command ?? (scope === 'maven' ? `Maven Wrapper ${name}` : `npm run ${name}`);
-    if (scope === 'custom') return check ? `${check.directory} · Custom ${checkTypes[check.name]} · ${command}` : checkTypes[name];
-    if (scope === 'service' || scope === 'tool') return check ? `${check.directory} · ${command}` : checkTypes[name];
+    if (scope === 'custom')
+      return check ? `${check.directory} · Custom ${checkTypes[check.name]} · ${command}` : checkTypes[name];
+    if (scope === 'service' || scope === 'tool')
+      return check ? `${check.directory} · ${command}` : checkTypes[name];
     return checkScopes[scope].replace('{command}', command);
   }
 
@@ -65,7 +89,7 @@ export function createProjectToolsPanel({ $, request, post, showMessage, renderO
     const loaded = Boolean(view.data?.checks.length);
     const statusLabel = $('check-status');
     statusLabel.dataset.status = status ?? '';
-    showMessage(statusLabel, active ? checkStates[status] ?? checkStates.running : checkStates[status]);
+    showMessage(statusLabel, active ? (checkStates[status] ?? checkStates.running) : checkStates[status]);
     $('check-form').hidden = !loaded && !active;
     $('check-command').disabled = unavailable || view.loading || !loaded;
     $('run-check').disabled = busy || unavailable || view.loading || !loaded;
@@ -75,8 +99,20 @@ export function createProjectToolsPanel({ $, request, post, showMessage, renderO
     $('check-schedule-message').hidden = scheduledFor !== project.id;
     $('check-cancel').hidden = !active;
     $('check-cancel').disabled = Boolean(state.pending) || status === 'cancelling';
-    showMessage($('check-message'), view.loading ? 'Reading available checks…' : view.data && !loaded ? 'No build, test, or lint commands were found.' : loaded && busy ? 'Stop the project before running checks.' : '');
-    const error = state.actionError?.id === project.id && ['run-check', 'check-cancel'].includes(state.actionError.action) ? state.actionError.message : view.error ?? task?.error;
+    showMessage(
+      $('check-message'),
+      view.loading
+        ? 'Reading available checks…'
+        : view.data && !loaded
+          ? 'No build, test, or lint commands were found.'
+          : loaded && busy
+            ? 'Stop the project before running checks.'
+            : ''
+    );
+    const error =
+      state.actionError?.id === project.id && ['run-check', 'check-cancel'].includes(state.actionError.action)
+        ? state.actionError.message
+        : (view.error ?? task?.error);
     showMessage($('check-error'), error);
     $('check-error').hidden = !error;
     $('check-last').hidden = !task?.phase;
@@ -93,23 +129,41 @@ export function createProjectToolsPanel({ $, request, post, showMessage, renderO
     $('git-summary').hidden = !available;
     $('git-initial').hidden = !available || !data.initial;
     $('git-refresh').disabled = Boolean(loading);
-    showMessage($('git-message'), loading ? 'Reading Git status…' : error ?? (data?.status === 'absent' ? 'This project has no local Git repository.' : ''));
+    showMessage(
+      $('git-message'),
+      loading
+        ? 'Reading Git status…'
+        : (error ?? (data?.status === 'absent' ? 'This project has no local Git repository.' : ''))
+    );
     if (!available) return;
     $('git-branch').textContent = data.branch ?? '';
     $('git-branch').hidden = !data.branch;
     $('git-detached').hidden = Boolean(data.branch);
-    showMessage($('git-changes'), data.changes === 0 ? 'Clean' : data.changes === 1 ? '1 change' : `${data.changes} changes`);
+    showMessage(
+      $('git-changes'),
+      data.changes === 0 ? 'Clean' : data.changes === 1 ? '1 change' : `${data.changes} changes`
+    );
     $('git-upstream').textContent = data.upstream ?? '';
     $('git-upstream').hidden = !data.upstream;
     $('git-no-upstream').hidden = Boolean(data.upstream);
     $('git-comparison').hidden = !data.upstream;
-    showMessage($('git-comparison'), data.ahead === null ? 'Local comparison unavailable' : `${data.ahead} ahead · ${data.behind} behind`);
+    showMessage(
+      $('git-comparison'),
+      data.ahead === null ? 'Local comparison unavailable' : `${data.ahead} ahead · ${data.behind} behind`
+    );
   }
 
   async function loadProjectTool(tool, reload = false) {
     const current = toolsView;
     const view = current?.[tool];
-    if (!view || current.id !== selectedId() || !$('project-' + tool).open || view.loading || (!reload && (view.data || view.error))) return;
+    if (
+      !view ||
+      current.id !== selectedId() ||
+      !$('project-' + tool).open ||
+      view.loading ||
+      (!reload && (view.data || view.error))
+    )
+      return;
     view.loading = true;
     render();
     try {
@@ -118,12 +172,14 @@ export function createProjectToolsPanel({ $, request, post, showMessage, renderO
       if (tool === 'checks' && current === toolsView) {
         const field = $('check-command');
         const previous = field.value;
-        field.replaceChildren(...view.data.checks.map(check => {
-          const option = document.createElement('option');
-          option.value = check.id;
-          setText(option, checkLabel(check.id, check));
-          return option;
-        }));
+        field.replaceChildren(
+          ...view.data.checks.map(check => {
+            const option = document.createElement('option');
+            option.value = check.id;
+            setText(option, checkLabel(check.id, check));
+            return option;
+          })
+        );
         if (view.data.checks.some(check => check.id === previous)) field.value = previous;
       }
     } catch (error) {
@@ -165,18 +221,25 @@ export function createProjectToolsPanel({ $, request, post, showMessage, renderO
     $('check-schedule-cancel').disabled = Boolean(working);
     $('check-schedule-submit').disabled = Boolean(working);
     $('check-schedule-submit').className = preview ? 'primary' : 'secondary';
-    setText($('check-schedule-submit'), working ? 'Checking schedule…' : preview ? 'Confirm schedule' : 'Review schedule');
+    setText(
+      $('check-schedule-submit'),
+      working ? 'Checking schedule…' : preview ? 'Confirm schedule' : 'Review schedule'
+    );
     $('check-schedule-review').hidden = !preview;
     $('check-schedule-error').hidden = !error;
     showMessage($('check-schedule-error'), error);
     if (!preview) return;
-    $('check-schedule-target').textContent = `${preview.project} · ${preview.directory === '.' ? translate('Project root') : preview.directory}`;
+    $('check-schedule-target').textContent =
+      `${preview.project} · ${preview.directory === '.' ? translate('Project root') : preview.directory}`;
     $('check-schedule-command').textContent = preview.command;
     $('check-schedule-script').textContent = preview.script ?? '';
     $('check-schedule-script').hidden = !preview.script;
     const time = $('check-schedule-review-time');
     time.dateTime = preview.runAt;
-    time.textContent = new Intl.DateTimeFormat(document.documentElement.lang, { dateStyle: 'medium', timeStyle: 'long' }).format(new Date(preview.runAt));
+    time.textContent = new Intl.DateTimeFormat(document.documentElement.lang, {
+      dateStyle: 'medium',
+      timeStyle: 'long'
+    }).format(new Date(preview.runAt));
   }
 
   $('check-schedule').addEventListener('click', () => {
@@ -195,8 +258,12 @@ export function createProjectToolsPanel({ $, request, post, showMessage, renderO
     renderSchedule();
   });
   $('check-schedule-cancel').addEventListener('click', () => $('check-schedule-dialog').close());
-  $('check-schedule-dialog').addEventListener('cancel', event => { if (scheduling?.working) event.preventDefault(); });
-  $('check-schedule-dialog').addEventListener('close', () => { scheduling = undefined; });
+  $('check-schedule-dialog').addEventListener('cancel', event => {
+    if (scheduling?.working) event.preventDefault();
+  });
+  $('check-schedule-dialog').addEventListener('close', () => {
+    scheduling = undefined;
+  });
   $('language').addEventListener('change', renderSchedule);
   $('check-schedule-form').addEventListener('submit', async event => {
     event.preventDefault();
@@ -214,8 +281,13 @@ export function createProjectToolsPanel({ $, request, post, showMessage, renderO
     renderSchedule();
     try {
       const { projectId, checkId, preview } = draft;
-      const data = await post('/api/tasks/schedule', preview ? { mode: 'confirm', projectId, previewId: preview.previewId } :
-        { mode: 'preview', projectId, checkId, runAt: date.toISOString() }, 12000);
+      const data = await post(
+        '/api/tasks/schedule',
+        preview
+          ? { mode: 'confirm', projectId, previewId: preview.previewId }
+          : { mode: 'preview', projectId, checkId, runAt: date.toISOString() },
+        12000
+      );
       if (preview) {
         scheduledFor = projectId;
         $('check-schedule-dialog').close();
@@ -223,8 +295,7 @@ export function createProjectToolsPanel({ $, request, post, showMessage, renderO
     } catch (error) {
       draft.error = error.message;
       if (!['TypeError', 'TimeoutError', 'AbortError'].includes(error.name)) draft.preview = undefined;
-    }
-    finally {
+    } finally {
       draft.working = false;
       renderSchedule();
       if (scheduling === draft && draft.preview) $('check-schedule-submit').focus();
@@ -255,11 +326,22 @@ export function createProjectToolsPanel({ $, request, post, showMessage, renderO
     render();
     $('check-config-add').focus();
   });
-  $('check-config-form').addEventListener('input', () => { checkConfigMessage = undefined; render(); });
+  $('check-config-form').addEventListener('input', () => {
+    checkConfigMessage = undefined;
+    render();
+  });
   $('check-config-form').addEventListener('submit', event => {
     event.preventDefault();
     act(selectedId(), 'check-config', { commands: checkDraft() });
   });
 
-  return { render: renderTools, load: loadProjectTool, saveChecks, invalidateChecks, setMessage(message) { checkConfigMessage = message; } };
+  return {
+    render: renderTools,
+    load: loadProjectTool,
+    saveChecks,
+    invalidateChecks,
+    setMessage(message) {
+      checkConfigMessage = message;
+    }
+  };
 }

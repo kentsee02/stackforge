@@ -1,12 +1,17 @@
 import { randomBytes } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { throwIfCancelled } from '../../platform/process.mjs';
-import { sqlServerContainerQuery, sqlServerDatabaseGuid, sqlServerDevelopment } from '../docker/sql-server-development.mjs';
+import {
+  sqlServerContainerQuery,
+  sqlServerDatabaseGuid,
+  sqlServerDevelopment
+} from '../docker/sql-server-development.mjs';
 import { backupLimit } from './docker-transfer.mjs';
 import { sqlServerBackupSignature } from './payload.mjs';
 
 const label = 'io.stackforge.sqlserver-restore-check';
-const invalidBackup = 'SQL Server backup verification requires a checksummed full backup with one data file and one log file.';
+const invalidBackup =
+  'SQL Server backup verification requires a checksummed full backup with one data file and one log file.';
 const changed = 'Could not verify the project SQL Server database.';
 export const sqlServerAllocationLimit = 1024 * 1024 * 1024;
 const guid = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i;
@@ -37,13 +42,15 @@ const idle = name => `NOT EXISTS (SELECT 1 FROM sys.dm_exec_sessions WHERE datab
   AND is_user_process=1 AND session_id<>@@SPID)`;
 
 export async function sqlServerInventory(query) {
-  const output = (await query(`SET NOCOUNT ON;
+  const output = (
+    await query(`SET NOCOUNT ON;
     DECLARE @inventory nvarchar(max)=(
       SELECT type, schema_name, object_name FROM (${objects('')}) AS items
       ORDER BY type COLLATE Latin1_General_100_BIN2, schema_name COLLATE Latin1_General_100_BIN2, object_name COLLATE Latin1_General_100_BIN2
       FOR JSON PATH);
     SELECT CONVERT(varchar(15),COUNT_BIG(*))+'|'+CONVERT(varchar(64),HASHBYTES('SHA2_256',COALESCE(@inventory,N'[]')),2)
-      FROM sys.objects WHERE is_ms_shipped=0;`)).trim();
+      FROM sys.objects WHERE is_ms_shipped=0;`)
+  ).trim();
   const result = /^(\d{1,12})\|([a-f\d]{64})$/i.exec(output);
   if (!result) throw new Error(changed);
   return { count: Number(result[1]), objects: [result[2]], limited: false };
@@ -53,10 +60,16 @@ async function withBackupFile(cli, container, data, task) {
   const path = '/tmp/stackforge-' + randomBytes(16).toString('hex') + '.bak';
   try {
     if (data !== undefined) {
-      if (!Buffer.isBuffer(data) || data.length <= sqlServerBackupSignature.length ||
-          !data.subarray(0, sqlServerBackupSignature.length).equals(sqlServerBackupSignature)) throw new Error(invalidBackup);
-      await cli(['exec', '-i', container, 'sh', '-c', 'umask 077; set -C; cat > "$1"', 'stackforge', path],
-        { input: data.subarray(sqlServerBackupSignature.length), timeout: 90000 });
+      if (
+        !Buffer.isBuffer(data) ||
+        data.length <= sqlServerBackupSignature.length ||
+        !data.subarray(0, sqlServerBackupSignature.length).equals(sqlServerBackupSignature)
+      )
+        throw new Error(invalidBackup);
+      await cli(['exec', '-i', container, 'sh', '-c', 'umask 077; set -C; cat > "$1"', 'stackforge', path], {
+        input: data.subarray(sqlServerBackupSignature.length),
+        timeout: 90000
+      });
     }
     return await task(path);
   } finally {
@@ -65,7 +78,8 @@ async function withBackupFile(cli, container, data, task) {
 }
 
 export async function sqlServerBackupFiles(query, path, { url = false, options = '' } = {}) {
-  const output = await query(`SET NOCOUNT ON;
+  const output = await query(
+    `SET NOCOUNT ON;
     DECLARE @files TABLE (LogicalName nvarchar(128), PhysicalName nvarchar(260), Type char(1), FileGroupName nvarchar(128),
       Size numeric(20,0), MaxSize numeric(20,0), FileId bigint, CreateLSN numeric(25,0), DropLSN numeric(25,0),
       UniqueId uniqueidentifier, ReadOnlyLSN numeric(25,0), ReadWriteLSN numeric(25,0), BackupSizeInBytes bigint,
@@ -76,7 +90,9 @@ export async function sqlServerBackupFiles(query, path, { url = false, options =
     IF (SELECT COUNT(*) FROM @files)<>2 OR (SELECT SUM(Size) FROM @files)>${sqlServerAllocationLimit}
       OR EXISTS(SELECT 1 FROM @files WHERE IsPresent<>1 OR TDEThumbprint IS NOT NULL OR SnapshotURL IS NOT NULL)
       THROW 51000,'Unsupported backup file layout.',1;
-    SELECT CONVERT(nvarchar(140),Type+N'|'+LogicalName) FROM @files ORDER BY Type;`, { timeout: 30000 });
+    SELECT CONVERT(nvarchar(140),Type+N'|'+LogicalName) FROM @files ORDER BY Type;`,
+    { timeout: 30000 }
+  );
   const rows = output.trim().split(/\r?\n/);
   const data = /^D\|([\w .-]{1,128})$/.exec(rows[0])?.[1];
   const log = /^L\|([\w .-]{1,128})$/.exec(rows[1])?.[1];
@@ -94,28 +110,64 @@ export async function verifySqlServerBackup(cli, image, backup, signal, minimumV
   const name = 'stackforge-sql-restore-' + nonce;
   const database = 'stackforge_check';
   try {
-    const container = (await cli(['run', '-d', '--pull=never', '--network', 'none', '--name', name,
-      '--label', label + '=' + nonce, '--memory', '2g', '--pids-limit', '512', '--env', 'ACCEPT_EULA=Y',
-      '--env', 'MSSQL_PID=Developer', '--env', 'MSSQL_MEMORY_LIMIT_MB=1400', '--env', 'MSSQL_SA_PASSWORD', image],
-      { extraEnv: { MSSQL_SA_PASSWORD: 'Aa1!' + randomBytes(24).toString('hex') }, timeout: 30000 })).trim();
+    const container = (
+      await cli(
+        [
+          'run',
+          '-d',
+          '--pull=never',
+          '--network',
+          'none',
+          '--name',
+          name,
+          '--label',
+          label + '=' + nonce,
+          '--memory',
+          '2g',
+          '--pids-limit',
+          '512',
+          '--env',
+          'ACCEPT_EULA=Y',
+          '--env',
+          'MSSQL_PID=Developer',
+          '--env',
+          'MSSQL_MEMORY_LIMIT_MB=1400',
+          '--env',
+          'MSSQL_SA_PASSWORD',
+          image
+        ],
+        { extraEnv: { MSSQL_SA_PASSWORD: 'Aa1!' + randomBytes(24).toString('hex') }, timeout: 30000 }
+      )
+    ).trim();
     if (!containerId.test(container)) throw new Error(invalidBackup);
     const master = (sql, options) => sqlServerContainerQuery(cli, container, 'master', sql, options);
     const query = sql => sqlServerContainerQuery(cli, container, database, sql, { timeout: 120000 });
     const deadline = Date.now() + 90000;
     for (;;) {
-      try { await master('SET NOCOUNT ON; SELECT 1;'); break; }
-      catch (error) { if (error.name === 'AbortError' || Date.now() >= deadline) throw error; }
+      try {
+        await master('SET NOCOUNT ON; SELECT 1;');
+        break;
+      } catch (error) {
+        if (error.name === 'AbortError' || Date.now() >= deadline) throw error;
+      }
       await delay(600, undefined, { signal });
     }
     return await withBackupFile(cli, container, backup, async path => {
       if (minimumVersion) {
-        const eligible = await master(`SET NOCOUNT ON; SELECT CASE WHEN PARSENAME(CONVERT(varchar(40),SERVERPROPERTY('ProductVersion')),4)='16'
+        const eligible =
+          await master(`SET NOCOUNT ON; SELECT CASE WHEN PARSENAME(CONVERT(varchar(40),SERVERPROPERTY('ProductVersion')),4)='16'
           AND CONVERT(int,PARSENAME(CONVERT(varchar(40),SERVERPROPERTY('ProductVersion')),2))>=${Number(minimumVersion.split('.')[2])} THEN 1 ELSE 0 END;`);
         if (eligible.trim() !== '1') throw new Error(invalidBackup);
       }
       const files = await sqlServerBackupFiles(master, path);
-      await master(sqlServerRestoreSql(database, path, files, dataDirectory + nonce + '.mdf', dataDirectory + nonce + '.ldf'), { timeout: 120000 });
-      if (minimumVersion) await query("IF EXISTS(SELECT 1 FROM sys.databases WHERE database_id=DB_ID() AND (is_trustworthy_on=1 OR is_db_chaining_on=1)) THROW 51000,'Unsafe catalog options.',1;");
+      await master(
+        sqlServerRestoreSql(database, path, files, dataDirectory + nonce + '.mdf', dataDirectory + nonce + '.ldf'),
+        { timeout: 120000 }
+      );
+      if (minimumVersion)
+        await query(
+          "IF EXISTS(SELECT 1 FROM sys.databases WHERE database_id=DB_ID() AND (is_trustworthy_on=1 OR is_db_chaining_on=1)) THROW 51000,'Unsafe catalog options.',1;"
+        );
       await query(`DBCC CHECKDB (${ident(database)}) WITH NO_INFOMSGS, ALL_ERRORMSGS;`);
       return sqlServerInventory(query);
     });
@@ -124,20 +176,41 @@ export async function verifySqlServerBackup(cli, image, backup, signal, minimumV
     throw new Error('The SQL Server backup could not be restored and verified in isolation.');
   } finally {
     try {
-      const [container, marker] = (await cli(['container', 'inspect', '--format', '{{.Id}} {{index .Config.Labels "' + label + '"}}', name],
-        { signal: null, timeout: 10000 })).trim().split(' ');
-      if (containerId.test(container) && marker === nonce) await cli(['container', 'rm', '-fv', container], { signal: null, timeout: 30000 });
-    } catch { /* Recheck ownership before cleaning up a partial start. */ }
+      const [container, marker] = (
+        await cli(['container', 'inspect', '--format', '{{.Id}} {{index .Config.Labels "' + label + '"}}', name], {
+          signal: null,
+          timeout: 10000
+        })
+      )
+        .trim()
+        .split(' ');
+      if (containerId.test(container) && marker === nonce)
+        await cli(['container', 'rm', '-fv', container], { signal: null, timeout: 30000 });
+    } catch {
+      /* Recheck ownership before cleaning up a partial start. */
+    }
   }
 }
 
 export async function sqlServerRestoreAllowed(cli, container, record) {
-  const result = await sqlServerContainerQuery(cli, container, 'master',
-    `SET NOCOUNT ON; SELECT CASE WHEN ${writable(record.name)} AND ${empty(ident(record.name) + '.')} THEN 1 ELSE 0 END;`);
+  const result = await sqlServerContainerQuery(
+    cli,
+    container,
+    'master',
+    `SET NOCOUNT ON; SELECT CASE WHEN ${writable(record.name)} AND ${empty(ident(record.name) + '.')} THEN 1 ELSE 0 END;`
+  );
   return result.trim() === '1';
 }
 
-export async function sqlServerArchiveTarget({ cli, record, verify, identity, beginWrite, updateIdentity, signal }) {
+export async function sqlServerArchiveTarget({
+  cli,
+  record,
+  verify,
+  identity,
+  beginWrite,
+  updateIdentity,
+  signal
+}) {
   if (!guid.test(record.sqlDatabase)) throw new Error(changed);
   const checked = await verify();
   const container = checked.container;
@@ -146,30 +219,47 @@ export async function sqlServerArchiveTarget({ cli, record, verify, identity, be
   const database = ident(record.name);
   const prefix = database + '.';
   const image = (await cli(['container', 'inspect', '--format', '{{.Image}}', container])).trim();
-  const productVersion = (await master("SET NOCOUNT ON; SELECT CONVERT(varchar(40),SERVERPROPERTY('ProductVersion'));")).trim();
+  const productVersion = (
+    await master("SET NOCOUNT ON; SELECT CONVERT(varchar(40),SERVERPROPERTY('ProductVersion'));")
+  ).trim();
   const version = /^(16\.\d+\.\d+)(?:\.\d+)?$/.exec(productVersion)?.[1];
   if (!/^sha256:[a-f\d]{64}$/.test(image) || !version) throw new Error(changed);
   const canRestore = await sqlServerRestoreAllowed(cli, container, record);
-  return { engine: 'sqlserver', name: record.name, version, identity, canRestore,
+  return {
+    engine: 'sqlserver',
+    name: record.name,
+    version,
+    identity,
+    canRestore,
     check: data => verifySqlServerBackup(cli, image, data, signal),
-    async inventory() { await verify(); return sqlServerInventory(query); },
+    async inventory() {
+      await verify();
+      return sqlServerInventory(query);
+    },
     async export() {
       await verify();
       return withBackupFile(cli, container, undefined, async path => {
         try {
-          await master(`SET NOCOUNT ON; IF NOT (${ownership(record)}) THROW 51000,'Database ownership changed.',1;
+          await master(
+            `SET NOCOUNT ON; IF NOT (${ownership(record)}) THROW 51000,'Database ownership changed.',1;
             IF EXISTS (SELECT 1 FROM sys.databases WHERE database_id=DB_ID(${quote(record.name)}) AND (is_encrypted=1 OR is_read_only=1))
               OR EXISTS (SELECT 1 FROM sys.master_files WHERE database_id=DB_ID(${quote(record.name)}) AND type NOT IN (0,1))
               OR (SELECT COUNT(*) FROM sys.master_files WHERE database_id=DB_ID(${quote(record.name)}))<>2
               OR (SELECT SUM(CONVERT(bigint,size))*8192 FROM sys.master_files WHERE database_id=DB_ID(${quote(record.name)}))>${sqlServerAllocationLimit}
               THROW 51000,'Unsupported database file layout or size.',1;
-            BACKUP DATABASE ${database} TO DISK=${quote(path)} WITH COPY_ONLY, CHECKSUM, COMPRESSION, INIT;`, { timeout: 120000 });
-          const native = await cli(['exec', container, 'cat', '--', path],
-            { binaryLimit: backupLimit - sqlServerBackupSignature.length, timeout: 90000 });
+            BACKUP DATABASE ${database} TO DISK=${quote(path)} WITH COPY_ONLY, CHECKSUM, COMPRESSION, INIT;`,
+            { timeout: 120000 }
+          );
+          const native = await cli(['exec', container, 'cat', '--', path], {
+            binaryLimit: backupLimit - sqlServerBackupSignature.length,
+            timeout: 90000
+          });
           return { data: Buffer.concat([sqlServerBackupSignature, native]) };
         } catch (error) {
           if (error.name === 'AbortError' || error.code === 'OUTPUT_LIMIT') throw error;
-          throw new Error('Could not create the SQL Server backup. Check the project database and available disk space.');
+          throw new Error(
+            'Could not create the SQL Server backup. Check the project database and available disk space.'
+          );
         }
       });
     },
@@ -177,9 +267,11 @@ export async function sqlServerArchiveTarget({ cli, record, verify, identity, be
       await verify();
       return withBackupFile(cli, container, data, async path => {
         const files = await sqlServerBackupFiles(master, path);
-        const output = (await master(`SET NOCOUNT ON; SELECT CONVERT(varchar(240),
+        const output = (
+          await master(`SET NOCOUNT ON; SELECT CONVERT(varchar(240),
           CASE type WHEN 0 THEN 'ROWS|' WHEN 1 THEN 'LOG|' ELSE 'OTHER|' END + CONVERT(varchar(220),physical_name) COLLATE DATABASE_DEFAULT)
-          FROM sys.master_files WHERE database_id=DB_ID(${quote(record.name)}) ORDER BY type;`)).trim();
+          FROM sys.master_files WHERE database_id=DB_ID(${quote(record.name)}) ORDER BY type;`)
+        ).trim();
         const [dataFile, logFile, ...other] = output.split(/\r?\n/);
         const dataPath = /^ROWS\|(\/var\/opt\/mssql\/data\/[\w.-]+\.mdf)$/.exec(dataFile)?.[1];
         const logPath = /^LOG\|(\/var\/opt\/mssql\/data\/[\w.-]+\.ldf)$/.exec(logFile)?.[1];
@@ -189,7 +281,8 @@ export async function sqlServerArchiveTarget({ cli, record, verify, identity, be
         throwIfCancelled(signal);
         beginWrite();
         try {
-          await master(`SET NOCOUNT ON; DECLARE @locked bit=0;
+          await master(
+            `SET NOCOUNT ON; DECLARE @locked bit=0;
             BEGIN TRY
               IF NOT (${ownership(record)}) OR NOT (${writable(record.name)}) OR NOT (${empty(prefix)})
                 THROW 51000,'Database target changed.',1;
@@ -208,13 +301,20 @@ export async function sqlServerArchiveTarget({ cli, record, verify, identity, be
             BEGIN CATCH
               IF @locked=1 AND (${ownership(record)}) ALTER DATABASE ${database} SET MULTI_USER WITH NO_WAIT;
               THROW;
-            END CATCH;`, { timeout: 120000 });
-          const sqlDatabase = await sqlServerDevelopment(cli, container, { ...record, sqlDatabase: undefined }).identity();
+            END CATCH;`,
+            { timeout: 120000 }
+          );
+          const sqlDatabase = await sqlServerDevelopment(cli, container, {
+            ...record,
+            sqlDatabase: undefined
+          }).identity();
           await updateIdentity(sqlDatabase);
           await master(`ALTER DATABASE ${database} SET MULTI_USER WITH NO_WAIT;`);
           await verify();
         } catch {
-          throw new Error('SQL Server could not finish the restore. Check that the target is empty and has no active connections, then review its state.');
+          throw new Error(
+            'SQL Server could not finish the restore. Check that the target is empty and has no active connections, then review its state.'
+          );
         }
       });
     }

@@ -31,26 +31,44 @@ function pnpmWorkspaces(text) {
   return patterns;
 }
 
+/**
+ * @param {string} directory
+ * @param {{ packageManager?: unknown, workspaces?: string[] | { packages?: string[] } }} manifest
+ * @returns {Promise<{ patterns: string[], tool?: string, issue?: string, conflict?: boolean, step?: { tool: string, command: string, args: string[], evidence: string } }>}
+ */
 export async function inspectNode(directory, manifest) {
   const [locks, workspace] = await Promise.all([
-    Promise.all(Object.entries(managers).map(async ([tool, names]) => {
-      const files = await Promise.all(names.map(name => fileInfo(directory, name)));
-      return { tool, file: names[files.findIndex(Boolean)], unsafe: files.some(file => file && !file.isFile()) };
-    })),
+    Promise.all(
+      Object.entries(managers).map(async ([tool, names]) => {
+        const files = await Promise.all(names.map(name => fileInfo(directory, name)));
+        return { tool, file: names[files.findIndex(Boolean)], unsafe: files.some(file => file && !file.isFile()) };
+      })
+    ),
     regularFile(directory, 'pnpm-workspace.yaml')
   ]);
   const candidates = locks.filter(lock => lock.file);
-  const pin = typeof manifest.packageManager === 'string'
-    ? /^(npm|pnpm|yarn|bun)@(\d+)\.\d+\.\d+(?:[-+][\w.+-]+)?$/.exec(manifest.packageManager)
-    : null;
+  const pin =
+    typeof manifest.packageManager === 'string'
+      ? /^(npm|pnpm|yarn|bun)@(\d+)\.\d+\.\d+(?:[-+][\w.+-]+)?$/.exec(manifest.packageManager)
+      : null;
   const locked = candidates[0];
   const tool = pin?.[1] ?? locked?.tool ?? (workspace ? 'pnpm' : undefined);
-  const patterns = workspace ? pnpmWorkspaces(await localText(directory, 'pnpm-workspace.yaml')) : declaredWorkspaces(manifest);
+  const patterns = workspace
+    ? pnpmWorkspaces(await localText(directory, 'pnpm-workspace.yaml'))
+    : declaredWorkspaces(manifest);
   const metadata = { patterns };
-  if (candidates.length > 1 || candidates.some(lock => lock.unsafe) ||
-      (locked && pin && locked.tool !== tool) || (workspace && tool !== 'pnpm') ||
-      (manifest.packageManager !== undefined && !pin)) {
-    return { ...metadata, conflict: true, issue: 'Package manager declarations and lockfiles conflict or are unsupported.' };
+  if (
+    candidates.length > 1 ||
+    candidates.some(lock => lock.unsafe) ||
+    (locked && pin && locked.tool !== tool) ||
+    (workspace && tool !== 'pnpm') ||
+    (manifest.packageManager !== undefined && !pin)
+  ) {
+    return {
+      ...metadata,
+      conflict: true,
+      issue: 'Package manager declarations and lockfiles conflict or are unsupported.'
+    };
   }
   if (!tool) return { ...metadata, issue: 'No package manager is declared and no supported lockfile was found.' };
 
@@ -60,11 +78,20 @@ export async function inspectNode(directory, manifest) {
     else if (tool === 'yarn') {
       const text = await localText(directory, 'yarn.lock');
       const classic = pin ? pin[2] === '1' : /^# yarn lockfile v1\b/m.test(text);
-      const modern = pin ? Number(pin[2]) >= 2 : /^__metadata:/m.test(text) || await regularFile(directory, '.yarnrc.yml');
-      if (!classic && !modern) return { ...metadata, tool, issue: 'The Yarn lockfile version could not be identified.' };
+      const modern = pin
+        ? Number(pin[2]) >= 2
+        : /^__metadata:/m.test(text) || (await regularFile(directory, '.yarnrc.yml'));
+      if (!classic && !modern)
+        return { ...metadata, tool, issue: 'The Yarn lockfile version could not be identified.' };
       args.push(classic ? '--frozen-lockfile' : '--immutable');
     } else args.push('--frozen-lockfile');
   }
-  const evidence = [locked?.file, pin && 'package.json (' + manifest.packageManager + ')', workspace && 'pnpm-workspace.yaml'].filter(Boolean).join(' · ');
+  const evidence = [
+    locked?.file,
+    pin && 'package.json (' + manifest.packageManager + ')',
+    workspace && 'pnpm-workspace.yaml'
+  ]
+    .filter(Boolean)
+    .join(' · ');
   return { ...metadata, tool, step: { tool, command: [tool, ...args].join(' '), args, evidence } };
 }

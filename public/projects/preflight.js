@@ -3,8 +3,12 @@ import { setText } from '/i18n.js';
 const statuses = { passed: 'Passed', attention: 'Needs attention', unverified: 'Unverified' };
 const order = { attention: 0, unverified: 1, passed: 2 };
 const actions = {
-  import: 'Import project', startup: 'Review startup configuration', ports: 'Review development ports',
-  dependencies: 'Review dependency plan', postgres: 'Set up PostgreSQL', database: 'Review database configuration'
+  import: 'Import project',
+  startup: 'Review startup configuration',
+  ports: 'Review development ports',
+  dependencies: 'Review dependency plan',
+  postgres: 'Set up PostgreSQL',
+  database: 'Review database configuration'
 };
 const descriptions = {
   'folder-verified': 'Project folder identity verified.',
@@ -46,48 +50,53 @@ export function createPreflightPanel({ $, request, selectedProject, followAction
   let view, rendered, shownMessage;
 
   function rows(items) {
-    return [...items].sort((a, b) => order[a.status] - order[b.status]).map(item => {
-      const row = document.createElement('li');
-      row.className = 'preflight-row';
-      row.dataset.check = item.code;
-      row.dataset.status = item.status;
-      const indicator = document.createElement('span');
-      indicator.className = 'runtime-state';
-      indicator.dataset.state = item.status === 'passed' ? 'ready' : item.status;
-      setText(indicator, statuses[item.status]);
-      const body = document.createElement('div');
-      const description = document.createElement('p');
-      const message = descriptions[item.code];
-      setText(description, typeof message === 'function' ? message(item) : message);
-      body.append(description);
-      const context = [
-        [item.service ?? { frontend: 'Frontend', backend: 'Backend', database: 'Database' }[item.role], Boolean(item.role)],
-        [item.directory === '.' ? 'Project root' : item.directory, item.directory === '.'],
-        [item.source, false]
-      ].filter(([text]) => text);
-      if (context.length) {
-        const detail = document.createElement('p');
-        detail.className = 'preflight-context';
-        for (const [text, localize] of context) {
-          if (detail.childNodes.length) detail.append(' · ');
-          const label = document.createElement('span');
-          if (localize) setText(label, text);
-          else label.textContent = text;
-          detail.append(label);
+    return [...items]
+      .sort((a, b) => order[a.status] - order[b.status])
+      .map(item => {
+        const row = document.createElement('li');
+        row.className = 'preflight-row';
+        row.dataset.check = item.code;
+        row.dataset.status = item.status;
+        const indicator = document.createElement('span');
+        indicator.className = 'runtime-state';
+        indicator.dataset.state = item.status === 'passed' ? 'ready' : item.status;
+        setText(indicator, statuses[item.status]);
+        const body = document.createElement('div');
+        const description = document.createElement('p');
+        const message = descriptions[item.code];
+        setText(description, typeof message === 'function' ? message(item) : message);
+        body.append(description);
+        const context = [
+          [
+            item.service ?? { frontend: 'Frontend', backend: 'Backend', database: 'Database' }[item.role],
+            Boolean(item.role)
+          ],
+          [item.directory === '.' ? 'Project root' : item.directory, item.directory === '.'],
+          [item.source, false]
+        ].filter(([text]) => text);
+        if (context.length) {
+          const detail = document.createElement('p');
+          detail.className = 'preflight-context';
+          for (const [text, localize] of context) {
+            if (detail.childNodes.length) detail.append(' · ');
+            const label = document.createElement('span');
+            if (localize) setText(label, text);
+            else label.textContent = text;
+            detail.append(label);
+          }
+          body.append(detail);
         }
-        body.append(detail);
-      }
-      row.append(indicator, body);
-      if (actions[item.action]) {
-        const button = document.createElement('button');
-        button.className = 'text-button';
-        button.type = 'button';
-        setText(button, actions[item.action]);
-        button.addEventListener('click', () => runAction(item));
-        row.append(button);
-      }
-      return row;
-    });
+        row.append(indicator, body);
+        if (actions[item.action]) {
+          const button = document.createElement('button');
+          button.className = 'text-button';
+          button.type = 'button';
+          setText(button, actions[item.action]);
+          button.addEventListener('click', () => runAction(item));
+          row.append(button);
+        }
+        return row;
+      });
   }
 
   function update() {
@@ -102,13 +111,18 @@ export function createPreflightPanel({ $, request, selectedProject, followAction
       results.replaceChildren(...rows(rendered ?? []));
     }
     results.hidden = !view.items;
-    check.disabled = view.locked || view.loading || view.opening || view.prepareClone && !view.canStart;
+    check.disabled = view.locked || view.loading || view.opening || (view.prepareClone && !view.canStart);
     for (const button of results.querySelectorAll('button')) button.disabled = view.locked || view.opening;
-    $('preflight-start-actions').hidden = !view.canStart || !view.items || view.items.some(item => item.status === 'attention');
+    $('preflight-start-actions').hidden =
+      !view.canStart || !view.items || view.items.some(item => item.status === 'attention');
     summary.hidden = !view.plan;
-    if (view.plan) setText(summary, view.plan.createEnvironment
-      ? 'Creates a local .env with fresh database credentials, installs dependencies, and starts this clone.'
-      : 'Installs dependencies and starts this clone using the project’s current configuration.');
+    if (view.plan)
+      setText(
+        summary,
+        view.plan.createEnvironment
+          ? 'Creates a local .env with fresh database credentials, installs dependencies, and starts this clone.'
+          : 'Installs dependencies and starts this clone using the project’s current configuration.'
+      );
     license.hidden = !view.plan?.terms || $('preflight-start-actions').hidden;
     if (view.plan?.terms) $('clone-preparation-terms-link').href = view.plan.terms;
     setText(startButton, view.plan ? 'Prepare and start' : 'Continue to start');
@@ -121,9 +135,11 @@ export function createPreflightPanel({ $, request, selectedProject, followAction
     current.opening = true;
     current.error = undefined;
     update();
-    try { await followAction(item); }
-    catch (error) { current.error = error.message; }
-    finally {
+    try {
+      await followAction(item);
+    } catch (error) {
+      current.error = error.message;
+    } finally {
       current.opening = false;
       if (view === current) update();
     }
@@ -134,15 +150,25 @@ export function createPreflightPanel({ $, request, selectedProject, followAction
     const current = view;
     if (!project?.imported || !current || check.disabled) return;
     terms.checked = false;
-    Object.assign(current, { loading: true, error: undefined, items: undefined, message: undefined, plan: undefined });
+    Object.assign(current, {
+      loading: true,
+      error: undefined,
+      items: undefined,
+      message: undefined,
+      plan: undefined
+    });
     update();
     try {
       const mode = current.prepareClone ? '/clone-prepare' : '/startup-preflight';
-      const result = await request('/api/projects/' + encodeURIComponent(project.id) + mode, { signal: AbortSignal.timeout(15000) });
+      const result = await request('/api/projects/' + encodeURIComponent(project.id) + mode, {
+        signal: AbortSignal.timeout(15000)
+      });
       const { items } = result;
       current.items = items;
       if (current.prepareClone) current.plan = result;
-      current.message = items.some(item => item.status === 'attention') ? 'Review the items that need attention.' : 'No blockers found in these checks.';
+      current.message = items.some(item => item.status === 'attention')
+        ? 'Review the items that need attention.'
+        : 'No blockers found in these checks.';
     } catch (error) {
       current.error = error.name === 'TimeoutError' ? 'Startup preflight timed out. Run it again.' : error.message;
     } finally {
@@ -150,7 +176,9 @@ export function createPreflightPanel({ $, request, selectedProject, followAction
       if (view === current) update();
     }
   });
-  terms.addEventListener('change', () => { if (view) update(); });
+  terms.addEventListener('change', () => {
+    if (view) update();
+  });
   startButton.addEventListener('click', () => {
     const project = selectedProject();
     if (!project || startButton.disabled || $('preflight-start-actions').hidden) return;
@@ -161,18 +189,36 @@ export function createPreflightPanel({ $, request, selectedProject, followAction
   return {
     render(project, locked, canStart) {
       panel.hidden = !project?.imported;
-      if (panel.hidden) { view = undefined; return; }
-      const key = JSON.stringify([project.id, project.path, project.startupServices, project.ports,
-        project.status, project.diagnostic, project.dependencies?.status]);
+      if (panel.hidden) {
+        view = undefined;
+        return;
+      }
+      const key = JSON.stringify([
+        project.id,
+        project.path,
+        project.startupServices,
+        project.ports,
+        project.status,
+        project.diagnostic,
+        project.dependencies?.status
+      ]);
       if (view?.key !== key) {
-        const message = view?.id === project.id && view.items && canStart ? 'Project state changed. Run preflight again.' : undefined;
+        const message =
+          view?.id === project.id && view.items && canStart
+            ? 'Project state changed. Run preflight again.'
+            : undefined;
         view = { id: project.id, key, message };
         terms.checked = false;
       }
-      const hasSelectedDetails = project.unmanaged ? Array.isArray(project.startupServices) : Boolean(project.ports);
+      const hasSelectedDetails = project.unmanaged
+        ? Array.isArray(project.startupServices)
+        : Boolean(project.ports);
       const prepareClone = Boolean(project.canPrepareClone);
-      Object.assign(view, { locked: locked || !hasSelectedDetails, prepareClone,
-        canStart: canStart && (!prepareClone || !['starting', 'running', 'stopping'].includes(project.status)) });
+      Object.assign(view, {
+        locked: locked || !hasSelectedDetails,
+        prepareClone,
+        canStart: canStart && (!prepareClone || !['starting', 'running', 'stopping'].includes(project.status))
+      });
       setText(check, prepareClone ? 'Review clone preparation' : 'Run preflight');
       update();
     }

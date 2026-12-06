@@ -1,6 +1,10 @@
 import { post } from '/api.js';
 import { setText } from '/i18n.js';
-import { labelledMigrationControl, migrationHistoryName, postgresHistoryMessages } from '/projects/migration-history.js';
+import {
+  labelledMigrationControl,
+  migrationHistoryName,
+  postgresHistoryMessages
+} from '/projects/migration-history.js';
 import { nativeMigrationControls } from '/projects/native-migration.js';
 
 const messages = {
@@ -15,7 +19,8 @@ const databaseMessages = {
   pending: 'Some local EF Core migrations are pending on the selected database.',
   'history-missing': 'The selected history table was not found. Check the schema and table name.',
   'history-unavailable': 'The selected table does not have a supported EF Core history layout.',
-  'history-conflict': 'The recorded migration IDs differ from this DbContext. Check the selected database, table and migration files.'
+  'history-conflict':
+    'The recorded migration IDs differ from this DbContext. Check the selected database, table and migration files.'
 };
 const sqlServerMessages = {
   'target-changed': 'The SQL Server target changed. Rescan database configuration and select it again.',
@@ -63,7 +68,15 @@ export function efCorePreview(projectId, source, targets) {
     const option = new Option('', item.id);
     if (item.projectPostgres) setText(option, ['Project PostgreSQL', address(item)]);
     else if (item.projectSqlServer) setText(option, ['Project SQL Server', address(item)]);
-    else option.textContent = [item.engine === 'sqlserver' ? 'SQL Server' : 'PostgreSQL', address(item), item.source, item.variable].filter(Boolean).join(' · ');
+    else
+      option.textContent = [
+        item.engine === 'sqlserver' ? 'SQL Server' : 'PostgreSQL',
+        address(item),
+        item.source,
+        item.variable
+      ]
+        .filter(Boolean)
+        .join(' · ');
     target.append(option);
   }
   const location = document.createElement('details');
@@ -72,17 +85,29 @@ export function efCorePreview(projectId, source, targets) {
   setText(locationSummary, 'History table');
   const schema = migrationHistoryName('public');
   const table = migrationHistoryName('__EFMigrationsHistory');
-  location.append(locationSummary, labelledMigrationControl('History schema', schema), labelledMigrationControl('History table name', table));
+  location.append(
+    locationSummary,
+    labelledMigrationControl('History schema', schema),
+    labelledMigrationControl('History table name', table)
+  );
   const check = document.createElement('button');
   check.className = 'secondary';
   check.type = 'submit';
   setText(check, 'Check database history');
-  controls.append(labelledMigrationControl('DbContext', context), labelledMigrationControl('Migration database', target), location, check);
+  controls.append(
+    labelledMigrationControl('DbContext', context),
+    labelledMigrationControl('Migration database', target),
+    location,
+    check
+  );
   form.append(controls);
   const guide = document.createElement('p');
   guide.className = 'hint';
   guide.hidden = true;
-  setText(guide, 'Set up Project PostgreSQL or Project SQL Server, or save a direct local connection to check history.');
+  setText(
+    guide,
+    'Set up Project PostgreSQL or Project SQL Server, or save a direct local connection to check history.'
+  );
   const databaseStatus = document.createElement('p');
   databaseStatus.className = 'hint';
   databaseStatus.setAttribute('role', 'status');
@@ -101,7 +126,9 @@ export function efCorePreview(projectId, source, targets) {
     if (group.namespace) header.append(' · ', group.namespace);
     const list = document.createElement('ul');
     list.className = 'check-list';
-    const states = new Map(database?.groupId === group.id ? database.migrations?.map(item => [item.id, item.state]) : []);
+    const states = new Map(
+      database?.groupId === group.id ? database.migrations?.map(item => [item.id, item.state]) : []
+    );
     for (const item of group.migrations) {
       const row = document.createElement('li');
       const name = document.createElement('code');
@@ -120,12 +147,26 @@ export function efCorePreview(projectId, source, targets) {
     return section;
   }
 
-  let loading = false, groups = [], showingHistory = false, nativeWorking = false, ready = false;
-  const selection = () => ({ groupId: context.value, targetId: target.value, schema: schema.value, table: table.value });
-  const canMigrate = () => ready && context.value && targets.some(item => item.id === target.value && (item.projectPostgres || item.projectSqlServer));
+  let loading = false,
+    groups = [],
+    showingHistory = false,
+    nativeWorking = false,
+    ready = false;
+  const selection = () => ({
+    groupId: context.value,
+    targetId: target.value,
+    schema: schema.value,
+    table: table.value
+  });
+  const canMigrate = () =>
+    ready &&
+    context.value &&
+    targets.some(item => item.id === target.value && (item.projectPostgres || item.projectSqlServer));
   const native = nativeMigrationControls(projectId, source, {
     selection,
-    lock(locked) { nativeWorking = controls.disabled = refresh.disabled = locked; },
+    lock(locked) {
+      nativeWorking = controls.disabled = refresh.disabled = locked;
+    },
     refresh: () => load(selection(), true)
   });
   details.append(native.element);
@@ -138,12 +179,14 @@ export function efCorePreview(projectId, source, targets) {
     const message = database?.target?.engine === 'sqlserver' && sqlServerMessages[database.status];
     setText(databaseStatus, message || databaseMessages[database?.status] || '');
     checkedTable.hidden = !database?.target;
-    checkedTable.textContent = database ? address(database.target) + ' · ' + database.history.schema + '.' + database.history.table : '';
+    checkedTable.textContent = database
+      ? address(database.target) + ' · ' + database.history.schema + '.' + database.history.table
+      : '';
     results.replaceChildren(...groups.map(group => groupView(group, database)));
     check.disabled = loading || !context.value || !target.value;
   }
   async function load(selection, afterExecution = false) {
-    if (loading || nativeWorking && !afterExecution) return;
+    if (loading || (nativeWorking && !afterExecution)) return;
     loading = true;
     refresh.hidden = true;
     for (const control of [context, target, schema, table, check]) control.disabled = true;
@@ -151,13 +194,20 @@ export function efCorePreview(projectId, source, targets) {
     if (selection) setText(databaseStatus, 'Checking migration history…');
     else setText(status, 'Reading EF Core migration files…');
     try {
-      const result = await post(`/api/projects/${projectId}/database-ef-core-preview`, { sourceId: source.id, ...selection }, 45000);
+      const result = await post(
+        `/api/projects/${projectId}/database-ef-core-preview`,
+        { sourceId: source.id, ...selection },
+        45000
+      );
       groups = result.groups;
       ready = result.status === 'ready';
       const previous = context.value;
       const placeholder = new Option('', '');
       setText(placeholder, 'Choose a DbContext');
-      context.replaceChildren(placeholder, ...groups.map(item => new Option([item.context, item.namespace].filter(Boolean).join(' · '), item.id)));
+      context.replaceChildren(
+        placeholder,
+        ...groups.map(item => new Option([item.context, item.namespace].filter(Boolean).join(' · '), item.id))
+      );
       if (groups.some(item => item.id === previous)) context.value = previous;
       else if (groups.length === 1) context.value = groups[0].id;
       form.hidden = result.status !== 'ready' || !targets.length;
@@ -175,7 +225,9 @@ export function efCorePreview(projectId, source, targets) {
       check.disabled = !context.value || !target.value;
     }
   }
-  details.addEventListener('toggle', () => { if (details.open) void load(); });
+  details.addEventListener('toggle', () => {
+    if (details.open) void load();
+  });
   refresh.addEventListener('click', () => void load());
   let defaultSchema = 'public';
   target.addEventListener('input', () => {

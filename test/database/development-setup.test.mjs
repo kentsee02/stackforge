@@ -8,7 +8,7 @@ import { developmentOptions } from '../../src/database/development-setup.mjs';
 import { developmentDatabase } from '../../src/database/docker/development-database.mjs';
 import { discoverDatabases } from '../../src/database/discovery.mjs';
 import { mysqlEnvironmentOption, saveMysqlEnvironment } from '../../src/database/environment.mjs';
-import { resolveStartup } from '../../src/projects/project-startup.mjs';
+import { resolveStartup } from '../../src/workspace/service-directories.mjs';
 
 test('development database choices keep engines and evidence scoped to each service', async t => {
   const path = await realpath(await mkdtemp(join(tmpdir(), 'stackforge-development-options-')));
@@ -17,7 +17,10 @@ test('development database choices keep engines and evidence scoped to each serv
   await mkdir(join(path, 'services/orders/app'), { recursive: true });
   await mkdir(join(path, 'services/metrics/prisma'), { recursive: true });
   await mkdir(join(path, 'services/review'), { recursive: true });
-  await writeFile(join(path, 'services/orders/app/database.py'), 'from sqlalchemy import create_engine\nengine = create_engine(f"mysql+pymysql://{user}@{host}/{database}")\n');
+  await writeFile(
+    join(path, 'services/orders/app/database.py'),
+    'from sqlalchemy import create_engine\nengine = create_engine(f"mysql+pymysql://{user}@{host}/{database}")\n'
+  );
   const schema = join(path, 'services/metrics/prisma/schema.prisma');
   await writeFile(schema, 'datasource db { provider = "postgresql"\n url = env("TEST_DATABASE_URL") }');
   await writeFile(join(path, 'services/review/package.json'), '{"dependencies":{"pg":"^8.0.0"}}');
@@ -60,8 +63,19 @@ engine = create_engine(f"mysql+pymysql://{account}:{secret}@{server}:{number}/{c
   const discovered = requirements.find(item => item.source.endsWith('/connection.py'));
   assert.equal(discovered.directory, '.');
   const option = await mysqlEnvironmentOption(path, discovered);
-  assert.equal(option.variable, 'STORE_DATABASE_HOST, STORE_DATABASE_PORT, STORE_DATABASE_NAME, STORE_DATABASE_USER, STORE_DATABASE_PASSWORD');
-  const payload = { requirementId: option.id, revision: option.revision, host: '127.0.0.1', port: 53306, name: 'store', user: 'stackforge', password: 'fixture' };
+  assert.equal(
+    option.variable,
+    'STORE_DATABASE_HOST, STORE_DATABASE_PORT, STORE_DATABASE_NAME, STORE_DATABASE_USER, STORE_DATABASE_PASSWORD'
+  );
+  const payload = {
+    requirementId: option.id,
+    revision: option.revision,
+    host: '127.0.0.1',
+    port: 53306,
+    name: 'store',
+    user: 'stackforge',
+    password: 'fixture'
+  };
   await writeFile(settings, code.replace('STORE_DATABASE_HOST', 'NEW_DATABASE_HOST'));
   await assert.rejects(saveMysqlEnvironment(project, payload), /changed/);
   await writeFile(settings, code);
@@ -89,43 +103,68 @@ test('dedicated database previews report the reason Docker is unavailable', asyn
     if (originalContext === undefined) delete process.env.DOCKER_CONTEXT;
     else process.env.DOCKER_CONTEXT = originalContext;
   });
-  const localHost = process.platform === 'win32' ? 'npipe:////./pipe/docker_engine' : 'unix:///var/run/docker.sock';
+  const localHost =
+    process.platform === 'win32' ? 'npipe:////./pipe/docker_engine' : 'unix:///var/run/docker.sock';
   const registry = { ready: Promise.resolve(), value: { development: {} } };
   const healthy = JSON.stringify(['test-daemon', '28.1.0', 'linux']);
   const calls = [];
   let scenario = {};
-  const development = developmentDatabase({ registry, probePort: async () => true, async command(program, args, { env }) {
-    assert.equal(program, 'docker');
-    calls.push(args[0]);
-    if (args[0] === 'context') {
-      assert.equal(args[1], 'inspect');
-      assert.equal(args.at(-1), 'stackforge-test-local');
-      if (scenario.contextError) throw scenario.contextError;
-      return JSON.stringify(scenario.endpoint ?? localHost);
+  const development = developmentDatabase({
+    registry,
+    probePort: async () => true,
+    async command(program, args, { env }) {
+      assert.equal(program, 'docker');
+      calls.push(args[0]);
+      if (args[0] === 'context') {
+        assert.equal(args[1], 'inspect');
+        assert.equal(args.at(-1), 'stackforge-test-local');
+        if (scenario.contextError) throw scenario.contextError;
+        return JSON.stringify(scenario.endpoint ?? localHost);
+      }
+      assert.equal(env.DOCKER_CONTEXT, undefined);
+      assert.deepEqual(args.slice(0, 3), ['--host', localHost, 'info']);
+      if (scenario.infoError) throw scenario.infoError;
+      return scenario.info ?? healthy;
     }
-    assert.equal(env.DOCKER_CONTEXT, undefined);
-    assert.deepEqual(args.slice(0, 3), ['--host', localHost, 'info']);
-    if (scenario.infoError) throw scenario.infoError;
-    return scenario.info ?? healthy;
-  } });
+  });
   const { options } = await development.inspect(project);
-  assert.deepEqual(options.filter(item => item.canCreate).map(item => item.engine).sort(), ['mysql', 'postgres', 'sqlserver']);
+  assert.deepEqual(
+    options
+      .filter(item => item.canCreate)
+      .map(item => item.engine)
+      .sort(),
+    ['mysql', 'postgres', 'sqlserver']
+  );
   const pg = options.find(item => item.engine === 'postgres');
-  const preview = option => development.action(project, { mode: 'preview', name: 'stackforge_test', port: 55432, targetId: option.id });
+  const preview = option =>
+    development.action(project, { mode: 'preview', name: 'stackforge_test', port: 55432, targetId: option.id });
   for (const [failure, message] of [
-    [{ infoError: new Error('failed to connect to the Docker API') },
-      'Could not reach the local Docker Engine. Start Docker Desktop or the Docker Engine, then retry.'],
-    [{ info: JSON.stringify(['test-daemon', '27.5.0', 'linux']) }, 'Update the local Docker Engine to version 28 or newer, then retry.'],
-    [{ info: JSON.stringify(['test-daemon', '28.1.0', 'windows']) }, 'Switch Docker to Linux containers, then retry.'],
+    [
+      { infoError: new Error('failed to connect to the Docker API') },
+      'Could not reach the local Docker Engine. Start Docker Desktop or the Docker Engine, then retry.'
+    ],
+    [
+      { info: JSON.stringify(['test-daemon', '27.5.0', 'linux']) },
+      'Update the local Docker Engine to version 28 or newer, then retry.'
+    ],
+    [
+      { info: JSON.stringify(['test-daemon', '28.1.0', 'windows']) },
+      'Switch Docker to Linux containers, then retry.'
+    ],
     [{ info: 'partial response' }, 'Could not verify the local Docker Engine. Check its status and retry.'],
-    [{ contextError: new Error('spawn docker ENOENT') }, 'Docker CLI was not found. Install Docker Desktop or Docker Engine first.']
+    [
+      { contextError: new Error('spawn docker ENOENT') },
+      'Docker CLI was not found. Install Docker Desktop or Docker Engine first.'
+    ]
   ]) {
     scenario = failure;
     await assert.rejects(preview(pg), { message });
   }
   scenario = { endpoint: 'tcp://another-host:2376' };
   calls.length = 0;
-  await assert.rejects(preview(pg), { message: 'Select a local Docker context to manage the development database.' });
+  await assert.rejects(preview(pg), {
+    message: 'Select a local Docker context to manage the development database.'
+  });
   assert.deepEqual(calls, ['context']);
   if (process.platform === 'win32') {
     scenario = { endpoint: 'npipe:////./pipe/dockerDesktopWindowsEngine' };

@@ -4,7 +4,9 @@ export const mongoMarker = '_stackforge_owner';
 export const mongoRoot = 'stackforge_root';
 export const mongoUser = 'stackforge';
 export const mongoPassword = 'STACKFORGE_MONGO_PASSWORD';
-export const mongoName = value => typeof value === 'string' && /^[a-z][a-z\d_]{0,62}$/.test(value) &&
+export const mongoName = value =>
+  typeof value === 'string' &&
+  /^[a-z][a-z\d_]{0,62}$/.test(value) &&
   !['admin', 'config', 'local'].includes(value);
 const changed = 'Could not verify the project MongoDB database.';
 const uuid = /^[A-Za-z0-9+/]{22}==$/;
@@ -26,8 +28,20 @@ export function mongoDevelopment(cli, container, record) {
       }
       ${script}`;
     try {
-      return (await cli(['exec', container, 'sh', '-ec',
-        'test "$(cat /proc/1/comm)" = mongod; exec mongosh --quiet --nodb --norc --eval "$1"', 'stackforge', program], options)).trim();
+      return (
+        await cli(
+          [
+            'exec',
+            container,
+            'sh',
+            '-ec',
+            'test "$(cat /proc/1/comm)" = mongod; exec mongosh --quiet --nodb --norc --eval "$1"',
+            'stackforge',
+            program
+          ],
+          options
+        )
+      ).trim();
     } catch (error) {
       if (error.name === 'AbortError') throw error;
       throw new Error(changed);
@@ -36,17 +50,20 @@ export function mongoDevelopment(cli, container, record) {
 
   async function identity() {
     const value = await query('print(identity() || "");');
-    if (!uuid.test(value) || record.mongoDatabase && record.mongoDatabase !== value) throw new Error(changed);
+    if (!uuid.test(value) || (record.mongoDatabase && record.mongoDatabase !== value)) throw new Error(changed);
     return value;
   }
 
   async function initialize(signal) {
     const deadline = Date.now() + 90000;
     for (;;) {
-      try { await query('print(database.version());'); break; }
-      catch (error) {
+      try {
+        await query('print(database.version());');
+        break;
+      } catch (error) {
         if (error.name === 'AbortError') throw error;
-        if (Date.now() >= deadline) throw new Error('MongoDB did not become ready. Check the Docker container and retry.');
+        if (Date.now() >= deadline)
+          throw new Error('MongoDB did not become ready. Check the Docker container and retry.');
       }
       await delay(600, undefined, { signal });
     }

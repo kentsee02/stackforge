@@ -24,18 +24,24 @@ async function freePort() {
 }
 
 async function boot(engine, data, credentials, start) {
-  try { return await start(); }
-  catch (error) {
+  try {
+    return await start();
+  } catch (error) {
     const file = engine === 'mysql' ? join(data, 'stackforge-error.log') : join(dirname(data), 'postgres.log');
     const log = await readFile(file, 'utf8').catch(() => '');
-    const details = [error.message, error.cause?.message, log.slice(-6000)].join('\n')
-      .replaceAll(credentials.admin, '[redacted]').replaceAll(credentials.application, '[redacted]');
+    const details = [error.message, error.cause?.message, log.slice(-6000)]
+      .join('\n')
+      .replaceAll(credentials.admin, '[redacted]')
+      .replaceAll(credentials.application, '[redacted]');
     throw new Error(details);
   }
 }
 
 async function verify() {
-  for (const [engine, factory] of [['postgres', nativePostgres], ['mysql', nativeMysql]]) {
+  for (const [engine, factory] of [
+    ['postgres', nativePostgres],
+    ['mysql', nativeMysql]
+  ]) {
     const toolchain = await findNativeDatabaseTools(engine);
     assert.equal(toolchain.status, 'ready', engine + ' native binaries');
     console.log('Detected native ' + engine + ' ' + toolchain.version + '.');
@@ -46,18 +52,29 @@ async function verify() {
     if (engine === 'postgres') await withNativeBootstrapFile(root, credentials.admin + '\n', driver.initialize);
     else await driver.initialize();
     console.log('Initialized the native ' + engine + ' data directory.');
-    const running = await boot(engine, data, credentials, () => engine === 'postgres' ? launchNativeDatabase(driver) :
-      withNativeBootstrapFile(root, driver.startupSql, initFile => launchNativeDatabase(driver, { initFile })));
+    const running = await boot(engine, data, credentials, () =>
+      engine === 'postgres'
+        ? launchNativeDatabase(driver)
+        : withNativeBootstrapFile(root, driver.startupSql, initFile => launchNativeDatabase(driver, { initFile }))
+    );
     try {
       await driver.configure(running);
       await assert.rejects(driver.inspect('different-instance'), /verify the project native database/);
-    } finally { await driver.stop(running); }
-    const restart = await boot(engine, data, credentials, () => launchNativeDatabase(driver, { expected: running }));
+    } finally {
+      await driver.stop(running);
+    }
+    const restart = await boot(engine, data, credentials, () =>
+      launchNativeDatabase(driver, { expected: running })
+    );
     try {
       assert.equal(restart, running);
       await driver.configure(running);
-    } finally { await driver.stop(running); }
-    console.log('Verified native ' + engine + ' provisioning, scoped credentials and catalog identity across restart.');
+    } finally {
+      await driver.stop(running);
+    }
+    console.log(
+      'Verified native ' + engine + ' provisioning, scoped credentials and catalog identity across restart.'
+    );
   }
 }
 
