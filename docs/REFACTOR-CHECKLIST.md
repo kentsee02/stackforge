@@ -40,3 +40,10 @@ Local verification used Node.js 24.16.0, Docker Desktop, and Microsoft Edge.
 The v0.32.0 CI results remain recorded in the [product baseline](PRODUCT-BASELINE-v0.32.0.md#compatibility-and-regression-checks).
 
 Product candidates in the specification, including a dashboard and global tasks view, require their own scope and acceptance criteria.
+
+## Post-v0.83.0 P1 Hardening
+
+- [x] Eliminate `src/` -> `public/` imports by moving `workspaceLabels` to [workspace-labels.mjs](../src/contracts/workspace-labels.mjs) and enforcing the server/client and platform boundaries in [check-architecture.mjs](../scripts/check-architecture.mjs).
+- [x] Validate write tokens with `crypto.timingSafeEqual` in [router.mjs](../src/http/router.mjs) and expand secret redaction (API keys, private keys, `Authorization` headers, `Bearer` tokens, HTTP credentials URLs) in [log-redaction.mjs](../src/platform/log-redaction.mjs).
+- [x] Decompose `discovery.mjs`, `development-database.mjs`, and `native-sql-migrations.mjs` into focused modules (`src/database/discovery/`, [development-engines.mjs](../src/database/docker/development-engines.mjs), and `native-sql-{source,history}.mjs`) while preserving existing exports and behavior.
+- [x] Add `oxlint` (`npm run lint`), cover all `public/**/*.js` scripts via [tsconfig.public.json](../tsconfig.public.json), and expand [tsconfig.strict.json](../tsconfig.strict.json) to 26 strict modules.

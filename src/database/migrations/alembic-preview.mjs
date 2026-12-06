@@ -44,7 +44,7 @@ function declaredRevision(source) {
   if (cleaned === undefined) return;
   const declared = new Map();
   for (const match of cleaned.matchAll(
-    /^([ \t]*)(revision|down_revision|depends_on)\b[ \t]*(?::[ \t]*[\w.\[\], |]+)?[ \t]*=(?!=)[ \t]*(\([^)]*\)|[^\r\n]*?)[ \t]*$/gm
+    /^([ \t]*)(revision|down_revision|depends_on)\b[ \t]*(?::[ \t]*[\w.[\], |]+)?[ \t]*=(?!=)[ \t]*(\([^)]*\)|[^\r\n]*?)[ \t]*$/gm
   )) {
     const [, indent, key, value] = match;
     if (indent || declared.has(key)) return;
@@ -101,7 +101,7 @@ async function revisionFiles(folder, versions, prefix, signal) {
   for await (const entry of await opendir(path)) {
     throwIfCancelled(signal);
     if (++entries > 512) throw new Error();
-    if (!entry.name.endsWith('.py') || /^(?:__init__|\.\#)/.test(entry.name)) continue;
+    if (!entry.name.endsWith('.py') || /^(?:__init__|\.#)/.test(entry.name)) continue;
     if (!entry.isFile() || files.length >= maxEntries || /[\u0000-\u001f\u007f]/.test(entry.name))
       throw new Error();
     files.push(entry.name);

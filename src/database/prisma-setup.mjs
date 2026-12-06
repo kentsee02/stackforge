@@ -89,7 +89,7 @@ async function installedPrisma(root, folder) {
     const manifest = await realpath(join(directory, 'node_modules', 'prisma', 'package.json')).catch(() => null);
     if (manifest && within(root, manifest)) {
       const { version, bin } = JSON.parse(await readFile(manifest, 'utf8'));
-      if (!/^7\./.test(version) || typeof bin?.prisma !== 'string') return;
+      if (typeof version !== 'string' || !version.startsWith('7.') || typeof bin?.prisma !== 'string') return;
       const entry = await realpath(resolve(dirname(manifest), bin.prisma)).catch(() => null);
       if (entry && within(dirname(manifest), entry)) return entry;
     }

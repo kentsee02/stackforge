@@ -1,4 +1,4 @@
-import { workspaceLabels } from '../../public/shared/messages.js';
+import { workspaceLabels } from '../contracts/workspace-labels.mjs';
 import { spawn } from 'node:child_process';
 import { stat, lstat } from 'node:fs/promises';
 import { posix, win32 } from 'node:path';

@@ -1,11 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { throwIfCancelled } from '../../platform/process.mjs';
-import {
-  sqlServerContainerQuery,
-  sqlServerDatabaseGuid,
-  sqlServerDevelopment
-} from '../docker/sql-server-development.mjs';
+import { sqlServerContainerQuery, sqlServerDevelopment } from '../docker/sql-server-development.mjs';
 import { backupLimit } from './docker-transfer.mjs';
 import { sqlServerBackupSignature } from './payload.mjs';
 

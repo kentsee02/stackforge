@@ -1,85 +1,29 @@
 import { randomBytes } from 'node:crypto';
-import { run, throwIfCancelled } from '../../platform/process.mjs';
 import {
   dockerEndpointKind,
   pinDockerEndpointEnvironment,
   resolveDockerEndpoint
 } from '../../platform/docker-context.mjs';
-import { meetsToolMinimum } from '../../platform/tool-versions.mjs';
 import { portAvailable } from '../../platform/ports.mjs';
+import { run, throwIfCancelled } from '../../platform/process.mjs';
+import { meetsToolMinimum } from '../../platform/tool-versions.mjs';
 import { resolveStartup } from '../../workspace/service-directories.mjs';
-import { databasePortOpen } from '../adapters/local.mjs';
-import { databaseKey } from '../discovery.mjs';
 import {
   developmentConnections as connections,
   developmentOptions,
   writeDevelopmentConnection
 } from '../development-setup.mjs';
-import { databaseReady, databaseTransferCapabilities } from '../backup/docker-transfer.mjs';
-import { sqlServerArchiveTarget, sqlServerRestoreAllowed } from '../backup/sql-server-transfer.mjs';
-import { mongoArchiveTarget, mongoRestoreAllowed } from '../backup/mongo-transfer.mjs';
-import { redisArchiveTarget, redisRestoreAllowed } from '../backup/redis-transfer.mjs';
-import { mysqlMigrationScope } from './mysql-migration-scope.mjs';
-import { sqlServerDevelopment, sqlServerTerms } from './sql-server-development.mjs';
-import { mongoDevelopment, mongoName, mongoPassword, mongoRoot } from './mongo-development.mjs';
-import { redisAdminPassword, redisBootstrap, redisDevelopment, redisPassword } from './redis-development.mjs';
+import { databaseKey } from '../discovery/shared.mjs';
+import {
+  developmentEngineNames,
+  developmentEngines,
+  engineOf,
+  strategyOf,
+  validDevelopmentName
+} from './development-engines.mjs';
 
 const user = 'stackforge';
 const host = '127.0.0.1';
-const engines = {
-  postgres: {
-    prefix: 'stackforge-pg-',
-    image: 'docker.io/library/postgres:17',
-    data: '/var/lib/postgresql/data',
-    port: 5432,
-    label: 'io.stackforge.development-postgres',
-    password: 'POSTGRES_PASSWORD',
-    cli: 'psql',
-    scheme: 'postgresql'
-  },
-  mysql: {
-    prefix: 'stackforge-mysql-',
-    image: 'docker.io/library/mysql:8.4',
-    data: '/var/lib/mysql',
-    port: 3306,
-    label: 'io.stackforge.development-mysql',
-    password: 'MYSQL_PASSWORD',
-    cli: 'mysql',
-    scheme: 'mysql'
-  },
-  sqlserver: {
-    prefix: 'stackforge-sqlserver-',
-    image: 'mcr.microsoft.com/mssql/server:2022-latest',
-    data: '/var/opt/mssql',
-    port: 1433,
-    label: 'io.stackforge.development-sqlserver',
-    password: 'MSSQL_SA_PASSWORD'
-  },
-  mongodb: {
-    prefix: 'stackforge-mongo-',
-    image: 'docker.io/library/mongo:8.0',
-    data: '/data/db',
-    port: 27017,
-    label: 'io.stackforge.development-mongodb',
-    password: mongoPassword,
-    scheme: 'mongodb'
-  },
-  redis: {
-    prefix: 'stackforge-redis-',
-    image: 'docker.io/library/redis:8.0',
-    data: '/data',
-    port: 6379,
-    label: 'io.stackforge.development-redis',
-    password: redisPassword,
-    scheme: 'redis'
-  }
-};
-const mongoTmpfs = '/data/configdb';
-const mongoTmpfsOptions = 'rw,size=16m,mode=1777';
-const engineOf = record => record.engine ?? 'postgres';
-const catalogOf = record => (engineOf(record) === 'redis' ? '0' : record.name);
-const targetFlag = { postgres: 'projectPostgres', mysql: 'projectMysql', sqlserver: 'projectSqlServer' };
-const detailsOf = record => (Object.hasOwn(engines, engineOf(record)) ? engines[engineOf(record)] : undefined);
 const changed = 'The development database container or volume could not be verified.';
 const stale = 'The development database plan changed. Preview it again.';
 const localContext = 'Select a local Docker context to manage the development database.';
@@ -90,14 +34,6 @@ const linuxMode = 'Switch Docker to Linux containers, then retry.';
 const uuid = /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i;
 const containerId = /^[a-f\d]{64}$/;
 const id = /^[a-f\d]{32}$/;
-const validName = (name, engine) =>
-  typeof name === 'string' &&
-  /^[a-z][a-z\d_]{0,62}$/.test(name) &&
-  !['postgres', 'template0', 'template1', 'mysql', 'information_schema', 'performance_schema', 'sys'].includes(
-    name
-  ) &&
-  !(engine === 'sqlserver' && ['master', 'tempdb', 'msdb', 'model'].includes(name)) &&
-  (engine !== 'mongodb' || mongoName(name));
 const validPort = port => Number.isInteger(port) && port >= 1024 && port <= 65535;
 
 async function mutate(cli, args, options) {
@@ -167,7 +103,7 @@ export async function dockerSession(command, signal) {
   return { cli, daemon };
 }
 
-const nameOf = record => detailsOf(record).prefix + record.key;
+const nameOf = record => strategyOf(record).prefix + record.key;
 const volumeName = record => nameOf(record) + '-data';
 
 async function inspectDocker(cli, kind, name, format = '{{json .}}') {
@@ -181,7 +117,8 @@ async function inspectDocker(cli, kind, name, format = '{{json .}}') {
 }
 
 async function owned(cli, record) {
-  const { label, port: servicePort, image, data } = detailsOf(record);
+  const strategy = strategyOf(record);
+  const { label, port: servicePort, image, data, inspectFields, ignoreMount, validTmpfs } = strategy;
   const socket = servicePort + '/tcp';
   const volume = await inspectDocker(cli, 'volume', volumeName(record));
   if (
@@ -196,7 +133,6 @@ async function owned(cli, record) {
   )
     throw new Error(changed);
   // Select only the required fields. Full container inspection includes credentials.
-  const mongo = engineOf(record) === 'mongodb';
   const container = await inspectDocker(
     cli,
     'container',
@@ -211,7 +147,7 @@ async function owned(cli, record) {
         '.HostConfig.PortBindings',
         '.HostConfig.NetworkMode',
         '.NetworkSettings.Ports',
-        ...(mongo ? ['.HostConfig.Tmpfs'] : [])
+        ...inspectFields
       ]
         .map(field => '{{json ' + field + '}}')
         .join(',') +
@@ -220,9 +156,7 @@ async function owned(cli, record) {
   if (!container) return { volume };
   const [identity, labels, configuredImage, status, mounts, bindings, network, published, tmpfs] = container;
   const [port] = bindings?.[socket] ?? [];
-  const [mount, ...additional] = (mounts ?? []).filter(
-    item => !mongo || item.Type !== 'tmpfs' || item.Destination !== mongoTmpfs
-  );
+  const [mount, ...additional] = (mounts ?? []).filter(item => !ignoreMount(item));
   if (
     !volume ||
     !containerId.test(identity) ||
@@ -235,7 +169,7 @@ async function owned(cli, record) {
     mount.Name !== volume.Name ||
     mount.Destination !== data ||
     !mount.RW ||
-    (mongo && (Object.keys(tmpfs ?? {}).length !== 1 || tmpfs[mongoTmpfs] !== mongoTmpfsOptions)) ||
+    !validTmpfs(tmpfs) ||
     Object.keys(bindings ?? {}).length !== 1 ||
     bindings[socket]?.length !== 1 ||
     port.HostIp !== host ||
@@ -250,26 +184,8 @@ async function owned(cli, record) {
 
 async function ready(cli, record, target) {
   if (target.status !== 'running') return false;
-  if (engineOf(record) === 'mysql')
-    return databaseReady({
-      engine: 'mysql',
-      container: target.container,
-      command: (_, args, options) => cli(args, options)
-    });
   try {
-    if (engineOf(record) === 'sqlserver')
-      return Boolean(record.sqlDatabase && (await sqlServerDevelopment(cli, target.container, record).identity()));
-    if (engineOf(record) === 'mongodb')
-      return Boolean(record.mongoDatabase && (await mongoDevelopment(cli, target.container, record).identity()));
-    if (engineOf(record) === 'redis') return await redisDevelopment(cli, target.container, record).verify();
-    const result = await cli([
-      'exec',
-      target.container,
-      'sh',
-      '-c',
-      'PGPASSWORD="$POSTGRES_PASSWORD" exec psql -XAtw -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT current_database()"'
-    ]);
-    return result.trim() === record.name;
+    return await strategyOf(record).isReady(cli, record, target);
   } catch (error) {
     if (error.name === 'AbortError') throw error;
     return false;
@@ -294,8 +210,8 @@ export function developmentDatabase({ registry, verifyShared, command = run, pro
       record.daemon !== daemon ||
       record.owner !== owner(project) ||
       !id.test(record.key) ||
-      !detailsOf(record) ||
-      !validName(record.name, engineOf(record)) ||
+      !strategyOf(record) ||
+      !validDevelopmentName(record.name, engineOf(record)) ||
       !validPort(record.port)
     )
       throw new Error(changed);
@@ -303,7 +219,7 @@ export function developmentDatabase({ registry, verifyShared, command = run, pro
 
   async function databasePassword(cli, container, record) {
     const config = await inspectDocker(cli, 'container', container, '{{json .Config.Env}}');
-    const prefix = detailsOf(record).password + '=';
+    const prefix = strategyOf(record).password + '=';
     const passwords = config?.filter(
       entry => entry.startsWith(prefix) && /^[a-f\d]{48}$/.test(entry.slice(prefix.length))
     );
@@ -314,12 +230,14 @@ export function developmentDatabase({ registry, verifyShared, command = run, pro
   async function historyTarget(project, engine = 'postgres') {
     await registry.ready;
     const record = current(project);
+    const strategy = strategyOf(engine);
     if (
       !record?.container ||
       !record.created ||
       record.deleting ||
       engineOf(record) !== engine ||
-      (engine === 'sqlserver' && !record.sqlDatabase)
+      !strategy?.targetFlag ||
+      !strategy.historyEligible(record)
     )
       return;
     assertProject(project);
@@ -330,18 +248,18 @@ export function developmentDatabase({ registry, verifyShared, command = run, pro
       port: record.port,
       host,
       engine,
-      ...(engine === 'sqlserver' && { directory: record.directory }),
-      [targetFlag[engine]]: true
+      ...strategy.historyExtra(record),
+      [strategy.targetFlag]: true
     };
   }
+
   function summary(record, target, accepting) {
+    const strategy = strategyOf(record);
     const status =
       target.status === 'running'
         ? accepting
           ? 'ready'
-          : ['sqlserver', 'mongodb', 'redis'].includes(engineOf(record))
-            ? 'incomplete'
-            : 'starting'
+          : strategy.startingStatus
         : record.deleting || !target.container
           ? 'incomplete'
           : 'stopped';
@@ -349,7 +267,7 @@ export function developmentDatabase({ registry, verifyShared, command = run, pro
       host,
       engine: engineOf(record),
       name: record.name,
-      ...(engineOf(record) === 'redis' && { catalog: catalogOf(record) }),
+      ...strategy.summaryExtra(record),
       port: record.port,
       volume: volumeName(record),
       status,
@@ -367,48 +285,28 @@ export function developmentDatabase({ registry, verifyShared, command = run, pro
     await registry.ready;
     const record = current(project);
     if (!record) {
-      let port = 55432;
-      while (reserved(port) && port < 65535) port++;
-      let mysqlPort = 53306;
-      while (reserved(mysqlPort) && mysqlPort < 65535) mysqlPort++;
-      let sqlServerPort = 51433;
-      while (reserved(sqlServerPort) && sqlServerPort < 65535) sqlServerPort++;
-      let mongoPort = 57017;
-      while (reserved(mongoPort) && mongoPort < 65535) mongoPort++;
-      let redisPort = 56379;
-      while (reserved(redisPort) && redisPort < 65535) redisPort++;
+      const defaultPorts = {};
+      for (const strategy of Object.values(developmentEngines)) {
+        let candidate = strategy.defaultHostPort;
+        while (reserved(candidate) && candidate < 65535) candidate++;
+        defaultPorts[strategy.defaultPortKey] = candidate;
+      }
       return {
         status: 'absent',
-        port,
-        mysqlPort,
-        sqlServerPort,
-        mongoPort,
-        redisPort,
-        ...(await developmentOptions(project, Object.keys(engines)))
+        ...defaultPorts,
+        ...(await developmentOptions(project, developmentEngineNames))
       };
     }
     const { cli, daemon } = await dockerSession(command, signal);
     valid(record, project, daemon);
+    const strategy = strategyOf(record);
     const target = await owned(cli, record);
     const accepting = await ready(cli, record, target);
     const options = accepting
       ? await connections(project, record.directory, engineOf(record)).catch(() => [])
       : [];
-    const archiveRestore = {
-      sqlserver: sqlServerRestoreAllowed,
-      mongodb: mongoRestoreAllowed,
-      redis: redisRestoreAllowed
-    }[engineOf(record)];
     const capabilities =
-      accepting &&
-      (archiveRestore
-        ? { backup: true, restore: await archiveRestore(cli, target.container, record) }
-        : await databaseTransferCapabilities({
-            engine: engineOf(record),
-            container: target.container,
-            command: (_, args, options) => cli(args, options),
-            signal
-          }));
+      accepting && (await strategy.archiveCapabilities({ cli, container: target.container, record, signal }));
     return {
       ...summary(record, target, accepting),
       connections: options,
@@ -419,9 +317,10 @@ export function developmentDatabase({ registry, verifyShared, command = run, pro
   async function client(project, endpoint, signal, expectedTargetId) {
     await registry.ready;
     const record = current(project);
+    const strategy = record && strategyOf(record);
     if (
       !record ||
-      !Object.hasOwn(targetFlag, engineOf(record)) ||
+      !strategy?.targetFlag ||
       endpoint.engine !== engineOf(record) ||
       endpoint.host !== host ||
       endpoint.port !== record.port ||
@@ -441,139 +340,17 @@ export function developmentDatabase({ registry, verifyShared, command = run, pro
       return target;
     }
     const target = await verify();
-    if (engineOf(record) === 'sqlserver') {
-      async function checked() {
-        const latest = await verify();
-        if (latest.status !== 'running' || !latest.publishedOnLoopback)
-          throw Object.assign(new Error('Start the project database before preparing a migration.'), {
-            code: 'container-stopped'
-          });
-        const sql = sqlServerDevelopment(cli, latest.container, record);
-        await sql.identity();
-        return sql;
-      }
-      return {
-        async sqlServerQuery(sql, options) {
-          return (await checked()).query(sql, options);
-        },
-        async migrationScope() {
-          return { ...(await checked()), container: target.container, verify: checked };
-        }
-      };
-    }
-    return {
-      async migrationScope() {
-        const latest = await verify();
-        if (latest.status !== 'running' || !latest.publishedOnLoopback) {
-          throw Object.assign(new Error('Start the project database before preparing a migration.'), {
-            code: 'container-stopped'
-          });
-        }
-        const scope = { cli, container: latest.container, port: detailsOf(record).port, verify };
-        if (engineOf(record) === 'mysql')
-          return { ...scope, ...mysqlMigrationScope(cli, latest.container, record.name, user) };
-        return {
-          ...scope,
-          async cancel(application) {
-            if (!/^stackforge_migration_[a-f\d]{24}$/.test(application)) throw new Error(changed);
-            const sql = `SELECT pg_terminate_backend(pid, 3000) FROM pg_stat_activity
-              WHERE datname = current_database() AND usename = current_user AND pid <> pg_backend_pid()
-              AND backend_type = 'client backend' AND application_name = '${application}';`;
-            await cli(
-              [
-                'exec',
-                latest.container,
-                'sh',
-                '-c',
-                'PGPASSWORD="$POSTGRES_PASSWORD" exec psql -XAtw -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -c "$1"',
-                'stackforge',
-                sql
-              ],
-              { signal: null, timeout: 8000 }
-            );
-          }
-        };
-      },
-      async credentials() {
-        const latest = await verify();
-        if (latest.status !== 'running' || !latest.publishedOnLoopback) {
-          throw Object.assign(new Error('Start the project database before preparing a migration.'), {
-            code: 'container-stopped'
-          });
-        }
-        return { user, password: await databasePassword(cli, latest.container, record) };
-      },
-      async installation(probe = databasePortOpen) {
-        const serviceStatus = target.status === 'running' ? 'running' : 'stopped';
-        const version =
-          serviceStatus === 'running'
-            ? await cli(['exec', target.container, detailsOf(record).cli, '--version']).catch(error => {
-                if (error.name === 'AbortError') throw error;
-                return '';
-              })
-            : '';
-        return {
-          kind: 'project-docker',
-          serviceStatus,
-          clientVersion: /\b\d+\.\d+(?:\.\d+)?\b/.exec(version)?.[0],
-          portOpen:
-            serviceStatus === 'running' && Boolean(target.publishedOnLoopback) && (await probe(host, record.port))
-        };
-      },
-      async command(program, args, options) {
-        const latest = await verify();
-        if (latest.status !== 'running' || !latest.publishedOnLoopback) throw new Error('connection refused');
-        const localArgs = [...args];
-        if (engineOf(record) === 'mysql') {
-          const targetPort = args.indexOf('--port=' + record.port);
-          const database =
-            program === 'mysqldump'
-              ? args[args.indexOf('--') + 1]
-              : args.find(arg => arg.startsWith('--database='))?.slice(11);
-          if (
-            !['mysql', 'mysqldump'].includes(program) ||
-            targetPort < 0 ||
-            !args.includes('--host=' + host) ||
-            database !== record.name
-          )
-            throw new Error(changed);
-          localArgs[targetPort] = '--port=3306';
-        } else {
-          const targetPort = args.indexOf('-p') + 1;
-          const targetHost = args.indexOf('-h') + 1;
-          const database = args[args.indexOf('-d') + 1];
-          if (
-            !['psql', 'pg_dump', 'pg_restore'].includes(program) ||
-            !targetPort ||
-            !targetHost ||
-            args[targetHost] !== host ||
-            args[targetPort] !== String(record.port) ||
-            (database !== record.name && (program !== 'psql' || database !== 'postgres'))
-          )
-            throw new Error(changed);
-          localArgs[targetPort] = '5432';
-        }
-        const { env, signal: _signal, ...io } = options;
-        const extraEnv = Object.fromEntries(
-          Object.entries(env).filter(([key]) =>
-            /^(?:PGPASSWORD|PGCONNECT_TIMEOUT|PGOPTIONS|PGSSLMODE|PGGSSENCMODE|PGAPPNAME|MYSQL_PWD|LC_ALL)$/.test(
-              key
-            )
-          )
-        );
-        return cli(
-          [
-            'exec',
-            ...(io.input || io.inputFile ? ['-i'] : []),
-            ...Object.keys(extraEnv).flatMap(key => ['-e', key]),
-            latest.container,
-            program,
-            ...localArgs
-          ],
-          { ...io, extraEnv }
-        );
-      }
-    };
+    return strategy.createClient({
+      cli,
+      record,
+      target,
+      verify,
+      getRecord: () => record,
+      user,
+      host,
+      changed,
+      databasePassword
+    });
   }
 
   async function archiveBinding(project, bindingId) {
@@ -592,6 +369,7 @@ export function developmentDatabase({ registry, verifyShared, command = run, pro
     let record = current(project);
     if (!record || bindingId !== archiveId(project, record)) throw new Error(changed);
     const engine = engineOf(record);
+    const strategy = strategyOf(record);
     const { cli: runDocker, daemon } = await dockerSession(command, signal);
     let writing = false;
     // Finish catalog verification and ownership updates even if the browser disconnects during the write.
@@ -608,76 +386,26 @@ export function developmentDatabase({ registry, verifyShared, command = run, pro
         !target.publishedOnLoopback
       )
         throw new Error(changed);
-      if (engine === 'sqlserver') {
-        if (!record.sqlDatabase) throw new Error(changed);
-        await sqlServerDevelopment(cli, target.container, record).identity();
-      }
-      if (engine === 'mongodb') {
-        if (!record.mongoDatabase) throw new Error(changed);
-        await mongoDevelopment(cli, target.container, record).identity();
-      }
-      if (engine === 'redis') await redisDevelopment(cli, target.container, record).verify();
+      await strategy.verifyArchive({ cli, container: target.container, record });
       return target;
     }
-    const endpoints = [{ host, engine, port: record.port, name: catalogOf(record) }];
-    if (engine === 'redis') {
-      const adapter = await redisArchiveTarget({
-        cli,
-        record,
-        verify,
-        signal,
-        identity: databaseKey(daemon, record.container, record.created, record.key),
-        beginWrite: () => {
-          writing = true;
-        }
-      });
-      return { ...adapter, endpoints };
-    }
-    if (engine === 'mongodb') {
-      const adapter = await mongoArchiveTarget({
-        cli,
-        record,
-        verify,
-        signal,
-        identity: databaseKey(daemon, record.container, record.created, record.mongoDatabase),
-        beginWrite: () => {
-          writing = true;
-        }
-      });
-      return { ...adapter, endpoints };
-    }
-    if (engine === 'sqlserver') {
-      const adapter = await sqlServerArchiveTarget({
-        cli,
-        record,
-        verify,
-        signal,
-        identity: databaseKey(daemon, record.container, record.created, record.sqlDatabase),
-        beginWrite: () => {
-          writing = true;
-        },
-        updateIdentity: async sqlDatabase => {
-          if (sqlDatabase === record.sqlDatabase) return;
-          const next = { ...record, sqlDatabase };
-          await persist(project, next);
-          record = next;
-        }
-      });
-      return { ...adapter, endpoints };
-    }
-    const checked = await verify();
-    return {
-      engine,
-      name: record.name,
-      container: { id: checked.container, status: checked.status },
+    const endpoints = [{ host, engine, port: record.port, name: strategy.catalog(record) }];
+    return strategy.createArchiveTarget({
+      cli,
+      record,
+      daemon,
+      verify,
+      signal,
       endpoints,
-      async command(program, args, options) {
-        const { container } = await verify();
-        if (program !== 'docker' || args[0] !== 'exec' || args[args[1] === '-i' ? 2 : 1] !== container)
-          throw new Error(changed);
-        return cli(args, options);
+      changed,
+      beginWrite: () => {
+        writing = true;
+      },
+      updateRecord: async next => {
+        await persist(project, next);
+        record = next;
       }
-    };
+    });
   }
 
   async function action(project, payload, signal) {
@@ -688,17 +416,17 @@ export function developmentDatabase({ registry, verifyShared, command = run, pro
     const { cli, daemon } = await dockerSession(command, signal);
     let record = current(project);
     if (mode === 'preview' || mode === 'create') {
-      if (record || !validName(name) || !validPort(port))
+      if (record || !validDevelopmentName(name) || !validPort(port))
         throw new Error('Choose an unused database name and a port from 1024 to 65535.');
       await resolveStartup(project, []);
-      const { options } = await developmentOptions(project, Object.keys(engines));
+      const { options } = await developmentOptions(project, developmentEngineNames);
       const selected = options.find(option => option.id === targetId && option.canCreate);
       if (!selected) throw new Error('Choose a compatible database service and refresh detection if it changed.');
       const { engine, directory } = selected;
-      if (!validName(name, engine))
+      const selectedStrategy = strategyOf(engine);
+      if (!selectedStrategy || !validDevelopmentName(name, engine))
         throw new Error('Choose an unused database name and a port from 1024 to 65535.');
-      if (engine === 'sqlserver' && mode === 'create' && payload.acceptTerms !== true)
-        throw new Error('Accept the SQL Server Developer license terms before creating the database.');
+      if (mode === 'create') selectedStrategy.validateCreatePayload(payload);
       const settings = await connections(project, directory, engine);
       const prior =
         typeof payload.plan === 'string' && /^(\d{13})\.([a-f\d]{32})\.[a-f\d]{64}$/.exec(payload.plan);
@@ -722,14 +450,13 @@ export function developmentDatabase({ registry, verifyShared, command = run, pro
           name,
           port,
           host,
-          image: engines[engine].image,
+          image: selectedStrategy.image,
           targetId,
           directory,
           engine,
           volume: volumeName({ key, engine }),
           connections: settings,
-          ...(engine === 'sqlserver' && { terms: sqlServerTerms }),
-          ...(engine === 'redis' && { catalog: catalogOf({ engine }) })
+          ...selectedStrategy.previewExtra()
         };
       throwIfCancelled(signal);
       record = { owner: owner(project), daemon, name, port, key, directory, engine };
@@ -739,7 +466,8 @@ export function developmentDatabase({ registry, verifyShared, command = run, pro
       valid(record, project, daemon);
     }
     const engine = engineOf(record);
-    const { label, port: servicePort, data, image, password: passwordKey, scheme } = detailsOf(record);
+    const strategy = strategyOf(record);
+    const { label, port: servicePort, data, image, scheme, createTimeout } = strategy;
     let target = await owned(cli, record);
     if (mode === 'create' || mode === 'start') {
       await resolveStartup(project, []);
@@ -763,28 +491,7 @@ export function developmentDatabase({ registry, verifyShared, command = run, pro
         await persist(project, record);
       }
       if (!target.container) {
-        const variables =
-          engine === 'sqlserver'
-            ? ['ACCEPT_EULA=Y', 'MSSQL_PID=Developer', 'MSSQL_SA_PASSWORD']
-            : engine === 'mysql'
-              ? [
-                  'MYSQL_DATABASE=' + record.name,
-                  'MYSQL_USER=' + user,
-                  'MYSQL_PASSWORD',
-                  'MYSQL_ROOT_PASSWORD',
-                  'MYSQL_ROOT_HOST=localhost'
-                ]
-              : engine === 'mongodb'
-                ? ['MONGO_INITDB_ROOT_USERNAME=' + mongoRoot, 'MONGO_INITDB_ROOT_PASSWORD', mongoPassword]
-                : engine === 'redis'
-                  ? [redisPassword, redisAdminPassword, 'STACKFORGE_REDIS_OWNER=' + record.key]
-                  : ['POSTGRES_DB=' + record.name, 'POSTGRES_USER=' + user, 'POSTGRES_PASSWORD'];
-        const extraEnv = {
-          [passwordKey]: (engine === 'sqlserver' ? 'Aa1!' : '') + randomBytes(24).toString('hex'),
-          ...(engine === 'mongodb' && { MONGO_INITDB_ROOT_PASSWORD: randomBytes(24).toString('hex') }),
-          ...(engine === 'redis' && { [redisAdminPassword]: randomBytes(24).toString('hex') }),
-          ...(engine === 'mysql' && { MYSQL_ROOT_PASSWORD: randomBytes(24).toString('hex') })
-        };
+        const spec = strategy.containerSpec(record, user);
         await mutate(
           cli,
           [
@@ -800,14 +507,12 @@ export function developmentDatabase({ registry, verifyShared, command = run, pro
             host + ':' + record.port + ':' + servicePort,
             '--mount',
             'type=volume,src=' + volumeName(record) + ',dst=' + data,
-            ...(engine === 'mongodb' ? ['--tmpfs', mongoTmpfs + ':' + mongoTmpfsOptions] : []),
-            ...(engine === 'redis' ? ['--entrypoint', 'sh'] : []),
-            ...variables.flatMap(value => ['--env', value]),
+            ...spec.dockerFlags,
+            ...spec.variables.flatMap(value => ['--env', value]),
             image,
-            ...(engine === 'mysql' ? ['--log-bin-trust-function-creators=ON'] : []),
-            ...(engine === 'redis' ? ['-ec', redisBootstrap] : [])
+            ...spec.commandArgs
           ],
-          { timeout: engine === 'sqlserver' ? 360000 : 180000, extraEnv }
+          { timeout: createTimeout, extraEnv: spec.extraEnv }
         );
         target = await owned(cli, record);
       }
@@ -820,15 +525,7 @@ export function developmentDatabase({ registry, verifyShared, command = run, pro
         await resolveStartup(project, []);
         await mutate(cli, ['container', 'start', target.container]);
       }
-      if (engine === 'sqlserver') {
-        const sqlDatabase = await sqlServerDevelopment(cli, target.container, record).initialize(signal);
-        if (!record.sqlDatabase) await persist(project, { ...record, sqlDatabase });
-      }
-      if (engine === 'mongodb') {
-        const mongoDatabase = await mongoDevelopment(cli, target.container, record).initialize(signal);
-        if (!record.mongoDatabase) await persist(project, { ...record, mongoDatabase });
-      }
-      if (engine === 'redis') await redisDevelopment(cli, target.container, record).wait(signal);
+      await strategy.initialize(cli, target.container, record, signal, next => persist(project, next));
     } else if (mode === 'stop' && target.container && target.status === 'running') {
       await mutate(cli, ['container', 'stop', target.container], { timeout: 30000 });
     } else if (mode === 'delete') {
@@ -861,11 +558,11 @@ export function developmentDatabase({ registry, verifyShared, command = run, pro
         {
           host,
           port: record.port,
-          name: catalogOf(record),
+          name: strategy.catalog(record),
           user,
           password,
           scheme,
-          query: engine === 'mongodb' ? '?authSource=' + record.name : ''
+          query: strategy.querySuffix(record)
         },
         signal
       );

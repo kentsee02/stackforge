@@ -1,4 +1,4 @@
-import { workspaceLabels } from '../../public/shared/messages.js';
+import { workspaceLabels } from '../contracts/workspace-labels.mjs';
 import { readFile } from 'node:fs/promises';
 
 const pageLinks = {

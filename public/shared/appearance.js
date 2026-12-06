@@ -1,6 +1,6 @@
 (() => {
   const system = matchMedia('(prefers-color-scheme: dark)');
-  const meta = document.querySelector('meta[name="theme-color"]');
+  const meta = /** @type {HTMLMetaElement | null} */ (document.querySelector('meta[name="theme-color"]'));
   const lightThemeColor = meta?.content;
   function applyTheme() {
     let preferred;

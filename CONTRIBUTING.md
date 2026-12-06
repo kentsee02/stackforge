@@ -14,7 +14,7 @@ Follow `.editorconfig` for indentation and `.gitattributes` for line endings. Co
 
 ## Static checks
 
-`npm run check` runs JavaScript syntax checks, AST-based architecture boundary checks (`scripts/check-architecture.mjs`), English source-key localization checks (`scripts/check-localization.mjs`), type checks (`npm run check:types`), and Prettier formatting checks (`npm run format:check`). `npm run check:types` validates `checkJs: true` across `src/**/*.mjs` and `public/shared/api.js` (`tsconfig.check.json`) plus `strict: true` JSDoc contracts on core modules (`tsconfig.strict.json`). Type checking runs with `noEmit`, so the server and browser continue to run the source files directly.
+`npm run check` runs JavaScript syntax checks, AST-based architecture boundary checks (`scripts/check-architecture.mjs`), English source-key localization checks (`scripts/check-localization.mjs`), `oxlint` (`npm run lint`), type checks (`npm run check:types`), and Prettier formatting checks (`npm run format:check`). `npm run check:types` validates `checkJs: true` across `src/**/*.mjs` (`tsconfig.check.json`) and `public/**/*.js` (`tsconfig.public.json`), plus `strict: true` JSDoc checks across 26 core contracts and workflow modules (`tsconfig.strict.json`). Linting and type checking run as development checks only and emit no runtime artifacts.
 
 ## Preparing a release
 

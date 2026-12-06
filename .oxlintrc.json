@@ -1,0 +1,53 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "categories": {
+    "correctness": "error"
+  },
+  "rules": {
+    "no-control-regex": "off",
+    "no-dupe-keys": "error",
+    "no-empty-character-class": "error",
+    "no-invalid-regexp": "error",
+    "no-loss-of-precision": "error",
+    "no-regex-spaces": "error",
+    "no-self-assign": "error",
+    "no-self-compare": "error",
+    "no-shadow-restricted-names": "error",
+    "no-undef": "error",
+    "no-unreachable": "error",
+    "no-unsafe-finally": "error",
+    "no-unused-vars": [
+      "error",
+      {
+        "argsIgnorePattern": "^_",
+        "varsIgnorePattern": "^_",
+        "caughtErrorsIgnorePattern": "^_",
+        "ignoreRestSiblings": true
+      }
+    ]
+  },
+  "overrides": [
+    {
+      "files": ["public/**/*.js"],
+      "env": {
+        "browser": true,
+        "es2022": true
+      }
+    },
+    {
+      "files": ["src/**/*.mjs", "scripts/**/*.mjs", "test/**/*.mjs"],
+      "env": {
+        "node": true,
+        "es2022": true
+      }
+    },
+    {
+      "files": ["scripts/integration/browser.mjs", "scripts/integration/create-stacks.mjs"],
+      "env": {
+        "node": true,
+        "browser": true,
+        "es2022": true
+      }
+    }
+  ]
+}

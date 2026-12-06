@@ -1,18 +1,37 @@
+// @ts-check
 import { locationExists, projectPathKey } from '../platform/paths.mjs';
 import { verifyClone } from './project-clone.mjs';
 import { inspectRecordedProject, recordedProjectChanged } from '../workspace/project-folder.mjs';
 
+/** @typedef {import('../contracts/project-record.mjs').ProjectRecord} ProjectRecord */
+
+/** @param {ProjectRecord} project */
 export function removeOnly(project) {
   return project.cloneId ? !project.cloneIdentity : project.unmanaged === true;
 }
 
 export class ProjectRemovalError extends Error {
+  /** @param {string} reason @param {string} message */
   constructor(reason, message) {
     super(message);
     this.reason = reason;
   }
 }
 
+/**
+ * @param {object} options
+ * @param {{ removeImport: (id: string) => Promise<unknown>, hideMissingProject: (id: string) => Promise<unknown> }} options.projectConfig
+ * @param {Map<string, { moving: boolean, done: Promise<unknown> }>} options.removals
+ * @param {(path: string, identity: import('../contracts/project-record.mjs').DirectoryIdentity | undefined, identityError?: string) => Promise<unknown>} options.trashProject
+ * @param {(project: ProjectRecord) => boolean} options.isProjectBusy
+ * @param {(project: ProjectRecord) => boolean} options.isProjectRunning
+ * @param {() => boolean} options.isCreatingProject
+ * @param {(project: ProjectRecord) => boolean} options.isRegistered
+ * @param {(project: ProjectRecord) => Promise<unknown>} options.removeDatabaseProfiles
+ * @param {(id: string) => Promise<unknown>} options.removeDatabaseRegistration
+ * @param {(project: ProjectRecord) => (status: 'succeeded' | 'failed') => unknown} options.recordProfileCleanup
+ * @param {(project: ProjectRecord) => Promise<unknown>} [options.guardDevelopmentRemoval]
+ */
 export function createProjectRemoval({
   projectConfig,
   removals,
@@ -26,6 +45,7 @@ export function createProjectRemoval({
   recordProfileCleanup,
   guardDevelopmentRemoval
 }) {
+  /** @param {ProjectRecord} project @param {{ action?: string, confirmName?: string }} payload */
   return async function removeProject(project, { action, confirmName }) {
     if (confirmName !== project.name)
       throw new ProjectRemovalError('invalid-request', 'Enter the exact project name to confirm deletion.');
@@ -50,7 +70,7 @@ export function createProjectRemoval({
       try {
         await guardDevelopmentRemoval?.(project);
       } catch (error) {
-        throw new ProjectRemovalError('conflict', error.message);
+        throw new ProjectRemovalError('conflict', error instanceof Error ? error.message : String(error));
       }
       if (moving) {
         const { directory } = await inspectRecordedProject(project);
@@ -83,7 +103,7 @@ export function createProjectRemoval({
       return await done;
     } catch (error) {
       if (error instanceof ProjectRemovalError) throw error;
-      throw new ProjectRemovalError('conflict', error.message);
+      throw new ProjectRemovalError('conflict', error instanceof Error ? error.message : String(error));
     } finally {
       removals.delete(lockKey);
     }

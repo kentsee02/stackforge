@@ -1,3 +1,4 @@
+// @ts-check
 /** @typedef {{ dev: string, ino: string, birth: string }} DirectoryIdentity */
 /**
  * @typedef {object} StartupService

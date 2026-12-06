@@ -1,8 +1,10 @@
+// @ts-check
 import { homedir } from 'node:os';
 import { posix, win32 } from 'node:path';
 import { access, lstat, stat } from 'node:fs/promises';
 import { constants } from 'node:fs';
 
+/** @param {string} path @param {NodeJS.Platform} platform */
 async function executableFile(path, platform) {
   try {
     if (!(await stat(path)).isFile()) return false;
@@ -36,15 +38,18 @@ export async function findPathExecutable(
   }
 }
 
+/** @param {string} path */
 export async function locationExists(path) {
   try {
     await lstat(path);
     return true;
   } catch (error) {
-    return !['ENOENT', 'ENOTDIR'].includes(error.code);
+    const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : '';
+    return !['ENOENT', 'ENOTDIR'].includes(code);
   }
 }
 
+/** @param {unknown} value @param {NodeJS.Platform} [platform] */
 export function absoluteDirectory(value, platform = process.platform) {
   const paths = platform === 'win32' ? win32 : posix;
   if (typeof value !== 'string' || !value.trim() || value.length > 4096 || /[\x00-\x1f\x7f]/.test(value))
@@ -66,6 +71,7 @@ export function defaultProjectsDirectory({
   configured = process.env.STACKFORGE_PROJECTS_DIR
 } = {}) {
   const paths = platform === 'win32' ? win32 : posix;
+  /** @param {string} value */
   const absolute = value =>
     paths.isAbsolute(value) &&
     (platform !== 'win32' || /^(?:[a-z]:[\\/]|[\\/]{2}[^\\/]+[\\/][^\\/]+(?:[\\/]|$))/i.test(value));

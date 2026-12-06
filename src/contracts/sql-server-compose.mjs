@@ -1,3 +1,4 @@
+// @ts-check
 export const sqlServerTerms =
   'https://www.microsoft.com/content/dam/microsoft/usetm/documents/sql-server/sql-server-2022-developer-express-evaluation/retail-packaged/SQLServer2022_SQLServer2022DeveloperExpressEvaluation_English.pdf';
 export const sqlServerImage = 'mcr.microsoft.com/mssql/server:2022-latest';

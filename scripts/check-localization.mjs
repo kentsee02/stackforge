@@ -4,8 +4,9 @@ import ts from 'typescript';
 const han = /\p{Script=Han}/u;
 
 export async function checkLocalization(files, catalog) {
+  const allowed = new Set(typeof catalog === 'string' ? [catalog] : catalog);
   for (const file of files) {
-    if (file === catalog) continue;
+    if (allowed.has(file)) continue;
     const text = await readFile(file, 'utf8');
     if (!han.test(text)) continue;
     if (file.endsWith('.html')) throw new Error('Use English source text and catalog translations in ' + file);

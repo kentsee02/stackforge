@@ -5,8 +5,7 @@ const envReference = Symbol('environment variable');
 const additionalDialects = new Set(['cockroach', 'singlestore', 'mssql']);
 
 function staticObject(source) {
-  const pattern =
-    /\s+|"(?:[^"\\\r\n]|\\.)*"|'(?:[^'\\\r\n]|\\.)*'|[a-zA-Z_$][\w$]*|-?\d+(?:\.\d+)?|[{}\[\],.:!]/gy;
+  const pattern = /\s+|"(?:[^"\\\r\n]|\\.)*"|'(?:[^'\\\r\n]|\\.)*'|[a-zA-Z_$][\w$]*|-?\d+(?:\.\d+)?|[{}[\],.:!]/gy;
   const tokens = [];
   while (pattern.lastIndex < source.length) {
     const token = pattern.exec(source)?.[0];

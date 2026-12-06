@@ -305,14 +305,14 @@ export function localSession(target, credentials, command = run, signal) {
         connect: true,
         inspectSchema: grantLevel === 2,
         create: Boolean(
-          fingerprint && readonly === '0' && grantLevel && !grants.some(line => /^REVOKE /.test(line))
+          fingerprint && readonly === '0' && grantLevel && !grants.some(line => line.startsWith('REVOKE '))
         ),
         initialize: Boolean(
           fingerprint &&
             readonly === '0' &&
             grantLevel === 2 &&
             schemaRead &&
-            !grants.some(line => /^REVOKE /.test(line))
+            !grants.some(line => line.startsWith('REVOKE '))
         )
       },
       empty: exists ? schemaRead : undefined

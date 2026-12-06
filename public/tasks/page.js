@@ -3,7 +3,7 @@ import { setText, setupI18n, translate, showMessage } from '/i18n.js';
 import { activityLabels as labels, activityOutcomes as outcomes } from '/projects/activity.js';
 
 setupI18n();
-const $ = id => document.getElementById(id);
+const $ = /** @type {(id: string) => any} */ (id => document.getElementById(id));
 const pending = new Set();
 let snapshot, timer, loading, feedback;
 
@@ -17,7 +17,7 @@ function taskRow(task) {
   setText(action, labels[task.action]);
   const link = document.createElement(task.projectMissing ? 'span' : 'a');
   link.id = 'task-link-' + task.id;
-  if (!task.projectMissing)
+  if (link instanceof HTMLAnchorElement)
     link.href = task.jobId
       ? '/?job=' + encodeURIComponent(task.jobId) + '#activity'
       : '/projects?project=' + encodeURIComponent(task.projectId);
@@ -56,7 +56,7 @@ function renderTimes() {
     dateStyle: 'medium',
     timeStyle: 'medium'
   });
-  for (const time of document.querySelectorAll('.task-time')) {
+  for (const time of /** @type {NodeListOf<HTMLTimeElement>} */ (document.querySelectorAll('.task-time'))) {
     const value = format.format(new Date(time.dateTime));
     if (time.textContent !== value) time.textContent = value;
   }

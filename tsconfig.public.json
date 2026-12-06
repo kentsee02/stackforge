@@ -1,0 +1,46 @@
+{
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "strict": false,
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "paths": {
+      "/api.js": [
+        "./public/shared/api.js"
+      ],
+      "/appearance.js": [
+        "./public/shared/appearance.js"
+      ],
+      "/i18n.js": [
+        "./public/shared/i18n.js"
+      ],
+      "/local-ai.js": [
+        "./public/shared/local-ai.js"
+      ],
+      "/messages.js": [
+        "./public/shared/messages.js"
+      ],
+      "/task-notices.js": [
+        "./public/shared/task-notices.js"
+      ],
+      "/template-store.js": [
+        "./public/create/template-store.js"
+      ],
+      "/projects/*": [
+        "./public/projects/*"
+      ]
+    },
+    "skipLibCheck": true
+  },
+  "include": [
+    "public/**/*.js"
+  ]
+}

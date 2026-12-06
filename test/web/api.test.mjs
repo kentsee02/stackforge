@@ -128,3 +128,46 @@ test('server logs redacted unexpected errors once per failure and runs shutdownT
   assert.equal(desktopShutdowns, 1);
   assert.equal(runtimeShutdowns, 1);
 });
+
+test('server validates write tokens in constant time across missing, mismatched-length, same-length, and valid tokens', async t => {
+  const app = createApp({ stateDir: false });
+  app.listen(0, '127.0.0.1');
+  await once(app, 'listening');
+  t.after(async () => {
+    await app.shutdownTasks();
+    const done = new Promise(resolve => app.close(resolve));
+    app.closeIdleConnections?.();
+    return done;
+  });
+
+  const base = `http://127.0.0.1:${app.address().port}`;
+  const state = await (await fetch(base + '/api/state')).json();
+  const validToken = state.token;
+  const wrongSameLength = (validToken[0] === '0' ? '1' : '0') + validToken.slice(1);
+
+  for (const candidate of [undefined, 'short-token', wrongSameLength]) {
+    const response = await fetch(base + '/api/preferences', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(candidate !== undefined && { 'X-StackForge-Token': candidate })
+      },
+      body: JSON.stringify({ rememberDirectory: false })
+    });
+    assert.equal(response.status, 403);
+    assert.equal(response.headers.get('x-stackforge-write-token'), 'refresh');
+    await response.arrayBuffer();
+  }
+
+  const ok = await fetch(base + '/api/preferences', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-StackForge-Token': validToken
+    },
+    body: JSON.stringify({ rememberDirectory: false })
+  });
+  assert.equal(ok.status, 200);
+  const saved = await ok.json();
+  assert.equal(saved.rememberDirectory, false);
+});

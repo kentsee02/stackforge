@@ -1,3 +1,4 @@
+// @ts-check
 import { createHash } from 'node:crypto';
 import { lstat, stat } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -5,9 +6,12 @@ import { findMavenWrapper } from '../workspace/repository/project-detection.mjs'
 import { scanProjectServices } from '../workspace/repository/project-services.mjs';
 import { inspectToolchains, mavenProject } from './detection/project-toolchains.mjs';
 
+/** @param {string} directory @param {string} name */
 const fileInfo = (directory, name) => lstat(join(directory, name)).catch(() => null);
+/** @param {string} directory @param {string} name */
 const regularFile = async (directory, name) => (await fileInfo(directory, name))?.isFile() === true;
 
+/** @param {{ folder: string, pom?: string }} service @param {string} root */
 async function otherInstalls({ folder: directory, pom }, root) {
   const python = process.platform === 'win32' ? '.venv/Scripts/python.exe' : '.venv/bin/python';
   const [uvLock, pythonProject, requirements, venv] = await Promise.all([
@@ -16,8 +20,10 @@ async function otherInstalls({ folder: directory, pom }, root) {
     regularFile(directory, 'requirements.txt'),
     fileInfo(directory, '.venv')
   ]);
-  const steps = [],
-    issues = [];
+  /** @type {Array<Record<string, any>>} */
+  const steps = [];
+  /** @type {string[]} */
+  const issues = [];
   if (mavenProject(pom)) {
     const wrapper = await findMavenWrapper(directory, root);
     if (wrapper) {
@@ -39,7 +45,7 @@ async function otherInstalls({ folder: directory, pom }, root) {
       evidence: 'pyproject.toml · uv.lock'
     });
   } else if (requirements) {
-    const interpreter = venv?.isDirectory() && (await stat(join(directory, python)).catch(() => null));
+    const interpreter = venv?.isDirectory() ? await stat(join(directory, python)).catch(() => null) : null;
     if (interpreter?.isFile()) {
       steps.push({
         tool: 'pip',
@@ -54,10 +60,13 @@ async function otherInstalls({ folder: directory, pom }, root) {
   return { steps, issues };
 }
 
+/** @param {import('../contracts/project-record.mjs').ProjectRecord} project */
 export async function detectDependencyPlan(project) {
   const { identity, root, services, limited } = await scanProjectServices(project);
-  const steps = [],
-    issues = [];
+  /** @type {Array<{ directory: string } & Record<string, any>>} */
+  const steps = [];
+  /** @type {{ directory: string, message: string }[]} */
+  const issues = [];
   for (const service of services) {
     const { directory, manifestText, node, workspaceMember, unknownWorkspace } = service;
     if (node && !workspaceMember) {
@@ -77,8 +86,15 @@ export async function detectDependencyPlan(project) {
       otherInstalls(service, root),
       inspectToolchains(service.folder, root)
     ]);
-    steps.push(...[...other.steps, ...toolchains.installs].map(step => ({ directory, ...step })));
-    issues.push(...[...other.issues, ...toolchains.issues].map(message => ({ directory, message })));
+    steps.push(
+      ...[...other.steps, ...toolchains.installs].map((/** @type {Record<string, any>} */ step) => ({
+        directory,
+        ...step
+      }))
+    );
+    issues.push(
+      ...[...other.issues, ...toolchains.issues].map((/** @type {string} */ message) => ({ directory, message }))
+    );
   }
   if (steps.length > 16 || limited) {
     steps.length = 0;

@@ -163,7 +163,7 @@ export function migrationSourcePreview(
       loading = false;
       refresh.hidden = false;
       controls.disabled = false;
-      schema.disabled = schemaLabel.hidden;
+      schema.disabled = Boolean(schemaLabel.hidden);
     }
   }
   details.addEventListener('toggle', () => {

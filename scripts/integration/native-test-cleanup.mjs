@@ -44,23 +44,24 @@ export async function renameNativeTestDirectory(catalog, from, to) {
 
 export async function withNativeTestCleanup(root, run) {
   let verificationError;
+  let failed = false;
   try {
     await run();
   } catch (error) {
+    failed = true;
     verificationError = error;
-    throw error;
-  } finally {
-    try {
-      // Windows can retain a data directory handle briefly after a verified shutdown.
-      await rm(root, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 });
-    } catch (cleanupError) {
-      if (verificationError) {
-        throw new AggregateError(
-          [verificationError, cleanupError],
-          'Native database verification and test directory cleanup both failed.'
-        );
-      }
-      throw cleanupError;
-    }
   }
+  try {
+    // Windows can retain a data directory handle briefly after a verified shutdown.
+    await rm(root, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 });
+  } catch (cleanupError) {
+    if (failed) {
+      throw new AggregateError(
+        [verificationError, cleanupError],
+        'Native database verification and test directory cleanup both failed.'
+      );
+    }
+    throw cleanupError;
+  }
+  if (failed) throw verificationError;
 }

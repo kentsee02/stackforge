@@ -13,7 +13,10 @@ for (const directory of ['src', 'public', 'scripts', 'test']) {
     const localizable = entries
       .filter(entry => entry.isFile() && /\.(?:html|mjs|js)$/.test(entry.name))
       .map(entry => join(entry.parentPath, entry.name));
-    await checkLocalization(localizable, fileURLToPath(new URL('public/shared/messages.js', root)));
+    await checkLocalization(localizable, [
+      fileURLToPath(new URL('public/shared/messages.js', root)),
+      fileURLToPath(new URL('src/contracts/workspace-labels.mjs', root))
+    ]);
   }
   const files = entries
     .filter(entry => entry.isFile() && /\.(?:mjs|js)$/.test(entry.name))

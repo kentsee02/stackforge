@@ -166,7 +166,7 @@ export async function inspectLocalTools({
   const entries = Object.entries(groups).flatMap(([group, list]) =>
     list.filter(([id]) => !ids || ids.includes(id)).map(tool => /** @type {const} */ ([group, tool]))
   );
-  const tools = new Array(entries.length);
+  const tools = Array.from({ length: entries.length });
   let index = 0;
   await Promise.all(
     Array.from({ length: 5 }, async () => {

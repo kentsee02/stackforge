@@ -4,7 +4,7 @@ import { aiConfigurationMessages, aiSettingsChangeKey } from '/local-ai.js';
 import { normalizeTaskNotice, readTaskNoticeMode, taskNoticeKey } from '/task-notices.js';
 
 setupI18n();
-const $ = id => document.getElementById(id);
+const $ = /** @type {(id: string) => any} */ (id => document.getElementById(id));
 const themeKey = 'stackforge.theme';
 const themes = ['light', 'dark', 'system'];
 let state,

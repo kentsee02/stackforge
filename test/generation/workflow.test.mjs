@@ -356,7 +356,7 @@ test('a remote publication failure preserves the complete local project', async 
     () => {},
     {
       fetchImpl: async () => new Response('{"version":"1.2.3"}'),
-      run: async (command, args) => {
+      run: async command => {
         if (command === 'gh') throw new Error('remote unavailable');
         return '';
       }

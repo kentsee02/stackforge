@@ -25,14 +25,16 @@
     "test:secret-service": "node scripts/integration/secret-service.mjs",
     "test:browser": "node scripts/integration/browser.mjs",
     "test": "node --test \"test/**/*.test.mjs\"",
-    "check": "node scripts/check.mjs && npm run check:types && npm run format:check",
-    "check:types": "tsc --project tsconfig.check.json && tsc --project tsconfig.strict.json",
+    "check": "node scripts/check.mjs && npm run lint && npm run check:types && npm run format:check",
+    "check:types": "tsc --project tsconfig.check.json && tsc --project tsconfig.public.json && tsc --project tsconfig.strict.json",
+    "lint": "oxlint src public scripts test",
     "clean:work": "node scripts/clean-work.mjs",
     "format": "prettier --write \"src/**/*.mjs\" \"public/**/*.js\" \"scripts/**/*.mjs\" \"test/**/*.mjs\"",
     "format:check": "prettier --check \"src/**/*.mjs\" \"public/**/*.js\" \"scripts/**/*.mjs\" \"test/**/*.mjs\""
   },
   "devDependencies": {
     "@types/node": "22.20.7",
+    "oxlint": "1.96.0",
     "playwright": "1.65.0",
     "prettier": "3.6.2",
     "typescript": "6.0.3"

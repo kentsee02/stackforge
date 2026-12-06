@@ -1,10 +1,4 @@
 // [Chinese translation and legacy key, English source key]. {name} slots hold runtime values.
-export const workspaceLabels = Object.freeze({
-  chinese: '华文',
-  language: 'Language / 语言',
-  pickerTitleZh: '选择新项目的保存父目录'
-});
-
 export const messages = [
   ['接收请求超时，请重试。', 'The request upload timed out. Try again.'],
   ['StackForge 无法完成这个请求，请重试。', 'StackForge could not complete this request. Try again.'],

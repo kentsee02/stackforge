@@ -34,10 +34,13 @@ export async function checkArchitecture(sourceRoot, files) {
     const targets = sourceImports(file, source);
     for (const { target } of targets) {
       const to = describe(target);
+      if (to.startsWith('../public/') || to === '../public') {
+        throw new Error('Server modules must not import frontend assets: ' + from + ' -> ' + to);
+      }
       if (!from.startsWith('http/') && to.startsWith('http/')) {
         throw new Error('Only HTTP modules can import HTTP adapters: ' + from + ' -> ' + to);
       }
-      if (from.startsWith('platform/') && !/^(platform|contracts)\//.test(to) && !to.startsWith('../')) {
+      if (from.startsWith('platform/') && !/^(platform|contracts)\//.test(to)) {
         throw new Error('Platform helpers must be independent of application modules: ' + from + ' -> ' + to);
       }
       if (/^(projects|generation)\//.test(from) && to.startsWith('database/')) {

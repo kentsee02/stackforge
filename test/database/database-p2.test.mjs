@@ -6,7 +6,6 @@ import { link, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, writeFil
 import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { createApp } from '../../src/http/server.mjs';
 import { archiveBackup, inspectArchive, isLegacyBackup } from '../../src/database/backup/archive.mjs';

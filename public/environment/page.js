@@ -2,7 +2,7 @@ import { request } from '/api.js';
 import { setText, setupI18n } from '/i18n.js';
 
 setupI18n();
-const $ = id => document.getElementById(id);
+const $ = /** @type {(id: string) => any} */ (id => document.getElementById(id));
 const statuses = {
   available: 'Available',
   missing: 'Tool not found',

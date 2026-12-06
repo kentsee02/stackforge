@@ -1,6 +1,19 @@
+// @ts-check
 import { localInstallation } from '../adapters/local.mjs';
 import { executeInitialization, initializationPlan, publicInitializationPlan } from '../initialization.mjs';
 
+/**
+ * @param {{
+ *   bindings: any,
+ *   runtime: any,
+ *   databaseRegistry: any,
+ *   databaseLog: any,
+ *   development: any,
+ *   localDatabase: any,
+ *   trackWrite: (project: import('../../contracts/project-record.mjs').ProjectRecord, controller: AbortController, done: Promise<any>, action: string, canCancel?: boolean) => Promise<any>,
+ *   initializationBlocked: (project: import('../../contracts/project-record.mjs').ProjectRecord) => unknown
+ * }} options
+ */
 export function createInitializationWorkflow({
   bindings,
   runtime,
@@ -13,6 +26,7 @@ export function createInitializationWorkflow({
 }) {
   const { refreshDatabaseBindings, localDatabaseTarget } = bindings;
 
+  /** @param {import('../../contracts/project-record.mjs').ProjectRecord} project @param {string} action @param {Record<string, any>} payload @param {AbortController} controller */
   return async function localAction(project, action, payload, controller) {
     if (
       action === 'database-initialize' &&
@@ -67,7 +81,7 @@ export function createInitializationWorkflow({
         await record('succeeded');
         return result;
       } catch (error) {
-        await record(error.name === 'AbortError' ? 'cancelled' : 'failed');
+        await record(error instanceof Error && error.name === 'AbortError' ? 'cancelled' : 'failed');
         throw error;
       }
     };

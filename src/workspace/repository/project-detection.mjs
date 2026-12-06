@@ -121,7 +121,7 @@ export async function detectManifestFrameworks(folder, manifest, pom) {
   const poetry = section('tool\\.poetry\\.dependencies');
   const pep621 = section('project').replace(/^[ \t]*#.*$/gm, '');
   const pythonDependencies =
-    /^[ \t]*dependencies[ \t]*=[ \t]*\[((?:[^"'\[\]]|"[^"\r\n]*"|'[^'\r\n]*')*)\]/m.exec(pep621)?.[1] ?? '';
+    /^[ \t]*dependencies[ \t]*=[ \t]*\[((?:[^"'[\]]|"[^"\r\n]*"|'[^'\r\n]*')*)\]/m.exec(pep621)?.[1] ?? '';
   for (const [name, dependency] of pythonFrameworks) {
     const version = '(?=$|[\\s<>=!~;\\["\'])';
     if (

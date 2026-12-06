@@ -12,7 +12,7 @@ import { createSupportReportPanel } from '/projects/support-report.js';
 
 setupI18n();
 
-const $ = id => document.getElementById(id);
+const $ = /** @type {(id: string) => any} */ (id => document.getElementById(id));
 const stateLabels = {
   offline: 'Project folder missing',
   stopped: 'Stopped',
@@ -438,7 +438,7 @@ function showImport(open) {
 function openProjectSection(id) {
   const panel = $(id);
   if (panel.tagName === 'DETAILS') panel.open = true;
-  const heading = panel.querySelector('summary, h3');
+  const heading = /** @type {HTMLElement | null} */ (panel.querySelector('summary, h3'));
   if (heading.tagName === 'H3') heading.tabIndex = -1;
   panel.scrollIntoView({ block: 'start' });
   heading.focus({ preventScroll: true });
@@ -537,7 +537,7 @@ $('project-clone-form').addEventListener('submit', event => {
   importAction(false, true);
 });
 $('project-clone-cancel').addEventListener('click', async event => {
-  const cancel = event.currentTarget;
+  const cancel = /** @type {HTMLButtonElement} */ (event.currentTarget);
   const current = cloneRequest;
   if (!current || cancel.disabled) return;
   const message = $('project-clone-message');
@@ -555,12 +555,14 @@ $('project-clone-cancel').addEventListener('click', async event => {
 $('project-port-form').addEventListener('submit', event => {
   event.preventDefault();
   const ports = {};
-  for (const field of event.currentTarget.querySelectorAll('input'))
+  for (const field of /** @type {HTMLFormElement} */ (event.currentTarget).querySelectorAll('input'))
     if (!field.parentElement.hidden && field.value) ports[field.name] = field.valueAsNumber;
   portMessage = undefined;
   act(selected, 'ports', { ports });
 });
-$('runtime-action').addEventListener('click', event => act(selected, event.currentTarget.dataset.action));
+$('runtime-action').addEventListener('click', event =>
+  act(selected, /** @type {HTMLElement} */ (event.currentTarget).dataset.action)
+);
 $('language').addEventListener('change', render);
 function confirmProjectRemoval(action) {
   const project = projects.find(item => item.id === selected);
@@ -597,7 +599,8 @@ $('project-delete').addEventListener('click', () =>
 $('project-remove').addEventListener('click', () => confirmProjectRemoval('remove'));
 $('project-trash-cancel').addEventListener('click', () => $('project-trash-dialog').close());
 $('project-trash-name').addEventListener('input', event => {
-  $('project-trash-confirm').disabled = Boolean(state.pending) || event.target.value !== confirming?.name;
+  const input = event.target instanceof HTMLInputElement ? event.target : undefined;
+  $('project-trash-confirm').disabled = Boolean(state.pending) || input?.value !== confirming?.name;
 });
 $('project-trash-form').addEventListener('submit', event => {
   event.preventDefault();

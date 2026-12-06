@@ -1,12 +1,15 @@
+// @ts-check
 import { discoverDatabases } from '../discovery.mjs';
 import { scanEfCore } from '../migrations/ef-core-preview.mjs';
 import { postgresHistoryTargets } from '../migrations/postgres-history.mjs';
 import { mysqlHistoryTargets } from '../migrations/mysql-history.mjs';
 import { sqlServerHistoryTargets } from '../migrations/sql-server-history.mjs';
 
+/** @param {{ bindings: any, databaseRegistry: any, development: any }} options */
 export function databaseDiscovery({ bindings, databaseRegistry, development }) {
   const { scanDatabases, refreshDatabaseBindings } = bindings;
 
+  /** @param {import('../../contracts/project-record.mjs').ProjectRecord} project */
   return async function inspectDiscovery(project) {
     const activeIds = await refreshDatabaseBindings(project.id);
     const [scanned, ef] = await Promise.all([
@@ -14,17 +17,24 @@ export function databaseDiscovery({ bindings, databaseRegistry, development }) {
       scanEfCore(project)
     ]);
     const discovery = await scanDatabases(project, scanned, activeIds);
-    const alembicTargets = [],
-      efCoreTargets = [],
-      sqlMigrationTargets = [];
-    const hasAlembic = scanned.migrationSources.some(source => source.adapter === 'alembic');
-    const hasSqlMigrations = scanned.migrationSources.some(source =>
+    /** @type {any[]} */
+    const alembicTargets = [];
+    /** @type {any[]} */
+    const efCoreTargets = [];
+    /** @type {any[]} */
+    const sqlMigrationTargets = [];
+    const hasAlembic = (scanned.migrationSources ?? []).some(
+      (/** @type {any} */ source) => source.adapter === 'alembic'
+    );
+    const hasSqlMigrations = (scanned.migrationSources ?? []).some((/** @type {any} */ source) =>
       ['flyway', 'liquibase'].includes(source.adapter)
     );
-    if (hasAlembic || ef.sources.length || hasSqlMigrations) {
+    const efSources = ef.sources ?? [];
+    const scannedWithConnections = /** @type {any} */ (scanned);
+    if (hasAlembic || efSources.length || hasSqlMigrations) {
       const container = await development.historyTarget(project).catch(() => undefined);
       if (hasAlembic || hasSqlMigrations) {
-        const targets = postgresHistoryTargets(scanned).map(item => item.public);
+        const targets = postgresHistoryTargets(scannedWithConnections).map(item => item.public);
         if (container) targets.unshift(container);
         if (hasAlembic) alembicTargets.push(...targets);
         if (hasSqlMigrations) {
@@ -32,16 +42,18 @@ export function databaseDiscovery({ bindings, databaseRegistry, development }) {
           sqlMigrationTargets.push(
             ...targets,
             ...(mysql ? [mysql] : []),
-            ...mysqlHistoryTargets(scanned).map(item => item.public)
+            ...mysqlHistoryTargets(scannedWithConnections).map(item => item.public)
           );
         }
       }
-      if (ef.sources.length) {
+      if (efSources.length) {
         if (container) efCoreTargets.push(container);
         const sqlServer = await development.historyTarget(project, 'sqlserver').catch(() => undefined);
         if (sqlServer) efCoreTargets.push(sqlServer);
-        efCoreTargets.push(...postgresHistoryTargets(scanned, { efCore: true }).map(item => item.public));
-        efCoreTargets.push(...sqlServerHistoryTargets(scanned).map(item => item.public));
+        efCoreTargets.push(
+          ...postgresHistoryTargets(scannedWithConnections, { efCore: true }).map(item => item.public)
+        );
+        efCoreTargets.push(...sqlServerHistoryTargets(scannedWithConnections).map(item => item.public));
       }
     }
     return {
@@ -49,9 +61,9 @@ export function databaseDiscovery({ bindings, databaseRegistry, development }) {
       alembicTargets,
       efCoreTargets,
       sqlMigrationTargets,
-      migrationSources: [...scanned.migrationSources, ...ef.sources],
+      migrationSources: [...(scanned.migrationSources ?? []), ...efSources],
       migrationScanLimited: ef.limited,
-      bindings: discovery.bindings.map(item => ({
+      bindings: discovery.bindings.map((/** @type {any} */ item) => ({
         ...item,
         ...(item.instance.provider === 'remote' && {
           profileSaved: Boolean(databaseRegistry.profile(project.id, item.instanceId))

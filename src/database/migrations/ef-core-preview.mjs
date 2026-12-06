@@ -12,7 +12,7 @@ const migrationNamespace = 'Microsoft.EntityFrameworkCore.Migrations';
 const contextNamespace = 'Microsoft.EntityFrameworkCore.Infrastructure';
 const marker = name => name.replaceAll('.', '\\.');
 const classPattern =
-  /((?:\[[^\[\]]{0,1024}\]\s*)*)((?:(?:public|internal|protected|private|partial|sealed|abstract|file|new)\s+)*)\bclass\s+([A-Za-z_]\w*)(?:\s*:\s*([\w:.,\s]+?))?\s*\{/g;
+  /((?:\[[^[\]]{0,1024}\]\s*)*)((?:(?:public|internal|protected|private|partial|sealed|abstract|file|new)\s+)*)\bclass\s+([A-Za-z_]\w*)(?:\s*:\s*([\w:.,\s]+?))?\s*\{/g;
 const namespacePattern = new RegExp(`\\bnamespace\\s+(${qualified})\\s*[;{]`, 'g');
 const usingsPattern =
   /^\s*(?:global\s+)?using\s+(?:global::)?(Microsoft\.EntityFrameworkCore\.(?:Migrations|Infrastructure))\s*;/gm;

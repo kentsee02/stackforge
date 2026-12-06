@@ -9,6 +9,7 @@ export function createSupportReportPanel({ $, selectedProject, followAction }) {
   const download = $('diagnostic-report-download');
   const startupButton = $('startup-diagnostic-report');
   const installButton = $('install-diagnostic-report');
+  /** @type {{ id: string, controller: AbortController, reviewId?: string } | undefined} */
   let active;
   const ai = localAi(
     $('diagnostic-ai'),

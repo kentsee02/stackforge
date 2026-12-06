@@ -1,5 +1,7 @@
+// @ts-check
 import { createServer } from 'node:net';
 
+/** @param {number} port @returns {Promise<boolean>} */
 export async function portAvailable(port) {
   return new Promise(resolve => {
     const probe = createServer();

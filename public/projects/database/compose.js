@@ -101,7 +101,7 @@ export function createComposeDatabaseControls({
     $('database-compose-service').disabled = true;
     try {
       // Allow time for the Compose list, inspection, and optional log commands.
-      const params = new URLSearchParams({ capabilities: 1 });
+      const params = new URLSearchParams({ capabilities: '1' });
       if (logs) params.set('logs', '1');
       if (view.binding) params.set('binding', view.binding);
       const result = await request(`/api/projects/${view.id}/database?${params}`, {

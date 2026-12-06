@@ -309,6 +309,6 @@ export class Jobs {
 
   async shutdown() {
     for (const controller of this.controllers.values()) controller.abort();
-    await Promise.allSettled([...this.executions.values()]);
+    await Promise.allSettled(this.executions.values());
   }
 }

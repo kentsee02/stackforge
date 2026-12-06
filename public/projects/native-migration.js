@@ -202,7 +202,10 @@ export function nativeMigrationControls(projectId, source, { selection, lock, re
     cancel.hidden = false;
     lock(true);
     controls.disabled = true;
-    for (const control of actions.querySelectorAll('button, select, input')) control.disabled = true;
+    for (const control of /** @type {NodeListOf<HTMLButtonElement | HTMLSelectElement | HTMLInputElement>} */ (
+      actions.querySelectorAll('button, select, input')
+    ))
+      control.disabled = true;
     try {
       await callback();
     } catch (error) {
@@ -218,7 +221,10 @@ export function nativeMigrationControls(projectId, source, { selection, lock, re
       active = undefined;
       lock(false);
       controls.disabled = false;
-      for (const control of actions.querySelectorAll('button, select, input')) control.disabled = false;
+      for (const control of /** @type {NodeListOf<HTMLButtonElement | HTMLSelectElement | HTMLInputElement>} */ (
+        actions.querySelectorAll('button, select, input')
+      ))
+        control.disabled = false;
       rollbackCount.disabled = Boolean(rollbackTag.value.trim());
       runtimeFiles.disabled = !projectRuntime.checked;
     }

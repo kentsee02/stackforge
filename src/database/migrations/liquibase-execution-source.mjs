@@ -256,7 +256,7 @@ function reviewedJson(value, resources, depth = 0) {
 
 function uniqueJsonKeys(text) {
   const scopes = [];
-  for (const token of text.matchAll(/"(?:[^"\\]|\\[\s\S])*"|[{}\[\]]/g)) {
+  for (const token of text.matchAll(/"(?:[^"\\]|\\[\s\S])*"|[{}[\]]/g)) {
     const [value] = token;
     if (value === '{' || value === '[') scopes.push(value === '{' ? new Set() : null);
     else if (value === '}' || value === ']') scopes.pop();

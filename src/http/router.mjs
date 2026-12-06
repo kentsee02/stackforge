@@ -1,4 +1,5 @@
 // @ts-check
+import { timingSafeEqual } from 'node:crypto';
 import { send } from './response.mjs';
 import { limitRequestBody } from './request-deadline.mjs';
 
@@ -32,6 +33,14 @@ export function post(path, handle, guards = {}) {
 /** @param {string | RegExp} path @param {string} contentType @param {Handle<RequestContext>} handle @returns {StreamRoute} */
 export function stream(path, contentType, handle, { extendedTimeout = false } = {}) {
   return { method: 'POST', path, input: 'stream', contentType, extendedTimeout, handle };
+}
+
+/** @param {string | string[] | undefined} provided @param {string} expected */
+function tokenMatches(provided, expected) {
+  if (typeof provided !== 'string') return false;
+  const left = Buffer.from(provided, 'utf8');
+  const right = Buffer.from(expected, 'utf8');
+  return left.length === right.length && timingSafeEqual(left, right);
 }
 
 /** @param {Route[]} routes @param {string | undefined} method @param {string} pathname */
@@ -100,7 +109,7 @@ export function createRequestHandler({
         route?.method === 'POST' && route.input === 'stream' ? route.contentType : 'application/json';
       const validSource =
         (!origin || origin === 'http://' + host) && req.headers['content-type']?.split(';')[0] === contentType;
-      const authorized = validSource && req.headers['x-stackforge-token'] === token;
+      const authorized = validSource && tokenMatches(req.headers['x-stackforge-token'], token);
       const extended = authorized && route?.method === 'POST' && route.input === 'stream' && route.extendedTimeout;
       limitRequestBody(req, res, extended ? archiveTimeout : ordinaryTimeout);
       if (route?.method === 'GET' && route.early) return await route.handle(context);

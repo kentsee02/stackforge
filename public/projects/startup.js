@@ -158,7 +158,7 @@ export function createStartupPanel({
       const existing = matchingStartup(group, choice, draft);
       if (existing !== -1) {
         const service = draft[existing];
-        const fields = missingLinkFields(service, choice, draft);
+        const fields = /** @type {Record<string, any>} */ (missingLinkFields(service, choice, draft));
         if (!service.kind && choice.kind) fields.kind = choice.kind;
         const target = $('project-startup-services').children[existing];
         for (const [name, value] of Object.entries(fields)) target.querySelector(`[name="${name}"]`).value = value;

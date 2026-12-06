@@ -101,6 +101,7 @@ export function setText(element, source) {
   }
 }
 
+/** @param {HTMLElement} element @param {string | string[]} [message] */
 export function showMessage(element, message = '') {
   if (Array.isArray(message)) delete element.dataset.message;
   else {
@@ -116,12 +117,12 @@ export function setupI18n() {
   } catch {
     locale = 'en';
   }
-  const select = document.querySelector('#language');
+  const select = /** @type {HTMLSelectElement | null} */ (document.querySelector('#language'));
   function render() {
     document.documentElement.lang = locale;
     select.value = locale;
     for (const element of document.querySelectorAll('[data-i18n]'))
-      element.textContent = translate(element.dataset.i18n);
+      if (element instanceof HTMLElement) element.textContent = translate(element.dataset.i18n);
     for (const attribute of ['placeholder', 'aria-label', 'content']) {
       for (const element of document.querySelectorAll(`[data-i18n-${attribute}]`))
         element.setAttribute(attribute, translate(element.getAttribute(`data-i18n-${attribute}`)));

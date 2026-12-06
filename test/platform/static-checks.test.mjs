@@ -95,6 +95,33 @@ test('checkArchitecture enforces module boundaries and cycle rules while allowin
     ),
     /Circular source dependency/
   );
+
+  const platformToPublic = join(root, 'platform-to-public');
+  const platformFiles = await writeTree(join(platformToPublic, 'src'), {
+    'platform/desktop.mjs': "import '../../public/shared/messages.js';\nexport const open = () => {};\n"
+  });
+  await assert.rejects(
+    checkArchitecture(join(platformToPublic, 'src'), platformFiles),
+    /Server modules must not import frontend assets/
+  );
+
+  const httpToPublic = join(root, 'http-to-public');
+  const httpFiles = await writeTree(join(httpToPublic, 'src'), {
+    'http/layout.mjs': "import '../../public/shared/messages.js';\nexport const render = () => '';\n"
+  });
+  await assert.rejects(
+    checkArchitecture(join(httpToPublic, 'src'), httpFiles),
+    /Server modules must not import frontend assets/
+  );
+
+  const platformOutside = join(root, 'platform-outside');
+  const outsideFiles = await writeTree(join(platformOutside, 'src'), {
+    'platform/tool.mjs': "import '../../scripts/helper.mjs';\nexport const run = () => {};\n"
+  });
+  await assert.rejects(
+    checkArchitecture(join(platformOutside, 'src'), outsideFiles),
+    /Platform helpers must be independent of application modules/
+  );
 });
 
 test('checkLocalization enforces English keys in code and HTML while permitting regexes and the catalog', async t => {
@@ -102,12 +129,14 @@ test('checkLocalization enforces English keys in code and HTML while permitting 
   t.after(() => rm(root, { recursive: true, force: true, maxRetries: 4 }));
 
   const catalog = join(root, 'messages.js');
+  const contractsCatalog = join(root, 'workspace-labels.mjs');
   const validFiles = await writeTree(root, {
     'messages.js': "export const messages = [['中文词条', 'English entry']];\n",
+    'workspace-labels.mjs': "export const workspaceLabels = { chinese: '华文' };\n",
     'legacy.mjs': "export const legacyPattern = /已完成|已停止/;\nexport const message = 'Project stopped.';\n",
     'view.html': '<p data-i18n="Project stopped.">Project stopped.</p>\n'
   });
-  await checkLocalization(validFiles, catalog);
+  await checkLocalization(validFiles, [catalog, contractsCatalog]);
 
   const stringLiteral = join(root, 'bad-string.mjs');
   await writeFile(stringLiteral, "export const error = '项目不存在';\n", 'utf8');

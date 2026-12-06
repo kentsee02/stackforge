@@ -4,7 +4,7 @@ import { absoluteDirectory, projectPathKey } from '../platform/paths.mjs';
 import { defaultPorts } from '../contracts/development-ports.mjs';
 import { detectFrameworks } from '../workspace/repository/project-services.mjs';
 import { recordedIdentity } from '../platform/project-identity.mjs';
-import { validateCustomChecks, validateStartup } from './project-startup.mjs';
+import { validateCustomChecks } from './project-startup.mjs';
 
 import { importedProject } from './project-record.mjs';
 

@@ -51,8 +51,8 @@ const choiceIcons = {
 function readOptions() {
   const values = new FormData(form);
   return {
-    name: values.get('name').trim(),
-    parentDir: values.get('parentDir').trim(),
+    name: String(values.get('name') ?? '').trim(),
+    parentDir: String(values.get('parentDir') ?? '').trim(),
     groupId: $('#group-id').value || 'com.example',
     frontend: values.get('frontend'),
     backend: values.get('backend'),
@@ -63,7 +63,7 @@ function readOptions() {
     publish: $('#publish').checked,
     authorName: $('#author-name').value.trim(),
     authorEmail: $('#author-email').value.trim(),
-    repoName: $('#repo-name').value.trim() || values.get('name').trim(),
+    repoName: $('#repo-name').value.trim() || String(values.get('name') ?? '').trim(),
     visibility: $('#visibility').value,
     ...(values.get('database') === 'sqlserver' && { acceptSqlServerTerms: $('#accept-sqlserver-terms').checked }),
     ...($('#task-list-starter').checked && { starter: 'task-list' })
@@ -96,7 +96,9 @@ function updatePreview() {
   if (!state) return;
   const backend = form.elements.backend.value;
   const supported = state.catalog.backend.find(choice => choice.id === backend).databases;
-  for (const input of document.querySelectorAll('input[name=database]'))
+  for (const input of /** @type {NodeListOf<HTMLInputElement>} */ (
+    document.querySelectorAll('input[name=database]')
+  ))
     input.disabled = !supported.includes(input.value);
   if (!supported.includes(form.elements.database.value)) form.elements.database.value = 'none';
   const taskList = state.catalog.starter?.find(item => item.id === 'task-list');
@@ -107,8 +109,13 @@ function updatePreview() {
   $('#group-id').disabled = backend !== 'spring';
   $('#identity-fields').hidden = !$('#commit').checked;
   $('#publish-fields').hidden = !$('#publish').checked;
-  for (const field of document.querySelectorAll('#identity-fields input')) field.disabled = !$('#commit').checked;
-  for (const field of document.querySelectorAll('#publish-fields input, #publish-fields select'))
+  for (const field of /** @type {NodeListOf<HTMLInputElement>} */ (
+    document.querySelectorAll('#identity-fields input')
+  ))
+    field.disabled = !$('#commit').checked;
+  for (const field of /** @type {NodeListOf<HTMLInputElement | HTMLSelectElement>} */ (
+    document.querySelectorAll('#publish-fields input, #publish-fields select')
+  ))
     field.disabled = !$('#publish').checked;
   const options = readOptions();
   const database = state.catalog.database.find(item => item.id === options.database);
@@ -119,7 +126,7 @@ function updatePreview() {
   if (database?.terms) $('#sqlserver-terms-link').href = database.terms;
   else terms.checked = false;
   if (options.commit || options.publish) $('#git-details').open = true;
-  for (const button of document.querySelectorAll('[data-preset]')) {
+  for (const button of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('[data-preset]'))) {
     button.setAttribute(
       'aria-pressed',
       String(
@@ -148,7 +155,7 @@ function updatePreview() {
     .map(key => state.catalog[key].find(item => item.id === options[key]).name);
   setText($('#stack-label'), labels.join(' / '));
   $('#tree-name').textContent = options.name || 'my-project';
-  const nodes = [];
+  const nodes = /** @type {[string, string[]?][]} */ ([]);
   if (options.frontend !== 'none')
     nodes.push([
       'frontend/',
@@ -405,8 +412,8 @@ function lockForm(value) {
   ++checkSerial;
   for (const input of form.querySelectorAll('input, select, textarea, button')) input.disabled = value;
   stackAi.setDisabled(value);
-  for (const button of document.querySelectorAll(
-    '[data-preset], #check-environment, #retry-publish, #resume-job, #job-history'
+  for (const button of /** @type {NodeListOf<HTMLButtonElement>} */ (
+    document.querySelectorAll('[data-preset], #check-environment, #retry-publish, #resume-job, #job-history')
   ))
     button.disabled = value;
   createButton.disabled = value || pickingDirectory;
@@ -547,7 +554,7 @@ async function pollJob() {
       $('#result-path').textContent = job.result.path;
       $('#result-commands').textContent = job.result.commands.join('\n');
       $('#open-actions').hidden = job.status !== 'complete';
-      for (const button of document.querySelectorAll('[data-open]'))
+      for (const button of /** @type {NodeListOf<HTMLButtonElement>} */ (document.querySelectorAll('[data-open]')))
         button.disabled = job.status !== 'complete' || !state.desktop?.[button.dataset.open];
       setText(
         $('#open-help'),
@@ -664,8 +671,8 @@ form.addEventListener('submit', async event => {
 });
 
 document.addEventListener('click', event => {
-  const preset = event.target.closest('[data-preset]');
-  if (!preset || running || !state) return;
+  const preset = event.target instanceof Element ? event.target.closest('[data-preset]') : null;
+  if (!(preset instanceof HTMLElement) || running || !state) return;
   resetActivity();
   const values = presets[preset.dataset.preset];
   ['frontend', 'backend', 'database'].forEach((key, i) => {
@@ -860,16 +867,16 @@ $('#copy-path').addEventListener('click', async () => {
 });
 
 function selectPreviewTab(id) {
-  for (const tab of document.querySelectorAll('[role=tab]')) {
+  for (const tab of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('[role=tab]'))) {
     const selected = tab.id === id;
     tab.setAttribute('aria-selected', String(selected));
     tab.tabIndex = selected ? 0 : -1;
     document.getElementById(tab.getAttribute('aria-controls')).hidden = !selected;
   }
 }
-for (const tab of document.querySelectorAll('[role=tab]')) {
+for (const tab of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('[role=tab]'))) {
   tab.addEventListener('click', () => selectPreviewTab(tab.id));
-  tab.addEventListener('keydown', event => {
+  tab.addEventListener('keydown', (/** @type {KeyboardEvent} */ event) => {
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
     event.preventDefault();
     const id =
@@ -1005,7 +1012,7 @@ $('#browse-directory').addEventListener('click', async () => {
     setText($('#browse-directory'), 'Browse…');
   }
 });
-for (const button of document.querySelectorAll('[data-open]'))
+for (const button of /** @type {NodeListOf<HTMLButtonElement>} */ (document.querySelectorAll('[data-open]')))
   button.addEventListener('click', async () => {
     const id = currentJob,
       action = button.dataset.open;
