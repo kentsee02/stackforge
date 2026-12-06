@@ -1,6 +1,6 @@
-import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { writeAtomicFile } from '../platform/atomic-file.mjs';
 import { validateOptions } from './catalog.mjs';
 
 const idPattern = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
@@ -65,17 +65,7 @@ export class JobStore {
     const previous = this.pending.get(job.id) ?? Promise.resolve();
     const writing = previous
       .catch(() => {})
-      .then(async () => {
-        await mkdir(this.directory, { recursive: true });
-        const temp = join(this.directory, `${job.id}.${randomUUID()}.tmp`);
-        try {
-          await writeFile(temp, contents, { mode: 0o600 });
-          await rename(temp, join(this.directory, `${job.id}.json`));
-        } catch (error) {
-          await rm(temp, { force: true }).catch(() => {});
-          throw error;
-        }
-      })
+      .then(() => writeAtomicFile(join(this.directory, `${job.id}.json`), contents))
       .finally(() => {
         if (this.pending.get(job.id) === writing) this.pending.delete(job.id);
       });

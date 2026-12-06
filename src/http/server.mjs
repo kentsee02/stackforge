@@ -9,7 +9,7 @@ import { checkEnvironment } from '../generation/environment.mjs';
 import { publishProject } from '../platform/git.mjs';
 import { run } from '../platform/process.mjs';
 import { Jobs } from '../generation/jobs.mjs';
-import { defaultProjectsDirectory } from '../platform/paths.mjs';
+import { defaultProjectsDirectory, projectPathKey, samePath } from '../platform/paths.mjs';
 import { Settings } from '../platform/settings.mjs';
 import { createDesktop } from '../platform/desktop.mjs';
 import { operationJournal } from '../platform/operation-journal.mjs';
@@ -17,7 +17,6 @@ import { localEnvironmentInventory } from '../platform/environment-inventory.mjs
 import { createIntegrationChecks } from '../platform/integration-checks.mjs';
 import { ProjectRuntime } from '../projects/project-runtime.mjs';
 import { ProjectConfig } from '../projects/project-config.mjs';
-import { projectPathKey } from '../platform/paths.mjs';
 import { ProjectOperations } from '../projects/project-operations.mjs';
 import { cloneGithub } from '../projects/project-clone.mjs';
 import { createProjectRegistry } from '../projects/project-registry.mjs';
@@ -75,7 +74,10 @@ export function createApp({
   databaseAdapters = {},
   scheduledCheckOptions = {},
   localModel = localOllama(),
-  requestTimeouts = /** @type {{ standard?: number, archive?: number }} */ ({})
+  requestTimeouts = /** @type {{ standard?: number, archive?: number }} */ ({}),
+  onError = /** @type {((error: unknown, context: { method: string | undefined, pathname: string }) => void) | undefined} */ (
+    undefined
+  )
 } = {}) {
   const token = randomBytes(32).toString('hex');
   const settings = new Settings(settingsFile);
@@ -111,11 +113,15 @@ export function createApp({
     isClosing: () => closing
   });
   const databaseRoutes = createDatabaseRoutes({ database, managedProjects, runtime });
-  const isProjectBusy = project =>
-    removals.has(project.path) ||
-    configWrites.has(project.path) ||
-    database.blocksProjectAction(project) ||
-    Boolean(operations.active(project));
+  const isProjectBusy = project => {
+    const key = projectPathKey(project.path);
+    return (
+      removals.has(key) ||
+      configWrites.has(key) ||
+      database.blocksProjectAction(project) ||
+      Boolean(operations.active(project))
+    );
+  };
   const isProjectRunning = project => ['starting', 'running', 'stopping'].includes(runtime.status(project).status);
   const projects = createProjectRegistry({
     projectConfig,
@@ -170,7 +176,7 @@ export function createApp({
       prepareProjectCheck({ ...project, customChecks: projectConfig.checks(project) }, id, true),
     canDispatch: project => !closing && !isProjectRunning(project) && !isProjectBusy(project),
     dispatch: async (project, task, record) => {
-      const current = managedProjects().find(item => item.id === project.id && item.path === project.path);
+      const current = managedProjects().find(item => item.id === project.id && samePath(item.path, project.path));
       if (!current) throw new Error('The scheduled project is no longer registered.');
       return execute(
         current,
@@ -293,6 +299,12 @@ export function createApp({
   };
   const ordinaryTimeout = requestTimeouts.standard ?? standardRequestTimeout;
   const archiveTimeout = requestTimeouts.archive ?? archiveRequestTimeout;
+  const logError =
+    onError ??
+    ((error, { method, pathname }) => {
+      const detail = error instanceof Error ? error.stack || error.message : String(error);
+      console.error(`[StackForge] Unhandled ${method ?? 'UNKNOWN'} ${pathname}: ${database.redact(detail)}`);
+    });
   const handle = createRequestHandler({
     routes,
     token,
@@ -301,7 +313,8 @@ export function createApp({
     guards,
     serveAsset,
     ready: () => Promise.all([jobs.ready, settings.ready, projectConfig.ready]),
-    closing: () => closing
+    closing: () => closing,
+    onError: logError
   });
   const server = createServer({ headersTimeout: ordinaryTimeout, requestTimeout: archiveTimeout }, handle);
   server.once('listening', () => {
@@ -309,24 +322,29 @@ export function createApp({
       .then(() => scheduledChecks.start())
       .catch(() => {});
   });
-  async function shutdownTasks() {
+  let shuttingDown;
+  function shutdownTasks() {
+    if (shuttingDown) return shuttingDown;
     closing = true;
-    await scheduledChecks.shutdown();
-    desktop.shutdown();
-    const clone = projectRoutes.shutdown();
-    await Promise.allSettled([
-      jobs.shutdown(),
-      settings.pending,
-      projectConfig.pending,
-      runtime.shutdown(),
-      operations.shutdown(),
-      clone,
-      projects.pendingCleanup,
-      ...Array.from(removals.values(), removal => removal.done),
-      ...configWrites.values(),
-      database.shutdown()
-    ]);
-    await activity.pending;
+    shuttingDown = (async () => {
+      await scheduledChecks.shutdown();
+      desktop.shutdown();
+      const clone = projectRoutes.shutdown();
+      await Promise.allSettled([
+        jobs.shutdown(),
+        settings.pending,
+        projectConfig.pending,
+        runtime.shutdown(),
+        operations.shutdown(),
+        clone,
+        projects.pendingCleanup,
+        ...Array.from(removals.values(), removal => removal.done),
+        ...configWrites.values(),
+        database.shutdown()
+      ]);
+      await activity.pending;
+    })();
+    return shuttingDown;
   }
   return Object.assign(server, { jobs, shutdownTasks });
 }
@@ -347,9 +365,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   server.listen(port, '127.0.0.1', () =>
     console.log(`\n  StackForge ${identity.version}\n  Open http://127.0.0.1:${port}\n  Ctrl+C to stop\n`)
   );
-  for (const event of ['SIGINT', 'SIGTERM'])
-    process.on(event, async () => {
-      await server.shutdownTasks();
-      server.close(() => process.exit(0));
-    });
+  let stopping = false;
+  const shutdown = async () => {
+    if (stopping) return;
+    stopping = true;
+    await server.shutdownTasks();
+    server.close(() => process.exit(0));
+    server.closeIdleConnections?.();
+  };
+  for (const event of ['SIGINT', 'SIGTERM']) process.on(event, shutdown);
 }

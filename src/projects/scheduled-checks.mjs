@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { link, lstat, mkdir, readFile, readdir, rename, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { writeAtomicJson } from '../platform/atomic-file.mjs';
 import { recentOperationLimit } from '../platform/operation-journal.mjs';
 import { checkChanged, projectCheckId } from './project-tools.mjs';
 
@@ -37,7 +38,8 @@ export function createScheduledChecks({
   canDispatch,
   dispatch,
   now = Date.now,
-  interval = 1000
+  interval = 1000,
+  finishedLimit = 200
 }) {
   const ready = directory
     ? mkdir(directory, { recursive: true, mode: 0o700 }).then(
@@ -84,15 +86,8 @@ export function createScheduledChecks({
     }
   }
 
-  async function write(name, record) {
-    const path = join(directory, name);
-    const temporary = join(directory, randomUUID() + '.tmp');
-    try {
-      await writeFile(temporary, JSON.stringify(record), { mode: 0o600, flag: 'wx', flush: true });
-      await rename(temporary, path);
-    } finally {
-      await unlink(temporary).catch(() => {});
-    }
+  function write(name, record) {
+    return writeAtomicJson(join(directory, name), record);
   }
 
   async function move(from, to) {
@@ -205,9 +200,18 @@ export function createScheduledChecks({
       await write(`${record.id}.${Date.parse(record.finishedAt)}.finished.json`, record);
       await remove(path);
       settling.delete(path);
+      return true;
     } catch {
       storageError = true;
+      return false;
     }
+  }
+
+  async function pruneFinished(files) {
+    const finished = files
+      .filter(name => finishedFile.test(name))
+      .sort((a, b) => Number(finishedFile.exec(b)[2]) - Number(finishedFile.exec(a)[2]));
+    for (const staleFile of finished.slice(finishedLimit)) await remove(staleFile);
   }
 
   function finish(path, task, status, startedAt, reason) {
@@ -233,8 +237,12 @@ export function createScheduledChecks({
   }
 
   async function tick() {
-    for (const [path, task] of settling) await saveOutcome(path, task);
+    let outcomeFailed = false;
+    for (const [path, task] of settling) {
+      if (!(await saveOutcome(path, task))) outcomeFailed = true;
+    }
     const files = await names();
+    await pruneFinished(files);
     const done = new Set(files.map(name => finishedFile.exec(name)?.[1]).filter(Boolean));
     for (const path of files) {
       if (closing) return;
@@ -317,6 +325,7 @@ export function createScheduledChecks({
         else await finish(path, task, 'failed', undefined, checkChanged);
       }
     }
+    if (!closing && !outcomeFailed && settling.size === 0) storageError = false;
   }
 
   function start() {

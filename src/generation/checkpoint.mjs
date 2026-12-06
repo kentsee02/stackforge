@@ -1,5 +1,6 @@
 import { access, lstat, readFile, realpath, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
+import { samePath } from '../platform/paths.mjs';
 import { throwIfCancelled } from '../platform/process.mjs';
 import { sameDirectory } from '../platform/project-identity.mjs';
 
@@ -15,7 +16,7 @@ export async function verifyStaging(path, options, owner, identity) {
     !info.isDirectory() ||
     info.isSymbolicLink() ||
     (identity && !sameDirectory(info, identity)) ||
-    dirname(await realpath(path)) !== (await realpath(options.parentDir))
+    !samePath(dirname(await realpath(path)), await realpath(options.parentDir))
   )
     throw new Error('The retained directory location changed. Recovery stopped.');
   if ((await readFile(join(path, '.stackforge-owner'), 'utf8')) !== owner)

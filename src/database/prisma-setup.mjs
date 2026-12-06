@@ -6,6 +6,7 @@ import { saveDatabaseEnvironment } from './environment.mjs';
 import { localInstallation, localhostEndpoint, localSession, validateLocalTarget } from './adapters/local.mjs';
 import { executeInitialization, initializationPlan } from './initialization.mjs';
 import { resolveStartup } from '../workspace/service-directories.mjs';
+import { samePath } from '../platform/paths.mjs';
 import { run, throwIfCancelled } from '../platform/process.mjs';
 
 const changed = 'The PostgreSQL setup plan changed. Check the database again.';
@@ -24,8 +25,8 @@ async function inspectPrismaFiles({ root, folder, connection }) {
   const migrations = resolve(folder, connection.migrations);
   if (
     ![schema, migrations].every(file => within(root, file)) ||
-    (await realpath(schema).catch(() => '')) !== schema ||
-    (await realpath(migrations).catch(() => '')) !== migrations
+    !samePath(await realpath(schema).catch(() => ''), schema) ||
+    !samePath(await realpath(migrations).catch(() => ''), migrations)
   )
     return;
   const files = await readdir(migrations, { withFileTypes: true });
@@ -44,7 +45,7 @@ async function inspectPrismaFiles({ root, folder, connection }) {
   let size = 0;
   for (const file of paths) {
     const stat = await lstat(file).catch(() => null);
-    if (!stat?.isFile() || stat.size > 1024 * 1024 || (await realpath(file)) !== file) return;
+    if (!stat?.isFile() || stat.size > 1024 * 1024 || !samePath(await realpath(file), file)) return;
     const data = await readFile(file);
     size += data.length;
     if (data.length !== stat.size || size > 16 * 1024 * 1024) return;
@@ -52,7 +53,7 @@ async function inspectPrismaFiles({ root, folder, connection }) {
   }
   const lock = join(migrations, 'migration_lock.toml');
   const lockStat = await lstat(lock).catch(() => null);
-  if (lockStat && (!lockStat.isFile() || lockStat.size > 16384 || (await realpath(lock)) !== lock)) return;
+  if (lockStat && (!lockStat.isFile() || lockStat.size > 16384 || !samePath(await realpath(lock), lock))) return;
   const lockText = lockStat ? await readFile(lock, 'utf8') : '';
   if (lockText && !/^provider\s*=\s*["']postgresql["']/m.test(lockText)) return;
   const hashes = contents.map(sha256);

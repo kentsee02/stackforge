@@ -2,6 +2,7 @@ import { realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseEnv } from 'node:util';
 import { localText } from './local-text.mjs';
+import { samePath } from './paths.mjs';
 
 const hidden = '[redacted]';
 export const secretKey =
@@ -64,7 +65,7 @@ export async function addProjectLogSecrets(redact, directory) {
     '.env.production.local'
   ];
   for (const file of files) {
-    if ((await realpath(join(directory, file)).catch(() => '')) === join(directory, file)) {
+    if (samePath(await realpath(join(directory, file)).catch(() => ''), join(directory, file))) {
       redact.add(parseEnv(await localText(directory, file)));
     }
   }

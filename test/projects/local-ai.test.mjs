@@ -169,3 +169,31 @@ test('local AI reviews diagnostics, validates stacks and returns only detected s
   assert.deepEqual(await get('ai/settings'), { model: null, status: 'unconfigured' });
   assert.equal((await get('state')).preferences.rememberDirectory, false);
 });
+
+test('localOllama preserves AbortError when a chat request is cancelled', async t => {
+  const provider = createServer(async (req, res) => {
+    if (req.url === '/api/tags') {
+      return res.end(
+        JSON.stringify({ models: [{ name: 'test-model:local', size: 100, details: { format: 'gguf' } }] })
+      );
+    }
+    if (req.url === '/api/show') {
+      return res.end(JSON.stringify({ details: { format: 'gguf' }, capabilities: ['completion'] }));
+    }
+    // Leave /api/chat pending until the client aborts.
+    req.on('close', () => {
+      if (!res.writableEnded) res.destroy();
+    });
+  });
+  provider.listen(0, '127.0.0.1');
+  await once(provider, 'listening');
+  t.after(() => new Promise(resolve => provider.close(resolve)));
+
+  const client = localOllama(provider.address().port);
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(), 50);
+  await assert.rejects(
+    client.ask('test-model:local', 'system', { hello: 'world' }, { type: 'object' }, controller.signal),
+    { name: 'AbortError' }
+  );
+});

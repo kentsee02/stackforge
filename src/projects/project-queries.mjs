@@ -1,4 +1,4 @@
-import { locationExists } from '../platform/paths.mjs';
+import { locationExists, projectPathKey } from '../platform/paths.mjs';
 import { composeDatabase } from '../generation/catalog.mjs';
 import { defaultPorts } from '../contracts/development-ports.mjs';
 import { removeOnly } from './project-removal.mjs';
@@ -52,7 +52,7 @@ export function createProjectQueries({
   async function visibleProjects(selected) {
     const visible = await Promise.all(
       projects.list().map(async project => {
-        const removal = removals.get(project.path);
+        const removal = removals.get(projectPathKey(project.path));
         const deleting = removal?.moving ?? false;
         const session = runtime.status(project, project.id === selected);
         const offline =

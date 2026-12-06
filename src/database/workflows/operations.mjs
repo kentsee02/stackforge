@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { projectPathKey, samePath } from '../../platform/paths.mjs';
 
 // Transfers and tracked writes share the same lock state and task registry.
 export function createDatabaseOperations({ removals, configWrites, projectOperationActive, isClosing }) {
@@ -10,7 +11,7 @@ export function createDatabaseOperations({ removals, configWrites, projectOperat
   }
 
   function resourceBlocked(project) {
-    return blocked(project) || removals.has(project.path);
+    return blocked(project) || removals.has(projectPathKey(project.path));
   }
 
   function initializationBlocked(project) {
@@ -18,7 +19,12 @@ export function createDatabaseOperations({ removals, configWrites, projectOperat
   }
 
   function blocked(project) {
-    return transfer || databaseWrites.size || configWrites.has(project.path) || projectOperationActive(project);
+    return (
+      transfer ||
+      databaseWrites.size ||
+      configWrites.has(projectPathKey(project.path)) ||
+      projectOperationActive(project)
+    );
   }
 
   function trackTransfer(project, controller, done, action) {
@@ -43,7 +49,8 @@ export function createDatabaseOperations({ removals, configWrites, projectOperat
   }
 
   async function trackWrite(project, controller, done, action, canCancel = false) {
-    databaseWrites.set(project.path, {
+    const lockKey = projectPathKey(project.path);
+    databaseWrites.set(lockKey, {
       done,
       controller,
       action,
@@ -55,7 +62,7 @@ export function createDatabaseOperations({ removals, configWrites, projectOperat
     try {
       return await done;
     } finally {
-      databaseWrites.delete(project.path);
+      databaseWrites.delete(lockKey);
     }
   }
 
@@ -66,8 +73,8 @@ export function createDatabaseOperations({ removals, configWrites, projectOperat
   }
 
   function operation(project) {
-    if (databaseWrites.has(project.path)) return 'databaseInitialization';
-    if (transfer?.path === project.path) return 'databaseTransfer';
+    if (databaseWrites.has(projectPathKey(project.path))) return 'databaseInitialization';
+    if (samePath(transfer?.path, project.path)) return 'databaseTransfer';
   }
 
   function blocksProjectAction(project, action) {

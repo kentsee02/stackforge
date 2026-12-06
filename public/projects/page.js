@@ -179,11 +179,6 @@ function renderRows() {
     let row = rows.get(project.id);
     if (!row) {
       row = $('project-row').content.firstElementChild.cloneNode(true);
-      row.querySelector('strong').textContent = project.name;
-      const frameworks = project.unmanaged
-        ? project.frameworks
-        : [project.frontend, project.backend, project.database].map(key => stackNames[key]).filter(Boolean);
-      setText(row.querySelector('small'), frameworks.join(' / ') || 'External project');
       row.firstElementChild.addEventListener('click', () => {
         if (selected !== project.id) state.actionError = undefined;
         selected = project.id;
@@ -195,6 +190,16 @@ function renderRows() {
         }
       });
       rows.set(project.id, row);
+    }
+    const strong = row.querySelector('strong');
+    if (strong.textContent !== project.name) strong.textContent = project.name;
+    const frameworks = project.unmanaged
+      ? (project.frameworks ?? [])
+      : [project.frontend, project.backend, project.database].map(key => stackNames[key]).filter(Boolean);
+    const frameworkLabel = frameworks.join(' / ') || 'External project';
+    if (row.dataset.frameworks !== frameworkLabel) {
+      row.dataset.frameworks = frameworkLabel;
+      setText(row.querySelector('small'), frameworkLabel);
     }
     if (list.children[index] !== row) list.insertBefore(row, list.children[index] || null);
     row.hidden = !project.name.toLowerCase().includes(filter) && !project.path.toLowerCase().includes(filter);

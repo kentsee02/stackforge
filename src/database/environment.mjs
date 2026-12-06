@@ -6,6 +6,7 @@ import { join, relative, resolve, sep } from 'node:path';
 import { parseEnv } from 'node:util';
 import { databaseConnectionValue, databaseKey, discoverDatabases, environmentRevision } from './discovery.mjs';
 import { resolveStartup } from '../workspace/service-directories.mjs';
+import { samePath } from '../platform/paths.mjs';
 import { throwIfCancelled } from '../platform/process.mjs';
 import { verifyGit } from '../platform/git.mjs';
 
@@ -23,7 +24,7 @@ const sameFile = (a, b) =>
 
 async function readEnvironment(file, stat) {
   if (!stat) return '';
-  if (!stat.isFile() || stat.nlink !== 1n || stat.size > 512n * 1024n || (await realpath(file)) !== file)
+  if (!stat.isFile() || stat.nlink !== 1n || stat.size > 512n * 1024n || !samePath(await realpath(file), file))
     throw new Error(unsafeFile);
   const handle = await open(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
   try {
@@ -81,7 +82,11 @@ async function writeReplacement({ file, updated, stat, folder, folderStat, gitRo
       ? gitDirectory
       : await realpath(tmpdir());
   const stagingStat = await readStat(staging);
-  if (!stagingStat?.isDirectory() || stagingStat.dev !== folderStat.dev || (await realpath(staging)) !== staging)
+  if (
+    !stagingStat?.isDirectory() ||
+    stagingStat.dev !== folderStat.dev ||
+    !samePath(await realpath(staging), staging)
+  )
     throw new Error(unsafeFile);
   const temporary = join(staging, `.stackforge-env-${randomUUID()}.tmp`);
   try {
@@ -107,7 +112,7 @@ async function mysqlFieldsFile(root, requirement) {
   const label = keys.join(', ');
   const folder = join(root, requirement.directory);
   const file = join(folder, '.env');
-  if ((await realpath(folder)) !== folder) throw new Error(unsafeFile);
+  if (!samePath(await realpath(folder), folder)) throw new Error(unsafeFile);
   const folderStat = await readStat(folder);
   const stat = await readStat(file);
   const text = await readEnvironment(file, stat);
@@ -230,7 +235,7 @@ export async function saveDatabaseEnvironment(project, { requirementId, value, r
     );
   const folder = resolve(root, requirement.directory);
   const directory = relative(root, folder);
-  if (directory.split(sep)[0] === '..' || (await realpath(folder)) !== folder) throw new Error(unsafeFile);
+  if (directory.split(sep)[0] === '..' || !samePath(await realpath(folder), folder)) throw new Error(unsafeFile);
   const folderStat = await readStat(folder);
   const name = edit ? requirement.environmentEdit.file : '.env';
   const file = join(folder, name);

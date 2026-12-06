@@ -1,6 +1,5 @@
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
-import { dirname } from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { writeAtomicJson } from './atomic-file.mjs';
 import { absoluteDirectory } from './paths.mjs';
 
 export class Settings {
@@ -16,24 +15,36 @@ export class Settings {
     try {
       const saved = JSON.parse(await readFile(this.file, 'utf8'));
       if (saved.version !== 1 || typeof saved.rememberDirectory !== 'boolean') return;
-      if (typeof saved.aiModel === 'string' && saved.aiModel.trim() && saved.aiModel.length <= 96)
-        this.value.aiModel = saved.aiModel;
+      const aiModel =
+        typeof saved.aiModel === 'string' && saved.aiModel.trim() && saved.aiModel.length <= 96
+          ? saved.aiModel
+          : undefined;
       if (!saved.rememberDirectory) {
-        this.value = { ...this.value, rememberDirectory: false };
+        this.value = { ...(aiModel && { aiModel }), rememberDirectory: false, recentDirectories: [] };
         return;
       }
-      const directory = absoluteDirectory(saved.directory, this.platform);
+      const normalize = item => {
+        if (typeof item !== 'string') return;
+        try {
+          return absoluteDirectory(item, this.platform);
+        } catch {
+          return undefined;
+        }
+      };
       const recentDirectories = [
-        ...new Set([
-          directory,
-          ...(Array.isArray(saved.recentDirectories)
-            ? saved.recentDirectories
-                .filter(item => typeof item === 'string')
-                .map(item => absoluteDirectory(item, this.platform))
-            : [])
-        ])
+        ...new Set(
+          [saved.directory, ...(Array.isArray(saved.recentDirectories) ? saved.recentDirectories : [])]
+            .map(normalize)
+            .filter(Boolean)
+        )
       ].slice(0, 5);
-      this.value = { ...this.value, rememberDirectory: true, directory, recentDirectories };
+      const directory = normalize(saved.directory) ?? recentDirectories[0];
+      this.value = {
+        ...(aiModel && { aiModel }),
+        rememberDirectory: true,
+        ...(directory && { directory }),
+        recentDirectories
+      };
     } catch {
       /* a missing or damaged preference must not block the generator */
     }
@@ -62,12 +73,7 @@ export class Settings {
       .then(async () => {
         await this.ready;
         const next = change(this.value);
-        if (this.file) {
-          await mkdir(dirname(this.file), { recursive: true });
-          const temporary = this.file + '.' + randomUUID() + '.tmp';
-          await writeFile(temporary, JSON.stringify({ version: 1, ...next }), { mode: 0o600 });
-          await rename(temporary, this.file);
-        }
+        if (this.file) await writeAtomicJson(this.file, { version: 1, ...next });
         this.value = next;
         return next;
       });

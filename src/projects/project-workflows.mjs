@@ -7,6 +7,7 @@ import { inspectRecordedProject } from '../workspace/project-folder.mjs';
 import { resolveStartup } from '../workspace/service-directories.mjs';
 import { validateCustomChecks, validateStartup } from './project-startup.mjs';
 import { assertDirectoryIdentity } from '../platform/project-identity.mjs';
+import { projectPathKey, samePath } from '../platform/paths.mjs';
 import { previewClonePreparation, verifyPreparedClone, writeCloneEnvironment } from './clone-preparation.mjs';
 
 const externalActions = new Set([
@@ -54,14 +55,15 @@ export function createProjectWorkflows({
   openProject
 }) {
   async function saveSettings(project, work) {
+    const lockKey = projectPathKey(project.path);
     const saving = work();
-    configWrites.set(project.path, saving);
+    configWrites.set(lockKey, saving);
     try {
       return await saving;
     } catch (error) {
       throw new ProjectActionError(error.message, { invalid: true });
     } finally {
-      configWrites.delete(project.path);
+      configWrites.delete(lockKey);
     }
   }
 
@@ -208,12 +210,12 @@ export function createProjectWorkflows({
       throw new ProjectActionError('Run dependency installation to get the current build approval request.');
     const changed = 'The installation directory changed. Run dependency installation again.';
     const verify = async () => {
-      if (removals.has(project.path) || operations.buildApprovalTarget(project) !== target)
+      if (removals.has(projectPathKey(project.path)) || operations.buildApprovalTarget(project) !== target)
         throw new Error(changed);
       const {
         commands: [resolved]
       } = await resolveStartup(project, [target]);
-      if (resolved.cwd !== target.cwd) throw new Error(changed);
+      if (!samePath(resolved.cwd, target.cwd)) throw new Error(changed);
       await assertDirectoryIdentity(resolved.cwd, target.identity, changed);
     };
     try {
@@ -244,11 +246,11 @@ export function createProjectWorkflows({
     ) {
       throw new ProjectActionError('Save an install command before installing dependencies.');
     }
-    const removal = removals.get(project.path);
+    const lockKey = projectPathKey(project.path);
+    const removal = removals.get(lockKey);
     if (removal)
       throw new ProjectActionError(removal.moving ? 'Wait for the project to finish moving to the trash.' : busy);
-    if (configWrites.has(project.path))
-      throw new ProjectActionError('Wait for the project settings to finish saving.');
+    if (configWrites.has(lockKey)) throw new ProjectActionError('Wait for the project settings to finish saving.');
     if (action === 'install-cancel' || action === 'check-cancel') {
       operations.cancel(project, action === 'install-cancel' ? 'dependencies' : 'checkTask');
       return operations.status(project, true);

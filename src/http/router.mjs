@@ -58,6 +58,7 @@ function match(routes, method, pathname) {
  * @param {() => boolean} options.closing
  * @param {Record<RouteGuard, () => string | undefined>} options.guards
  * @param {(res: ServerResponse, pathname: string) => Promise<boolean>} options.serveAsset
+ * @param {(error: unknown, context: { method: string | undefined, pathname: string }) => void} [options.onError]
  * @returns {(req: IncomingMessage, res: ServerResponse) => Promise<unknown>}
  */
 export function createRequestHandler({
@@ -68,7 +69,8 @@ export function createRequestHandler({
   ready,
   closing,
   guards,
-  serveAsset
+  serveAsset,
+  onError
 }) {
   /** @param {RouteGuard[]} [names] */
   function blocked(names = []) {
@@ -88,8 +90,10 @@ export function createRequestHandler({
     const { host, origin } = req.headers;
     const validHosts = [`127.0.0.1:${req.socket.localPort}`, `localhost:${req.socket.localPort}`];
     if (!host || !validHosts.includes(host)) return send(res, 403, { error: 'Only local addresses are allowed.' });
+    let pathname = req.url ?? '/';
     try {
-      const url = new URL(req.url ?? '/', 'http://' + host);
+      const url = new URL(pathname, 'http://' + host);
+      pathname = url.pathname;
       const { route, params } = match(routes, req.method, url.pathname);
       const context = { req, res, url, params };
       const contentType =
@@ -138,7 +142,12 @@ export function createRequestHandler({
       const after = blocked(route.after);
       if (after) return send(res, 409, { error: after });
       return await route.handle({ ...context, payload });
-    } catch {
+    } catch (error) {
+      try {
+        onError?.(error, { method: req.method, pathname });
+      } catch {
+        /* ignore diagnostic logging failures */
+      }
       if (res.writableEnded || res.destroyed) return;
       if (res.headersSent) return res.destroy();
       return send(res, 500, { error: 'StackForge could not complete this request. Try again.' });

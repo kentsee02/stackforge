@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { readdir, mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import test from 'node:test';
 import { createApp } from '../../src/http/server.mjs';
+import { createScheduledChecks } from '../../src/projects/scheduled-checks.mjs';
 
 test(
   'Tasks combines concurrent projects and generation, protects cancellation, and reloads terminal outcomes',
@@ -309,3 +311,89 @@ test(
     await assert.rejects(readFile(join(path, 'runs.txt')), { code: 'ENOENT' });
   }
 );
+
+test('scheduled checks prune old finished files and clear storageError after a healthy tick', async t => {
+  const queue = await mkdtemp(join(tmpdir(), 'stackforge-sched-prune-'));
+  t.after(() => rm(queue, { recursive: true, force: true, maxRetries: 4 }));
+  const projectId = randomUUID();
+  let nowMs = 1_700_000_000_000;
+  let readAllowed = true;
+  const scheduler = createScheduledChecks({
+    directory: queue,
+    projects: () => [{ id: projectId, name: 'demo', path: queue }],
+    prepare: async () => ({
+      check: { command: 'npm test', directory: '.' },
+      approval: 'a'.repeat(64)
+    }),
+    canDispatch: () => true,
+    dispatch: async () => {},
+    now: () => nowMs,
+    interval: 25,
+    finishedLimit: 3
+  });
+
+  const ids = [];
+  for (let i = 0; i < 5; i++) {
+    const id = randomUUID();
+    ids.push(id);
+    const finishedAt = new Date(nowMs + (i + 1) * 1000).toISOString();
+    await writeFile(
+      join(queue, `${id}.${Date.parse(finishedAt)}.finished.json`),
+      JSON.stringify({
+        version: 1,
+        id,
+        projectId,
+        name: 'demo',
+        checkId: 'root:test',
+        approval: 'a'.repeat(64),
+        runAt: new Date(nowMs).toISOString(),
+        createdAt: new Date(nowMs).toISOString(),
+        startedAt: new Date(nowMs).toISOString(),
+        finishedAt,
+        status: 'succeeded'
+      })
+    );
+  }
+
+  // Trigger a temporary write failure inside saveOutcome via a directory colliding with finished file target,
+  // or cancel/dispatch against an unreadable waiting entry, then let a healthy tick recover.
+  const waitingId = randomUUID();
+  const waitingTime = new Date(nowMs + 10_000).toISOString();
+  const finishedCollision = join(queue, `${waitingId}.${Date.parse(waitingTime)}.finished.json`);
+  const record = {
+    version: 1,
+    id: waitingId,
+    projectId,
+    name: 'demo',
+    checkId: 'root:test',
+    approval: 'a'.repeat(64),
+    runAt: waitingTime,
+    createdAt: new Date(nowMs).toISOString()
+  };
+  await writeFile(join(queue, `${waitingId}.waiting.json`), JSON.stringify(record));
+  await mkdir(finishedCollision);
+  nowMs = Date.parse(waitingTime);
+  assert.equal(await scheduler.cancel(waitingId), true);
+  // Claim succeeded, finish failed on directory collision and moved into settling with storageError=true.
+  assert.equal((await scheduler.snapshot()).unavailable, true);
+
+  await rm(finishedCollision, { recursive: true, force: true });
+  scheduler.start();
+  t.after(() => scheduler.shutdown());
+
+  const deadline = Date.now() + 3000;
+  let state;
+  while (Date.now() < deadline) {
+    state = await scheduler.snapshot();
+    if (!state.unavailable && (await readdir(queue)).filter(name => name.endsWith('.finished.json')).length === 3)
+      break;
+    await sleep(25);
+  }
+  assert.equal(readAllowed, true);
+  assert.equal(state.unavailable, false);
+  const kept = (await readdir(queue)).filter(name => name.endsWith('.finished.json'));
+  assert.equal(kept.length, 3);
+  assert.ok(kept.some(name => name.startsWith(waitingId + '.')));
+  assert.ok(!kept.some(name => name.startsWith(ids[0] + '.')));
+  assert.ok(!kept.some(name => name.startsWith(ids[1] + '.')));
+});

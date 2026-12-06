@@ -609,3 +609,33 @@ test('simultaneous launches on the same port start only one server', async t => 
   assert.equal(started.length, 1);
   assert.equal(launches[0].value.url, launches[1].value.url);
 });
+
+test('launcher probes occupied candidate ports before instantiating createApp', async t => {
+  const directory = await temp(t, 'stackforge-probe-launcher-');
+  const first = createServer((req, res) => res.writeHead(404).end());
+  await new Promise(resolve => first.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => first.close(resolve)));
+  const port = first.address().port;
+
+  const second = createServer((req, res) => res.writeHead(404).end());
+  await new Promise(resolve => second.listen(port + 1, '127.0.0.1', resolve)).catch(() => {});
+  if (second.listening) t.after(() => new Promise(resolve => second.close(resolve)));
+
+  let appCreations = 0;
+  const launched = await launch({
+    port,
+    directory,
+    open: false,
+    appOptions: { stateDir: false },
+    createServerApp: options => {
+      appCreations++;
+      return createApp(options);
+    }
+  });
+  t.after(async () => {
+    await launched.server.shutdownTasks();
+    await new Promise(resolve => launched.server.close(resolve));
+  });
+  assert.equal(appCreations, 1);
+  assert.equal(launched.reused, false);
+});

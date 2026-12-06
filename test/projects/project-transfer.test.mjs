@@ -24,6 +24,7 @@ import { createProjectRemoval } from '../../src/projects/project-removal.mjs';
 import { createProjectWorkflows } from '../../src/projects/project-workflows.mjs';
 import { detectFrameworks } from '../../src/workspace/repository/project-services.mjs';
 import { createDesktop } from '../../src/platform/desktop.mjs';
+import { projectPathKey, samePath } from '../../src/platform/paths.mjs';
 import { run } from '../../src/platform/process.mjs';
 
 async function fixture(t, options) {
@@ -375,7 +376,7 @@ test('relocation prevents removal and settings writes from racing with the path 
   const projectConfig = new ProjectConfig(false);
   const configWrites = new Map();
   const removals = new Map();
-  const isProjectBusy = project => configWrites.has(project.path);
+  const isProjectBusy = project => configWrites.has(projectPathKey(project.path));
   const isProjectRunning = () => false;
   const syncing = Promise.withResolvers(),
     release = Promise.withResolvers();
@@ -399,7 +400,7 @@ test('relocation prevents removal and settings writes from racing with the path 
     isProjectBusy,
     isProjectRunning,
     isRegistered: project =>
-      projects.list().some(current => current.id === project.id && current.path === project.path),
+      projects.list().some(current => current.id === project.id && samePath(current.path, project.path)),
     removeDatabaseProfiles: () => assert.fail('Project removal reached credential cleanup during relocation.')
   });
   const execute = createProjectWorkflows({
@@ -417,7 +418,7 @@ test('relocation prevents removal and settings writes from racing with the path 
       syncing.promise,
       relocation.then(() => assert.fail('Relocation did not wait for binding refresh.'))
     ]);
-    assert.ok(configWrites.has(original));
+    assert.ok(configWrites.has(projectPathKey(original)));
     await assert.rejects(
       removeProject(previous, { action: 'remove', confirmName: previous.name }),
       /registration has changed/

@@ -6,6 +6,7 @@ import { parseEnv } from 'node:util';
 import { verifyGit } from '../platform/git.mjs';
 import { composeDatabase } from '../generation/catalog.mjs';
 import { generatedDatabaseEnvironment } from '../generation/templates.mjs';
+import { samePath } from '../platform/paths.mjs';
 import { portAvailable } from '../platform/ports.mjs';
 import { throwIfCancelled } from '../platform/process.mjs';
 import { verifyClone } from './project-clone.mjs';
@@ -22,7 +23,7 @@ async function reviewFile(directory, name, limit = 512 * 1024) {
     if (error.code !== 'ENOENT') throw error;
   });
   if (!info) return;
-  if (!info.isFile() || info.nlink !== 1 || info.size > limit || (await realpath(file)) !== file)
+  if (!info.isFile() || info.nlink !== 1 || info.size > limit || !samePath(await realpath(file), file))
     throw new Error(changed);
   return readFile(file, 'utf8');
 }

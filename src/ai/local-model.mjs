@@ -81,7 +81,8 @@ export function localOllama(port = Number(process.env.STACKFORGE_OLLAMA_PORT || 
   async function models(signal) {
     try {
       return await list(signal);
-    } catch {
+    } catch (error) {
+      if ((error instanceof Error && error.name === 'AbortError') || signal?.aborted) throw error;
       throw new Error(unavailable);
     }
   }
@@ -91,7 +92,8 @@ export function localOllama(port = Number(process.env.STACKFORGE_OLLAMA_PORT || 
     let info;
     try {
       info = await call('show', signal, { model });
-    } catch {
+    } catch (error) {
+      if ((error instanceof Error && error.name === 'AbortError') || signal?.aborted) throw error;
       throw new Error(modelMissing);
     }
     if (
@@ -137,7 +139,9 @@ export function localOllama(port = Number(process.env.STACKFORGE_OLLAMA_PORT || 
             throw new Error();
           return JSON.parse(result.message.content);
         } catch (error) {
-          if (error.name === 'TimeoutError') throw new Error('The local model timed out. Try a smaller model.');
+          if ((error instanceof Error && error.name === 'AbortError') || signal?.aborted) throw error;
+          if (error instanceof Error && error.name === 'TimeoutError')
+            throw new Error('The local model timed out. Try a smaller model.');
           throw new Error(invalid);
         }
       } finally {

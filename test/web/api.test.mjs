@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { createApp } from '../../src/http/server.mjs';
 import { post, writeResponse } from '../../public/shared/api.js';
 
 test('JSON and archive writes share a token and refresh it after a rejected request', async t => {
@@ -76,4 +78,51 @@ test('JSON and archive writes share a token and refresh it after a rejected requ
   await assert.rejects(post('/api/first', {}, 5000, AbortSignal.abort()), { name: 'AbortError' });
   await assert.rejects(post('https://example.invalid/api/first'), { name: 'TypeError' });
   assert.equal(writes.length, sent);
+});
+
+test('server logs redacted unexpected errors once per failure and runs shutdownTasks idempotently', async t => {
+  const errors = [];
+  let desktopShutdowns = 0;
+  let runtimeShutdowns = 0;
+  const app = createApp({
+    stateDir: false,
+    desktop: {
+      capabilities: async () => ({ openFolder: false, openTerminal: false, vscode: false, pickDirectory: false }),
+      pickDirectory: async () => '',
+      openProject: async () => {},
+      trashProject: async () => {},
+      shutdown: () => {
+        desktopShutdowns++;
+      }
+    },
+    runtime: {
+      status: () => ({ status: 'stopped' }),
+      start: () => {},
+      stop: () => {},
+      shutdown: async () => {
+        runtimeShutdowns++;
+      }
+    },
+    inspectEnvironment: async () => {
+      throw new Error('Unexpected failure with postgres://user:secret-password@127.0.0.1:5432/app');
+    }
+  });
+  const logged = [];
+  t.mock.method(console, 'error', line => logged.push(String(line)));
+  app.listen(0, '127.0.0.1');
+  await once(app, 'listening');
+  t.after(() => new Promise(resolve => app.close(resolve)));
+
+  const response = await fetch(`http://127.0.0.1:${app.address().port}/api/environment`);
+  assert.equal(response.status, 500);
+  assert.deepEqual(await response.json(), { error: 'StackForge could not complete this request. Try again.' });
+  assert.equal(logged.length, 1);
+  assert.match(logged[0], /Unhandled GET \/api\/environment/);
+  assert.doesNotMatch(logged[0], /secret-password/);
+  assert.match(logged[0], /\[redacted\]/);
+
+  await Promise.all([app.shutdownTasks(), app.shutdownTasks()]);
+  assert.equal(desktopShutdowns, 1);
+  assert.equal(runtimeShutdowns, 1);
+  assert.equal(errors.length, 0);
 });

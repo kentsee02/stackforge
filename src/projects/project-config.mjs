@@ -1,6 +1,5 @@
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
-import { dirname } from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { writeAtomicJson } from '../platform/atomic-file.mjs';
 import { absoluteDirectory, projectPathKey } from '../platform/paths.mjs';
 import { defaultPorts } from '../contracts/development-ports.mjs';
 import { detectFrameworks } from '../workspace/repository/project-services.mjs';
@@ -177,12 +176,7 @@ export class ProjectConfig {
       .then(async () => {
         await this.ready;
         const next = change(this.value);
-        if (this.file) {
-          await mkdir(dirname(this.file), { recursive: true });
-          const temporary = this.file + '.' + randomUUID() + '.tmp';
-          await writeFile(temporary, JSON.stringify({ version: 1, ...next }), { mode: 0o600 });
-          await rename(temporary, this.file);
-        }
+        if (this.file) await writeAtomicJson(this.file, { version: 1, ...next });
         this.value = next;
       });
     this.pending = writing;

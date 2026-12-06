@@ -3,6 +3,7 @@ import { createProjectClone } from '../projects/project-clone.mjs';
 import { inspectRecordedProject } from '../workspace/project-folder.mjs';
 import { ProjectActionError } from '../projects/project-workflows.mjs';
 import { addProjectLogSecrets, databaseRedactor } from '../platform/log-redaction.mjs';
+import { samePath } from '../platform/paths.mjs';
 import { get, post, projectPath } from './router.mjs';
 import { send } from './response.mjs';
 
@@ -36,7 +37,8 @@ export function createProjectRoutes({ projects, queries, databaseRoutes, clone, 
     register: async (path, cloneInfo) => queries.describe(await projects.register(path, cloneInfo))
   });
 
-  const registered = project => projects.list().some(item => item.id === project.id && item.path === project.path);
+  const registered = project =>
+    projects.list().some(item => item.id === project.id && samePath(item.path, project.path));
   const registrationChanged = res =>
     send(res, 409, { error: 'The project registration has changed. Refresh Projects and try again.' });
 

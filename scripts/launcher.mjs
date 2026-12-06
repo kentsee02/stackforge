@@ -1,7 +1,9 @@
 import { spawn } from 'node:child_process';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { writeAtomicJson } from '../src/platform/atomic-file.mjs';
+import { portAvailable } from '../src/platform/ports.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const dashboardPath = '/dashboard';
@@ -27,9 +29,11 @@ export async function launch({
   directory = join(root, '.stackforge'),
   open = openBrowser,
   appOptions = {},
-  attempts = 20
+  attempts = 20,
+  createServerApp
 } = {}) {
   const { createApp, identity } = await import('../src/http/server.mjs');
+  const buildApp = createServerApp ?? createApp;
   if (!Number.isInteger(port) || port < 0 || port > 65535)
     throw new Error('Port must be an integer between 0 and 65535.');
   const marker = join(directory, 'launcher.json');
@@ -60,6 +64,14 @@ export async function launch({
       }
     }
   };
+  const dispose = async target => {
+    if (!target) return;
+    await target.shutdownTasks();
+    if (target.listening) {
+      await new Promise(resolve => target.close(resolve));
+      target.closeIdleConnections?.();
+    }
+  };
   let previous;
   try {
     previous = JSON.parse(await readFile(marker, 'utf8')).url;
@@ -68,11 +80,22 @@ export async function launch({
   }
   const existing = previous && (await reuse(previous));
   if (existing) return existing;
+  let server;
   for (let offset = 0; offset < attempts && port + offset <= 65535; offset++) {
     const candidate = port === 0 ? 0 : port + offset;
     const candidateUrl = `http://127.0.0.1:${candidate}`;
-    const server = createApp(appOptions);
-    await server.jobs.ready;
+    if (candidate !== 0 && !(await portAvailable(candidate))) {
+      const active = await reuse(candidateUrl);
+      if (active) {
+        await dispose(server);
+        return active;
+      }
+      continue;
+    }
+    if (!server) {
+      server = buildApp(appOptions);
+      await server.jobs.ready;
+    }
     try {
       await new Promise((resolve, reject) => {
         const fail = error => {
@@ -88,22 +111,28 @@ export async function launch({
         server.listen(candidate, '127.0.0.1');
       });
     } catch (error) {
-      if (error.code !== 'EADDRINUSE') throw error;
+      if (!error || typeof error !== 'object' || !('code' in error) || error.code !== 'EADDRINUSE') {
+        await dispose(server);
+        throw error;
+      }
       const active = await reuse(candidateUrl);
-      if (active) return active;
+      if (active) {
+        await dispose(server);
+        return active;
+      }
       continue;
     }
     const url = `http://127.0.0.1:${server.address().port}`;
     try {
-      await mkdir(directory, { recursive: true });
-      await writeFile(marker, JSON.stringify({ url }), { mode: 0o600 });
+      await writeAtomicJson(marker, { url });
     } catch (error) {
-      await new Promise(resolve => server.close(resolve));
+      await dispose(server);
       throw error;
     }
     await openPage(url);
     return { url, server, reused: false };
   }
+  await dispose(server);
   throw new Error('All candidate ports are occupied. Close an old service or set PORT to another port.');
 }
 
@@ -122,14 +151,19 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
       console.log(
         `\nStackForge ${identity.version}\n${url + dashboardPath}\n${reused ? 'Opened the existing service.' : 'Keep this window open. Press Ctrl+C to stop; unfinished tasks can be resumed.'}\n`
       );
-      if (server)
-        for (const event of ['SIGINT', 'SIGTERM'])
-          process.on(event, async () => {
-            await server.shutdownTasks();
-            server.close(() => process.exit(0));
-          });
+      if (server) {
+        let stopping = false;
+        const shutdown = async () => {
+          if (stopping) return;
+          stopping = true;
+          await server.shutdownTasks();
+          server.close(() => process.exit(0));
+          server.closeIdleConnections?.();
+        };
+        for (const event of ['SIGINT', 'SIGTERM']) process.on(event, shutdown);
+      }
     } catch (error) {
-      console.error(error.message);
+      console.error(error instanceof Error ? error.message : String(error));
       process.exitCode = 1;
     }
   }

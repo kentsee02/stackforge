@@ -677,7 +677,9 @@ test(
       releaseCleanup.resolve();
       await first;
     }
-    assert.equal((await first).status, 500);
+    const failedRemoval = await first;
+    assert.equal(failedRemoval.status, 409);
+    assert.match((await failedRemoval.json()).error, /Credential store is temporarily unavailable/);
     const {
       projects: [registered]
     } = await (await request('/api/projects')).json();
@@ -790,3 +792,63 @@ test(
     await assert.rejects(vault.read(key), /credential store/);
   }
 );
+
+test('macOS Keychain vault uses stdin, base64 encoding, and idempotent delete', async () => {
+  const keychain = new Map();
+  const calls = [];
+  let failSaveOutput = false;
+  let deleteMissingCode = false;
+  const command = async (program, args, options = {}) => {
+    calls.push({ program, args, input: options.input?.toString('utf8') });
+    assert.equal(program, '/usr/bin/security');
+    if (args[0] === '-i') {
+      const line = options.input.toString('utf8').trim();
+      const match =
+        /^add-generic-password -U -a ([a-f0-9-]{36}) -s StackForge -l "StackForge database" -w ([A-Za-z0-9+/=]+)$/.exec(
+          line
+        );
+      assert.ok(match);
+      if (failSaveOutput) return 'security: SecKeychainItemCreateFromContent: User interaction is not allowed.\n';
+      keychain.set(match[1], match[2]);
+      return '';
+    }
+    if (args[0] === 'find-generic-password') {
+      const id = args[4];
+      if (!keychain.has(id)) throw Object.assign(new Error('could not be found'), { exitCode: 44 });
+      return keychain.get(id) + '\n';
+    }
+    if (args[0] === 'delete-generic-password') {
+      const id = args[4];
+      if (!keychain.has(id)) {
+        throw Object.assign(
+          new Error(deleteMissingCode ? 'missing' : 'The specified item could not be found in the keychain.'),
+          {
+            exitCode: 44
+          }
+        );
+      }
+      keychain.delete(id);
+      return '';
+    }
+    throw new Error('Unexpected security call');
+  };
+
+  const vault = databaseVault('/tmp/state/credentials', { platform: 'darwin', command });
+  const secret = 'p@ss "word"\nline2';
+  const id = await vault.save(secret);
+  assert.equal(
+    calls[0].args.some(arg => arg.includes(secret)),
+    false
+  );
+  assert.equal(calls[0].input.includes(secret), false);
+  assert.equal(await vault.read(id), secret);
+
+  await vault.remove(id);
+  deleteMissingCode = true;
+  await vault.remove(id);
+  await assert.rejects(vault.read(id), /credential store/);
+
+  failSaveOutput = true;
+  await assert.rejects(vault.save(secret), /credential store/);
+  await assert.rejects(databaseVault(undefined, { platform: 'darwin', command }).save(secret), /credential store/);
+});

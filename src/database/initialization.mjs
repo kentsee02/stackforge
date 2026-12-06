@@ -1,6 +1,7 @@
 // @ts-check
 import { lstat, readdir, readFile, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
+import { samePath } from '../platform/paths.mjs';
 import { databaseKey, databaseName } from './discovery.mjs';
 import { localSession } from './adapters/local.mjs';
 
@@ -74,7 +75,7 @@ async function readMigrations(root, engine) {
   const directory = join(root, 'database', 'migrations');
   let files;
   try {
-    if ((await realpath(directory)) !== directory) throw new Error(unsupported);
+    if (!samePath(await realpath(directory), directory)) throw new Error(unsupported);
     files = await readdir(directory, { withFileTypes: true });
   } catch (error) {
     if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return [];
@@ -88,7 +89,8 @@ async function readMigrations(root, engine) {
       .map(async file => {
         if (!file.isFile() || !/^[a-z\d_-]{1,80}\.sql$/i.test(file.name)) throw new Error(unsupported);
         const path = join(directory, file.name);
-        if ((await lstat(path)).size > 16_384 || (await realpath(path)) !== path) throw new Error(unsupported);
+        if ((await lstat(path)).size > 16_384 || !samePath(await realpath(path), path))
+          throw new Error(unsupported);
         return migrationTables(await readFile(path, 'utf8'), engine, file.name);
       })
   );

@@ -1,6 +1,7 @@
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { writeAtomicFile } from '../../platform/atomic-file.mjs';
 import { run } from '../../platform/process.mjs';
 
 const unavailable = 'The operating system credential store is unavailable.';
@@ -34,14 +35,18 @@ export function databaseVault(directory, { command = run, platform = process.pla
         if (platform === 'win32' && directory) {
           const blob = await windows('Protect', Buffer.from(password).toString('base64'));
           if (!blob || !/^[\w+/=]+$/.test(blob)) throw new Error();
-          await mkdir(directory, { recursive: true, mode: 0o700 });
-          const temp = join(directory, id + '.tmp');
-          try {
-            await writeFile(temp, blob, { flag: 'wx', mode: 0o600 });
-            await rename(temp, join(directory, id));
-          } finally {
-            await rm(temp, { force: true });
-          }
+          await writeAtomicFile(join(directory, id), blob, { mode: 0o600, dirMode: 0o700 });
+        } else if (platform === 'darwin' && directory) {
+          const encoded = Buffer.from(password, 'utf8').toString('base64');
+          const output = await command('/usr/bin/security', ['-i'], {
+            input: Buffer.from(
+              `add-generic-password -U -a ${id} -s StackForge -l "StackForge database" -w ${encoded}\n`
+            ),
+            stdoutOnly: true,
+            stdoutLimit: 4096,
+            timeout: 8000
+          });
+          if ((output ?? '').trim()) throw new Error();
         } else if (platform === 'linux' && directory) {
           await command('secret-tool', ['store', '--label=StackForge database', ...labels(id)], {
             input: Buffer.from(password),
@@ -61,6 +66,17 @@ export function databaseVault(directory, { command = run, platform = process.pla
             await windows('Unprotect', await readFile(join(directory, id), 'utf8')),
             'base64'
           ).toString();
+        if (platform === 'darwin') {
+          const raw = (
+            await command('/usr/bin/security', ['find-generic-password', '-s', 'StackForge', '-a', id, '-w'], {
+              timeout: 8000,
+              stdoutOnly: true,
+              stdoutLimit: 64 * 1024
+            })
+          ).trim();
+          if (!raw || !/^[\w+/=]+$/.test(raw)) throw new Error();
+          return Buffer.from(raw, 'base64').toString('utf8');
+        }
         if (platform === 'linux')
           return (
             await command('secret-tool', ['lookup', ...labels(id)], {
@@ -78,6 +94,17 @@ export function databaseVault(directory, { command = run, platform = process.pla
       if (!directory || !referenceId.test(id ?? '')) return;
       try {
         if (platform === 'win32') await rm(join(directory, id), { force: true });
+        if (platform === 'darwin') {
+          try {
+            await command('/usr/bin/security', ['delete-generic-password', '-s', 'StackForge', '-a', id], {
+              timeout: 8000
+            });
+          } catch (error) {
+            const code = error && typeof error === 'object' && 'exitCode' in error ? error.exitCode : undefined;
+            const message = error instanceof Error ? error.message : '';
+            if (code !== 44 && !/could not be found/i.test(message)) throw error;
+          }
+        }
         if (platform === 'linux') await command('secret-tool', ['clear', ...labels(id)], { timeout: 8000 });
       } catch {
         throw new Error(unavailable);

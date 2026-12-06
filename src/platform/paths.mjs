@@ -86,3 +86,6 @@ export function defaultProjectsDirectory({
 
 /** @param {string} path */
 export const projectPathKey = path => (process.platform === 'win32' ? path.toLowerCase() : path);
+
+/** @param {string} left @param {string} right */
+export const samePath = (left, right) => Boolean(left && right) && projectPathKey(left) === projectPathKey(right);

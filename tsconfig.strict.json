@@ -7,6 +7,7 @@
   "include": [
     "src/http/router.mjs",
     "src/http/response.mjs",
+    "src/platform/atomic-file.mjs",
     "src/platform/project-identity.mjs",
     "src/projects/project-record.mjs",
     "src/database/resource-record.mjs",

@@ -45,12 +45,13 @@ export function createProjectRegistry({
   }
 
   async function withPathLocks(paths, work) {
+    const keys = [...new Set(paths.map(projectPathKey))];
     const task = Promise.resolve().then(work);
-    for (const path of paths) configWrites.set(path, task);
+    for (const key of keys) configWrites.set(key, task);
     try {
       return await task;
     } finally {
-      for (const path of paths) configWrites.delete(path);
+      for (const key of keys) configWrites.delete(key);
     }
   }
 
@@ -77,7 +78,7 @@ export function createProjectRegistry({
       !project.folderIdentity ||
       isProjectBusy(current) ||
       isProjectRunning(current) ||
-      configWrites.has(directory) ||
+      configWrites.has(projectPathKey(directory)) ||
       list().some(item => projectPathKey(item.path) === projectPathKey(directory))
     ) {
       throw new Error('Choose the original project folder at its new location.');
@@ -146,7 +147,7 @@ export function createProjectRegistry({
         item => item.cloneId && projectPathKey(item.path) === projectPathKey(project.path)
       );
     if (
-      configWrites.has(directory) ||
+      configWrites.has(projectPathKey(directory)) ||
       (previousClone && (isProjectBusy(previousClone) || isProjectRunning(previousClone)))
     ) {
       throw new Error('Wait for the current project operation to finish.');

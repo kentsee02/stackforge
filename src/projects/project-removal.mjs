@@ -1,4 +1,4 @@
-import { locationExists } from '../platform/paths.mjs';
+import { locationExists, projectPathKey } from '../platform/paths.mjs';
 import { verifyClone } from './project-clone.mjs';
 import { inspectRecordedProject, recordedProjectChanged } from '../workspace/project-folder.mjs';
 
@@ -77,14 +77,15 @@ export function createProjectRemoval({
       await removeDatabaseRegistration(project.id);
       return moving ? { trashed: true, databaseDeleted: false } : { removed: true };
     })();
-    removals.set(project.path, { moving, done });
+    const lockKey = projectPathKey(project.path);
+    removals.set(lockKey, { moving, done });
     try {
       return await done;
     } catch (error) {
-      if (!moving) throw error;
+      if (error instanceof ProjectRemovalError) throw error;
       throw new ProjectRemovalError('conflict', error.message);
     } finally {
-      removals.delete(project.path);
+      removals.delete(lockKey);
     }
   };
 }

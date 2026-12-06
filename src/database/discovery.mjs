@@ -4,6 +4,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { parseEnv } from 'node:util';
 import { isIP } from 'node:net';
 import { composeDatabase } from '../generation/catalog.mjs';
+import { samePath } from '../platform/paths.mjs';
 import { dotnetJson, localText } from '../workspace/repository/project-detection.mjs';
 import { scanProjectServices } from '../workspace/repository/project-services.mjs';
 import {
@@ -166,7 +167,7 @@ function sqlitePath(value, directory) {
 
 async function projectText(folder, file) {
   const path = join(folder, file);
-  return (await realpath(path).catch(() => '')) === path ? localText(folder, file) : '';
+  return samePath(await realpath(path).catch(() => ''), path) ? localText(folder, file) : '';
 }
 
 function sqlAlchemyMysqlFields(text) {
@@ -602,10 +603,9 @@ export async function discoverDatabases(project, { includeConnections = false, i
     )
       prisma.push(prismaConfig.schema);
     const resourceDirectory = join(folder, 'src/main/resources');
-    const resources =
-      (await realpath(resourceDirectory).catch(() => '')) === resourceDirectory
-        ? await boundedFiles(resourceDirectory)
-        : { files: [], limited: false };
+    const resources = samePath(await realpath(resourceDirectory).catch(() => ''), resourceDirectory)
+      ? await boundedFiles(resourceDirectory)
+      : { files: [], limited: false };
     const jvmConfigs = resources.files.filter(file => jvmSettingsFile.test(file));
     const localConfigs = files.filter(
       file =>
@@ -928,7 +928,7 @@ export async function discoverDatabases(project, { includeConnections = false, i
       item.status = 'missing';
       continue;
     }
-    if (!stat.isFile() || (await realpath(candidate).catch(() => '')) !== candidate) {
+    if (!stat.isFile() || !samePath(await realpath(candidate).catch(() => ''), candidate)) {
       delete item.path;
       item.status = 'ambiguous';
     }
