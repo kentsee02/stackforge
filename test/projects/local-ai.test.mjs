@@ -187,7 +187,11 @@ test('localOllama preserves AbortError when a chat request is cancelled', async 
   });
   provider.listen(0, '127.0.0.1');
   await once(provider, 'listening');
-  t.after(() => new Promise(resolve => provider.close(resolve)));
+  t.after(() => {
+    const done = new Promise(resolve => provider.close(resolve));
+    provider.closeIdleConnections?.();
+    return done;
+  });
 
   const client = localOllama(provider.address().port);
   const controller = new AbortController();

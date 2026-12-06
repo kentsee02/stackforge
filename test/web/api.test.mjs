@@ -81,7 +81,6 @@ test('JSON and archive writes share a token and refresh it after a rejected requ
 });
 
 test('server logs redacted unexpected errors once per failure and runs shutdownTasks idempotently', async t => {
-  const errors = [];
   let desktopShutdowns = 0;
   let runtimeShutdowns = 0;
   const app = createApp({
@@ -111,7 +110,11 @@ test('server logs redacted unexpected errors once per failure and runs shutdownT
   t.mock.method(console, 'error', line => logged.push(String(line)));
   app.listen(0, '127.0.0.1');
   await once(app, 'listening');
-  t.after(() => new Promise(resolve => app.close(resolve)));
+  t.after(() => {
+    const done = new Promise(resolve => app.close(resolve));
+    app.closeIdleConnections?.();
+    return done;
+  });
 
   const response = await fetch(`http://127.0.0.1:${app.address().port}/api/environment`);
   assert.equal(response.status, 500);
@@ -124,5 +127,4 @@ test('server logs redacted unexpected errors once per failure and runs shutdownT
   await Promise.all([app.shutdownTasks(), app.shutdownTasks()]);
   assert.equal(desktopShutdowns, 1);
   assert.equal(runtimeShutdowns, 1);
-  assert.equal(errors.length, 0);
 });

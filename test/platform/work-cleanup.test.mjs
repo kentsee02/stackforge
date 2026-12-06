@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { cleanWorkRun, findWorkArtifacts } from '../../scripts/clean-work.mjs';
 
 test('work cleanup previews generated build artifacts and only removes an explicitly selected run', async t => {
-  const workspace = await mkdtemp(join(tmpdir(), 'stackforge-clean-work-'));
+  const workspace = await realpath(await mkdtemp(join(tmpdir(), 'stackforge-clean-work-')));
   t.after(() => rm(workspace, { recursive: true, force: true, maxRetries: 4 }));
   const run = 'create-stacks/Run with spaces Ab123c';
   const runRoot = join(workspace, 'work', run);
@@ -46,7 +46,7 @@ test('work cleanup previews generated build artifacts and only removes an explic
 });
 
 test('historical fixture cleanup requires build metadata and skips project data', async t => {
-  const workspace = await mkdtemp(join(tmpdir(), 'stackforge-history-clean-'));
+  const workspace = await realpath(await mkdtemp(join(tmpdir(), 'stackforge-history-clean-')));
   t.after(() => rm(workspace, { recursive: true, force: true, maxRetries: 4 }));
   const run = join(workspace, 'work', 'historical-fixture');
   await mkdir(join(run, 'server', 'obj'), { recursive: true });

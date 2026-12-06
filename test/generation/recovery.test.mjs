@@ -618,7 +618,15 @@ test('launcher probes occupied candidate ports before instantiating createApp', 
   const port = first.address().port;
 
   const second = createServer((req, res) => res.writeHead(404).end());
-  await new Promise(resolve => second.listen(port + 1, '127.0.0.1', resolve)).catch(() => {});
+  await new Promise(resolve => {
+    const done = () => resolve();
+    second.once('error', done);
+    second.once('listening', () => {
+      second.off('error', done);
+      resolve();
+    });
+    second.listen(port + 1, '127.0.0.1');
+  });
   if (second.listening) t.after(() => new Promise(resolve => second.close(resolve)));
 
   let appCreations = 0;

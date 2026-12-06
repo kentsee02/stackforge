@@ -19,7 +19,7 @@ test('writeAtomicJson writes files and cleans up temporary files when rename fai
   const directoryTarget = join(root, 'occupied');
   await mkdir(directoryTarget);
   await assert.rejects(writeAtomicFile(directoryTarget, 'blocked', { retries: 1 }));
-  assert.deepEqual(await readdir(root), ['nested', 'occupied']);
+  assert.deepEqual((await readdir(root)).sort(), ['nested', 'occupied']);
 });
 
 test('samePath follows platform case rules and Settings preserves valid entries across partial corruption', async t => {

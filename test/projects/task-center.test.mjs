@@ -317,7 +317,6 @@ test('scheduled checks prune old finished files and clear storageError after a h
   t.after(() => rm(queue, { recursive: true, force: true, maxRetries: 4 }));
   const projectId = randomUUID();
   let nowMs = 1_700_000_000_000;
-  let readAllowed = true;
   const scheduler = createScheduledChecks({
     directory: queue,
     projects: () => [{ id: projectId, name: 'demo', path: queue }],
@@ -389,7 +388,6 @@ test('scheduled checks prune old finished files and clear storageError after a h
       break;
     await sleep(25);
   }
-  assert.equal(readAllowed, true);
   assert.equal(state.unavailable, false);
   const kept = (await readdir(queue)).filter(name => name.endsWith('.finished.json'));
   assert.equal(kept.length, 3);
