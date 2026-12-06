@@ -7,6 +7,7 @@ This archive preserves release work and regression notes. Current priorities are
 - Use the same sidebar and top bar across the seven workspace pages. Preserve the active navigation link, the creation page requirements, and the language selector on each page.
 - Route browser requests and database archive transfers through one client. Reuse the local write token in memory. Refresh and retry once when the server rejects an outdated token before running the requested operation.
 - Split the database workflow and Projects panel by responsibility. Keep transfers and writes under one operation registry, and retain target verification, approval, and confirmation rules. [Code map](CODE-MAP.md)
+- Retry transient Windows directory locks in the native database acceptance test before checking replacement-directory protection.
 
 ## v0.81.0 Checked contracts and module boundaries
 

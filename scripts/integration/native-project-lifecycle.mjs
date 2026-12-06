@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -8,7 +8,7 @@ import { parseEnv } from 'node:util';
 import { createApp } from '../../src/http/server.mjs';
 import { run } from '../../src/platform/process.mjs';
 import { databaseVault } from '../../src/database/security/vault.mjs';
-import { withNativeTestCleanup } from './native-test-cleanup.mjs';
+import { renameNativeTestDirectory, withNativeTestCleanup } from './native-test-cleanup.mjs';
 
 const temp = await realpath(tmpdir());
 const root = await realpath(await mkdtemp(join(temp, 'sf-native-')));
@@ -111,7 +111,7 @@ async function verify(engine) {
   assert.equal((await api(route)).status, 'ready');
   await api(route, { mode: 'stop' });
   const data = join(catalog, 'data');
-  await rename(data, data + '-original');
+  await renameNativeTestDirectory(catalog, 'data', 'data-original');
   await mkdir(data);
   await writeFile(join(data, 'keep.txt'), 'replacement');
   try {
@@ -120,8 +120,8 @@ async function verify(engine) {
   } finally {
     assert.equal(dirname(data), catalog);
     await rm(join(data, 'keep.txt'));
-    await rename(data, data + '-replacement');
-    await rename(data + '-original', data);
+    await renameNativeTestDirectory(catalog, 'data', 'data-replacement');
+    await renameNativeTestDirectory(catalog, 'data-original', 'data');
   }
   const other = await fixture(engine, engine + ' shared caller');
   await writeFile(join(other.path, '.env'), 'DATABASE_URL=' + DATABASE_URL);
