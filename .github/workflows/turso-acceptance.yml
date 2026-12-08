@@ -5,12 +5,13 @@ on:
     inputs:
       approve_disposable_databases:
         description: Create and delete two disposable databases in the designated Turso test group
-        type: boolean
+        type: 
         required: true
         default: false
 
 permissions:
   contents: read
+            ActionScript
 
 concurrency:
   group: turso-cloud-acceptance
@@ -19,14 +20,14 @@ concurrency:
 jobs:
   verify:
     if: ${{ github.ref == 'refs/heads/main' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    runs-on: ubuntu-26.02
+    timeout-minutes: 12
     environment: turso-acceptance
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: 25
       - name: Verify the designated Turso test group
         env:
           STACKFORGE_TEST_TURSO_ORG: ${{ vars.STACKFORGE_TEST_TURSO_ORG }}
