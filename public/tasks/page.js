@@ -1,4 +1,4 @@
-import { request, post } from '/api.js';
+import { request, post, errorMessage } from '/api.js';
 import { setText, setupI18n, translate, showMessage } from '/i18n.js';
 import { activityLabels as labels, activityOutcomes as outcomes } from '/projects/activity.js';
 
@@ -158,7 +158,7 @@ async function cancel({ id, action }) {
     pending.delete(id);
     const current = $('task-cancel-' + id);
     if (current) current.disabled = false;
-    feedback = error.message;
+    feedback = errorMessage(error);
   } finally {
     render();
     void load();
@@ -171,5 +171,6 @@ $('task-refresh').addEventListener('click', load);
 $('task-search').addEventListener('input', render);
 $('task-status').addEventListener('change', render);
 $('language').addEventListener('change', render);
+window.addEventListener('stackforge:i18n-ready', render);
 document.addEventListener('visibilitychange', load);
 void load();

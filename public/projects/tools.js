@@ -1,6 +1,6 @@
 import { errorMessage } from '/api.js';
 import { setText } from '/i18n.js';
-import { checkScheduleDialogMarkup, createLazyDialog } from '/projects/dialogs.js';
+import { createLazyDialog } from '/projects/dialogs.js';
 
 export function createProjectToolsPanel({
   $,
@@ -186,7 +186,7 @@ export function createProjectToolsPanel({
       }
     } catch (error) {
       view.data = undefined;
-      view.error = error.message;
+      view.error = errorMessage(error);
     } finally {
       view.loading = false;
       if (current === toolsView) render();
@@ -246,7 +246,7 @@ export function createProjectToolsPanel({
     }).format(new Date(preview.runAt));
   }
 
-  const scheduleDialog = createLazyDialog('check-schedule-dialog', checkScheduleDialogMarkup, dialog => {
+  const scheduleDialog = createLazyDialog('check-schedule-dialog', dialog => {
     $('check-schedule-time').addEventListener('input', () => {
       if (!scheduling) return;
       scheduling.preview = scheduling.error = undefined;

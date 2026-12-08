@@ -72,6 +72,9 @@ test('workspace entry points show the server version and load their allowlisted 
     '/messages.js',
     '/task-notices.js',
     '/template-store.js',
+    '/preview.js',
+    '/templates.js',
+    '/task-runner.js',
     '/plex-regular.ttf'
   ]) {
     const asset = await fetch(base + route);

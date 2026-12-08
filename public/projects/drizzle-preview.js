@@ -1,4 +1,4 @@
-import { post } from '/api.js';
+import { errorMessage, post } from '/api.js';
 import { setText } from '/i18n.js';
 import { labelledMigrationControl } from '/projects/migration-history.js';
 
@@ -295,7 +295,7 @@ export function drizzlePreview(projectId, requirement) {
         status,
         operation.signal.aborted
           ? 'Cancellation requested. Check database history before starting again.'
-          : error.message
+          : errorMessage(error)
       );
     } finally {
       refresh.hidden = false;

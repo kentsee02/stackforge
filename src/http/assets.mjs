@@ -27,6 +27,9 @@ const assets = new Map([
   ['/tasks.js', 'tasks/page.js'],
   ['/tasks/styles.css', 'tasks/styles.css'],
   ['/app.js', 'create/page.js'],
+  ['/preview.js', 'create/preview.js'],
+  ['/templates.js', 'create/templates.js'],
+  ['/task-runner.js', 'create/task-runner.js'],
   ['/projects.js', 'projects/page.js'],
   ['/projects/database.js', 'projects/database.js'],
   ['/projects/dialogs.js', 'projects/dialogs.js'],
@@ -129,7 +132,8 @@ function getCachedAsset(pathname, asset) {
 export async function serveAsset(req, res, pathname) {
   const asset = assets.get(pathname);
   if (!asset) return false;
-  const entry = await getCachedAsset(pathname, asset);
+  const entry =
+    process.env.STACKFORGE_DEV === '1' ? await loadAsset(pathname, asset) : await getCachedAsset(pathname, asset);
   if (etagMatches(req.headers['if-none-match'], entry.etag)) {
     res.writeHead(304, { ETag: entry.etag, 'Cache-Control': entry.cacheControl });
     res.end();

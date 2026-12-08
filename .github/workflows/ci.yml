@@ -27,6 +27,17 @@ jobs:
       - name: Verify public Drizzle SQLite previews on the minimum Node version
         if: matrix.os == 'windows-latest' && matrix.node == 22
         run: npm run test:public-migrations -- --case=PUB-14 --case=PUB-15
+  macos-keychain:
+    runs-on: macos-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: node --test test/database/database-p2.test.mjs
+      - run: node scripts/integration/macos-keychain.mjs
   database-integration:
     strategy:
       matrix:

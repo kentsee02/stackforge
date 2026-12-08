@@ -1,5 +1,6 @@
+import { errorMessage } from '/api.js';
 import { setText } from '/i18n.js';
-import { createLazyDialog, postgresSetupDialogMarkup } from '/projects/dialogs.js';
+import { createLazyDialog } from '/projects/dialogs.js';
 
 const messages = {
   server: 'No server responded on this port. Start PostgreSQL and check again.',
@@ -127,7 +128,7 @@ export function createPostgresSetup({ $, post, state, renderPage, reload, edit, 
       } else show(next);
     } catch (error) {
       result = undefined;
-      setText(el('status'), error.message);
+      setText(el('status'), errorMessage(error));
     } finally {
       state.pending = undefined;
       busy = false;
@@ -136,7 +137,7 @@ export function createPostgresSetup({ $, post, state, renderPage, reload, edit, 
     }
   }
 
-  const setupDialog = createLazyDialog('postgres-setup-dialog', postgresSetupDialogMarkup, dialog => {
+  const setupDialog = createLazyDialog('postgres-setup-dialog', dialog => {
     el('form').addEventListener('submit', event => {
       event.preventDefault();
       void send('inspect');

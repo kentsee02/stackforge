@@ -38,7 +38,7 @@ export function createProjectQueries({
   databaseActivity,
   hasImportedCompose,
   discoverDatabases,
-  scheduledActivity = async _project => ({ entries: [] }),
+  scheduledActivity = async _project => ({ entries: /** @type {unknown[]} */ ([]) }),
   inspectEnvironment,
   version
 }) {

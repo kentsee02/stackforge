@@ -1,3 +1,4 @@
+import { errorMessage } from '/api.js';
 import { setText } from '/i18n.js';
 
 export function createDependenciesPanel({
@@ -215,7 +216,7 @@ export function createDependenciesPanel({
         signal: AbortSignal.timeout(12000)
       });
     } catch (error) {
-      view.error = error.message;
+      view.error = errorMessage(error);
     } finally {
       view.loading = false;
       if (dependencyPlanView === view && selectedId() === view.id) render();

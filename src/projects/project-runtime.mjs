@@ -1,3 +1,4 @@
+// @ts-check
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -18,9 +19,38 @@ export {
   recordedProjectChanged
 } from '../workspace/project-folder.mjs';
 
+/** @typedef {import('node:child_process').ChildProcess} ChildProcess */
+/** @typedef {import('../contracts/project-record.mjs').ProjectRecord} ProjectRecord */
+/** @typedef {{ name?: string, url: string, ready: boolean, kind?: string, openUrl?: string, docsUrl?: string }} RuntimeService */
+/**
+ * @typedef {{
+ *   status: string,
+ *   attemptedAt: number,
+ *   launchedAt?: number,
+ *   ports: number[],
+ *   services: Record<string, RuntimeService>,
+ *   readiness: AbortController,
+ *   log: string,
+ *   truncated: boolean,
+ *   redact: ReturnType<typeof databaseRedactor>,
+ *   initialized?: boolean,
+ *   error?: string,
+ *   child?: ChildProcess,
+ *   termination?: Promise<unknown>,
+ *   done?: Promise<void>
+ * }} RuntimeEntry
+ */
+
 const logLimit = 64 * 1024;
 const active = new Set(['starting', 'running', 'stopping']);
 
+/**
+ * @param {string} url
+ * @param {AbortSignal} signal
+ * @param {boolean} custom
+ * @param {boolean} requireRoute
+ * @returns {Promise<boolean>}
+ */
 async function probeService(url, signal, custom, requireRoute) {
   try {
     const response = await fetch(url, {
@@ -47,15 +77,27 @@ async function probeService(url, signal, custom, requireRoute) {
 }
 
 export class ProjectRuntime {
+  /**
+   * @param {{
+   *   probePort?: typeof portAvailable,
+   *   probeEndpoint?: typeof probeService
+   * }} [options]
+   */
   constructor({ probePort = portAvailable, probeEndpoint = probeService } = {}) {
     this.probePort = probePort;
     this.probeEndpoint = probeEndpoint;
+    /** @type {Map<string, RuntimeEntry>} */
     this.runs = new Map();
     this.closing = false;
   }
 
+  /**
+   * @param {ProjectRecord} project
+   * @param {boolean} [includeLogs]
+   */
   status(project, includeLogs = false) {
     const entry = this.runs.get(projectPathKey(project.path));
+    /** @type {{ status: string, error?: string, services?: Record<string, RuntimeService>, ready?: boolean, initialized?: boolean, diagnostic?: ReturnType<typeof commandDiagnostic> | 'waiting' | 'waitingLink', attemptedAt?: number, log?: string, truncated?: boolean }} */
     const runtime = { status: entry?.status ?? 'stopped', error: entry?.error };
     if (entry?.status === 'running') {
       runtime.services = entry.services;
@@ -65,7 +107,12 @@ export class ProjectRuntime {
     if (entry && (runtime.status === 'failed' || (runtime.status === 'running' && !runtime.ready))) {
       runtime.diagnostic = commandDiagnostic((entry.error || '') + '\n' + entry.log.slice(-12000));
       if (runtime.diagnostic) runtime.attemptedAt = entry.attemptedAt;
-      if (!runtime.diagnostic && runtime.status === 'running' && Date.now() - entry.launchedAt > 30000) {
+      if (
+        !runtime.diagnostic &&
+        runtime.status === 'running' &&
+        entry.launchedAt !== undefined &&
+        Date.now() - entry.launchedAt > 30000
+      ) {
         runtime.diagnostic = Object.values(entry.services).some(service => service.openUrl && !service.ready)
           ? 'waitingLink'
           : 'waiting';
@@ -75,19 +122,26 @@ export class ProjectRuntime {
     return runtime;
   }
 
+  /**
+   * @param {ProjectRecord} project
+   * @param {Partial<Record<'frontend' | 'backend' | 'database', number>>} [overrides]
+   * @param {(signal: AbortSignal) => Promise<NodeJS.ProcessEnv | undefined>} [verifyDatabase]
+   */
   start(project, overrides = {}, verifyDatabase) {
     if (this.closing) throw new Error('StackForge is shutting down.');
     const key = projectPathKey(project.path);
-    if (active.has(this.runs.get(key)?.status)) return;
+    const currentStatus = this.runs.get(key)?.status;
+    if (currentStatus && active.has(currentStatus)) return;
     const effective = { ...defaultPorts(project), ...overrides };
     const startup = project.startup?.services.filter(service => service.command);
     const ports = (
       startup ? startup.map(service => service.port) : [effective.frontend, effective.backend, overrides.database]
-    ).filter(Boolean);
+    ).filter(/** @returns {port is number} */ port => typeof port === 'number' && port > 0);
     const reserved = ports.find(port =>
       [...this.runs.values()].some(other => active.has(other.status) && other.ports.includes(port))
     );
     if (reserved) throw new Error(`Development port ${reserved} is already in use.`);
+    /** @type {Record<string, RuntimeService>} */
     const services = {};
     if (startup)
       for (const [index, { name, port, kind, openPath }] of startup.entries()) {
@@ -102,13 +156,15 @@ export class ProjectRuntime {
         };
       }
     if (effective.frontend) services.frontend = { url: `http://127.0.0.1:${effective.frontend}/`, ready: false };
-    const docsPath = { fastapi: '/docs', aspnet: '/openapi/v1.json' }[project.backend];
+    const docsPath =
+      project.backend === 'fastapi' ? '/docs' : project.backend === 'aspnet' ? '/openapi/v1.json' : undefined;
     if (effective.backend)
       services.backend = {
         url: `http://127.0.0.1:${effective.backend}/api/health`,
         ready: false,
         ...(docsPath && { docsUrl: `http://127.0.0.1:${effective.backend}${docsPath}` })
       };
+    /** @type {RuntimeEntry} */
     const entry = {
       status: 'starting',
       attemptedAt: Date.now(),
@@ -125,7 +181,8 @@ export class ProjectRuntime {
       : this.launch(project, entry, effective, overrides, verifyDatabase);
     entry.done = launch
       .catch(error => {
-        if (entry.status !== 'stopping') entry.error = entry.redact.text(error.message);
+        if (entry.status !== 'stopping')
+          entry.error = entry.redact.text(error instanceof Error ? error.message : String(error));
       })
       .finally(() => {
         entry.readiness.abort();
@@ -134,12 +191,17 @@ export class ProjectRuntime {
       });
   }
 
+  /**
+   * @param {RuntimeEntry} entry
+   * @param {string} chunk
+   */
   capture(entry, chunk) {
     const output = entry.log + chunk.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '');
     if (output.length > logLimit) entry.truncated = true;
     entry.log = output.slice(-logLimit);
   }
 
+  /** @param {RuntimeEntry} entry */
   markRunning(entry) {
     if (entry.status !== 'starting') return;
     entry.launchedAt = Date.now();
@@ -147,8 +209,13 @@ export class ProjectRuntime {
     this.watchReadiness(entry).catch(() => {});
   }
 
+  /**
+   * @param {ProjectRecord} project
+   * @param {RuntimeEntry} entry
+   * @param {NonNullable<ProjectRecord['startup']>['services']} services
+   */
   async launchStartup(project, entry, services) {
-    const { root, commands } = await resolveStartup(project, services, project.startup.identity);
+    const { root, commands } = await resolveStartup(project, services, project.startup?.identity);
     const signal = entry.readiness.signal;
     await Promise.all(
       [...new Set([root, ...commands.map(service => service.cwd)])].map(cwd =>
@@ -167,17 +234,22 @@ export class ProjectRuntime {
     };
     await Promise.all(
       commands.map(({ name, cwd, command, port }) => {
+        if (!command) return Promise.resolve();
+        /** @param {string} chunk */
         const append = chunk => this.capture(entry, `[${name}] ${chunk}`);
         const discard = () => {
           entry.truncated = true;
         };
         const output = redactedProcessOutput(append, entry.redact, discard);
+        /** @param {unknown} [error] */
         const ended = error => {
           output.flush();
           if (signal.aborted) return;
-          const message = Number.isInteger(error?.exitCode)
-            ? `Process exited (${error.exitCode}).`
-            : (error?.message?.split('\n')[0] ?? 'Process exited (0).');
+          const exitCode = error && typeof error === 'object' && 'exitCode' in error ? error.exitCode : undefined;
+          const rawMessage = error instanceof Error ? error.message : undefined;
+          const message = Number.isInteger(exitCode)
+            ? `Process exited (${exitCode}).`
+            : (rawMessage?.split('\n')[0] ?? 'Process exited (0).');
           this.capture(entry, `[${name}] ${entry.redact.text(message)}\n`);
           entry.error = 'A startup service exited. See the runtime log for details.';
           this.stopRun(entry);
@@ -190,11 +262,21 @@ export class ProjectRuntime {
           signal,
           onSpawn,
           log: output.write
-        }).then(() => ended(), ended);
+        }).then(
+          () => ended(),
+          error => ended(error)
+        );
       })
     );
   }
 
+  /**
+   * @param {ProjectRecord} project
+   * @param {RuntimeEntry} entry
+   * @param {Partial<Record<'frontend' | 'backend' | 'database', number>>} effective
+   * @param {Partial<Record<'frontend' | 'backend' | 'database', number>>} overrides
+   * @param {(signal: AbortSignal) => Promise<NodeJS.ProcessEnv | undefined>} [verifyDatabase]
+   */
   async launch(project, entry, effective, overrides, verifyDatabase) {
     const { directory, manifest } = await inspectRecordedProject(project);
     if (Object.keys(overrides).length && manifest.portConfig !== 1)
@@ -205,7 +287,9 @@ export class ProjectRuntime {
     );
     if (entry.status === 'stopping') return;
     // A database left running from the previous session may already own its port.
-    for (const port of [effective.frontend, effective.backend].filter(Boolean))
+    for (const port of [effective.frontend, effective.backend].filter(
+      /** @returns {port is number} */ port => typeof port === 'number' && port > 0
+    ))
       if (!(await this.probePort(port))) throw new Error(`Development port ${port} is already in use.`);
     if (entry.status === 'stopping') return;
     const dockerEnv = await verifyDatabase?.(entry.readiness.signal);
@@ -225,6 +309,7 @@ export class ProjectRuntime {
       stdio: ['ignore', 'pipe', 'pipe']
     });
     entry.child = child;
+    /** @param {string} chunk */
     const append = chunk => this.capture(entry, chunk);
     const discard = () => {
       entry.truncated = true;
@@ -237,13 +322,17 @@ export class ProjectRuntime {
       if (entry.status !== 'stopping')
         entry.error = `Could not start the development process: ${entry.redact.text(error.message)}`;
     });
-    const [code, signal] = await new Promise(resolve => child.once('close', (...result) => resolve(result)));
+    const [code, signal] = await new Promise(
+      /** @param {(result: [number | null, NodeJS.Signals | null]) => void} resolve */ resolve =>
+        child.once('close', (...result) => resolve(result))
+    );
     output.flush();
     await entry.termination;
     if (entry.status !== 'stopping' && !entry.error && code !== 0)
       entry.error = `Development process exited (${code ?? signal}). See the log for details.`;
   }
 
+  /** @param {RuntimeEntry} entry */
   async watchReadiness(entry) {
     const signal = entry.readiness.signal;
     const services = Object.values(entry.services);
@@ -266,11 +355,13 @@ export class ProjectRuntime {
     }
   }
 
+  /** @param {ProjectRecord} project */
   stop(project) {
     const entry = this.runs.get(projectPathKey(project.path));
     if (entry) this.stopRun(entry);
   }
 
+  /** @param {RuntimeEntry} entry */
   stopRun(entry) {
     if (!active.has(entry.status) || entry.status === 'stopping') return;
     entry.status = 'stopping';

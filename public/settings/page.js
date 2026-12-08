@@ -1,4 +1,4 @@
-import { request, post } from '/api.js';
+import { request, post, errorMessage } from '/api.js';
 import { setText, setupI18n } from '/i18n.js';
 import { aiConfigurationMessages, aiSettingsChangeKey } from '/local-ai.js';
 import { normalizeTaskNotice, readTaskNoticeMode, taskNoticeKey } from '/task-notices.js';
@@ -127,7 +127,7 @@ browse.addEventListener('click', async () => {
     if (path) directory.value = path;
     locationFeedback(path ? 'Folder selected. Save to use it for new projects.' : 'Folder selection cancelled.');
   } catch (error) {
-    locationFeedback(error.message, true);
+    locationFeedback(errorMessage(error), true);
   } finally {
     working = false;
     updateLocationControls();
@@ -150,7 +150,7 @@ directoryForm.addEventListener('submit', async event => {
         : 'Location history cleared. This choice will not be remembered.'
     );
   } catch (error) {
-    locationFeedback(error.message, true);
+    locationFeedback(errorMessage(error), true);
   } finally {
     working = false;
     updateLocationControls();
@@ -237,7 +237,7 @@ $('settings-ai-form').addEventListener('submit', async event => {
     renderAiSettings();
     aiFeedback(model ? `Default AI model saved as ${model}.` : 'Local AI is off.');
   } catch (error) {
-    aiFeedback(error.message, true);
+    aiFeedback(errorMessage(error), true);
   } finally {
     aiWorking = false;
     updateAiControls();

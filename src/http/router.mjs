@@ -154,10 +154,21 @@ export function createRequestHandler({
       if (after) return send(res, 409, typeof after === 'string' ? { error: after } : after);
       return await route.handle({ ...context, payload });
     } catch (error) {
-      try {
-        onError?.(error, { method: req.method, pathname });
-      } catch {
-        /* ignore diagnostic logging failures */
+      const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined;
+      const name = error instanceof Error ? error.name : undefined;
+      const clientClosed =
+        res.writableEnded ||
+        res.destroyed ||
+        Boolean(req.destroyed) ||
+        code === 'ERR_STREAM_PREMATURE_CLOSE' ||
+        code === 'ECONNRESET' ||
+        name === 'AbortError';
+      if (!clientClosed) {
+        try {
+          onError?.(error, { method: req.method, pathname });
+        } catch {
+          /* ignore diagnostic logging failures */
+        }
       }
       if (res.writableEnded || res.destroyed) return;
       if (res.headersSent) return res.destroy();

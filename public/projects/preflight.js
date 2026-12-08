@@ -1,3 +1,4 @@
+import { errorMessage } from '/api.js';
 import { setText } from '/i18n.js';
 
 const statuses = { passed: 'Passed', attention: 'Needs attention', unverified: 'Unverified' };
@@ -138,7 +139,7 @@ export function createPreflightPanel({ $, request, selectedProject, followAction
     try {
       await followAction(item);
     } catch (error) {
-      current.error = error.message;
+      current.error = errorMessage(error);
     } finally {
       current.opening = false;
       if (view === current) update();
@@ -170,7 +171,8 @@ export function createPreflightPanel({ $, request, selectedProject, followAction
         ? 'Review the items that need attention.'
         : 'No blockers found in these checks.';
     } catch (error) {
-      current.error = error.name === 'TimeoutError' ? 'Startup preflight timed out. Run it again.' : error.message;
+      current.error =
+        error.name === 'TimeoutError' ? 'Startup preflight timed out. Run it again.' : errorMessage(error);
     } finally {
       current.loading = false;
       if (view === current) update();

@@ -1,4 +1,4 @@
-import { post } from '/api.js';
+import { errorMessage, post } from '/api.js';
 import { setText } from '/i18n.js';
 import {
   labelledMigrationControl,
@@ -158,7 +158,7 @@ export function migrationSourcePreview(
         native?.reset(result.status === 'ready' && canMigrate());
       }
     } catch (error) {
-      setText(status, error.message);
+      setText(status, errorMessage(error));
     } finally {
       loading = false;
       refresh.hidden = false;

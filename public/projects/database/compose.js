@@ -1,5 +1,6 @@
+import { errorMessage } from '/api.js';
 import { showMessage } from '/i18n.js';
-import { createLazyDialog, databaseDeleteDialogMarkup } from '/projects/dialogs.js';
+import { createLazyDialog } from '/projects/dialogs.js';
 
 export function createComposeDatabaseControls({
   $,
@@ -131,7 +132,7 @@ export function createComposeDatabaseControls({
       if (logs && result.log === undefined) view.log = '';
       if (!logs && result.status === 'absent') view.log = undefined;
     } catch (error) {
-      Object.assign(view, { error: error.message, diagnostic: error.diagnostic });
+      Object.assign(view, { error: errorMessage(error), diagnostic: error.diagnostic });
     } finally {
       view.loading = false;
       view.next = Date.now() + 3500;
@@ -164,7 +165,7 @@ export function createComposeDatabaseControls({
   $('project-database').addEventListener('toggle', () => loadDatabase());
   $('database-restore').addEventListener('click', () => archives.restore(composeBinding()));
 
-  const deleteDialog = createLazyDialog('database-delete-dialog', databaseDeleteDialogMarkup, dialog => {
+  const deleteDialog = createLazyDialog('database-delete-dialog', dialog => {
     $('database-delete-name').addEventListener('input', event => {
       const input = event.target instanceof HTMLInputElement ? event.target : undefined;
       $('database-delete-submit').disabled = input?.value !== deletingDatabase?.volume;
@@ -198,7 +199,7 @@ export function createComposeDatabaseControls({
       $('database-delete-submit').disabled = true;
       dialog.showModal();
     } catch (error) {
-      state.actionError = { id, action: 'database-delete', message: error.message };
+      state.actionError = { id, action: 'database-delete', message: errorMessage(error) };
     } finally {
       state.pending = undefined;
       renderPage();

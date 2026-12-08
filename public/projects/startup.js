@@ -1,3 +1,4 @@
+import { errorMessage } from '/api.js';
 import { setText, translate } from '/i18n.js';
 import { aiElement, localAi } from '/local-ai.js';
 
@@ -260,7 +261,7 @@ export function createStartupPanel({
         signal: AbortSignal.timeout(12000)
       });
     } catch (error) {
-      view.error = error.message;
+      view.error = errorMessage(error);
     } finally {
       view.loading = false;
       if (startupDetection === view && selectedId() === view.id) render();

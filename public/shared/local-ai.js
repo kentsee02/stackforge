@@ -1,4 +1,4 @@
-import { request, post } from './api.js';
+import { request, post, errorMessage } from './api.js';
 import { setText } from '/i18n.js';
 
 export const aiSettingsChangeKey = 'stackforge.ai-settings-changed';
@@ -135,7 +135,7 @@ export function localAi(panel, kind, readInput, render) {
         if (stale) {
           configuration = { status: stale };
           showConfiguration();
-        } else setText(status, error.message);
+        } else setText(status, errorMessage(error));
       }
     } finally {
       if (pending === controller) {

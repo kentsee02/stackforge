@@ -68,8 +68,10 @@ export async function launch({
     if (!target) return;
     await target.shutdownTasks();
     if (target.listening) {
-      await new Promise(resolve => target.close(resolve));
-      target.closeIdleConnections?.();
+      await new Promise(resolve => {
+        target.close(resolve);
+        target.closeIdleConnections?.();
+      });
     }
   };
   let previous;

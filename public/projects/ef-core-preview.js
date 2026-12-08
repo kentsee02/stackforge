@@ -1,4 +1,4 @@
-import { post } from '/api.js';
+import { errorMessage, post } from '/api.js';
 import { setText } from '/i18n.js';
 import {
   labelledMigrationControl,
@@ -216,7 +216,7 @@ export function efCorePreview(projectId, source, targets) {
       showDatabase(result.database);
       if (!afterExecution) syncNative();
     } catch (error) {
-      setText(selection ? databaseStatus : status, error.message);
+      setText(selection ? databaseStatus : status, errorMessage(error));
       if (!selection) form.hidden = guide.hidden = true;
     } finally {
       loading = false;

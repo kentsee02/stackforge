@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import { request as httpRequest } from 'node:http';
 import { createApp } from '../../src/http/server.mjs';
 import { post, writeResponse } from '../../public/shared/api.js';
 
@@ -218,4 +219,72 @@ test('static assets return ETag headers, 304 on If-None-Match hits, and immutabl
   assert.equal(cachedFont.status, 304);
   assert.equal(cachedFont.headers.get('cache-control'), 'public, max-age=31536000, immutable');
   assert.equal(await cachedFont.text(), '');
+});
+
+test('client disconnect mid-request body does not log an unhandled server error', async t => {
+  const app = createApp({ stateDir: false });
+  app.listen(0, '127.0.0.1');
+  await once(app, 'listening');
+  t.after(async () => {
+    await app.shutdownTasks();
+    const done = new Promise(resolve => app.close(resolve));
+    app.closeIdleConnections?.();
+    return done;
+  });
+
+  const logged = [];
+  t.mock.method(console, 'error', line => logged.push(String(line)));
+  const port = app.address().port;
+  const state = await (await fetch(`http://127.0.0.1:${port}/api/state`)).json();
+
+  await new Promise(resolve => {
+    const req = httpRequest({
+      hostname: '127.0.0.1',
+      port,
+      method: 'POST',
+      path: '/api/preferences',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-StackForge-Token': state.token,
+        'Content-Length': '1024'
+      }
+    });
+    req.once('close', resolve);
+    req.once('error', () => {});
+    req.write('{"rememberDirectory":');
+    setTimeout(() => req.destroy(), 20);
+  });
+  await new Promise(resolve => setTimeout(resolve, 40));
+
+  assert.deepEqual(logged, []);
+});
+
+test('STACKFORGE_DEV=1 bypasses asset memory caching while retaining ETag and 304 support', async t => {
+  const previous = process.env.STACKFORGE_DEV;
+  process.env.STACKFORGE_DEV = '1';
+  t.after(() => {
+    if (previous === undefined) delete process.env.STACKFORGE_DEV;
+    else process.env.STACKFORGE_DEV = previous;
+  });
+
+  const app = createApp({ stateDir: false });
+  app.listen(0, '127.0.0.1');
+  await once(app, 'listening');
+  t.after(async () => {
+    await app.shutdownTasks();
+    const done = new Promise(resolve => app.close(resolve));
+    app.closeIdleConnections?.();
+    return done;
+  });
+
+  const base = `http://127.0.0.1:${app.address().port}`;
+  const first = await fetch(base + '/tasks.js');
+  assert.equal(first.status, 200);
+  const etag = first.headers.get('etag');
+  assert.ok(etag);
+  await first.arrayBuffer();
+
+  const cached = await fetch(base + '/tasks.js', { headers: { 'If-None-Match': etag } });
+  assert.equal(cached.status, 304);
+  await cached.arrayBuffer();
 });

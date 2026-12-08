@@ -1,13 +1,14 @@
 import { applyI18n } from '/i18n.js';
 
 /**
- * Lazily mounts a static `<dialog>` template into `document.body` on first use,
+ * Lazily mounts an allowlisted `<dialog>` template into `document.body` on first use,
  * applies current localization, and attaches listeners via `wire` once.
- * @param {string} id
- * @param {string} markup
+ * @param {keyof typeof dialogTemplates} id
  * @param {(dialog: HTMLDialogElement) => void} [wire]
  */
-export function createLazyDialog(id, markup, wire) {
+export function createLazyDialog(id, wire) {
+  const markup = Object.hasOwn(dialogTemplates, id) ? dialogTemplates[id] : undefined;
+  if (!markup) throw new Error(`Unknown dialog template #${id}.`);
   /** @type {HTMLDialogElement | undefined} */
   let dialog;
 
@@ -44,7 +45,7 @@ export function createLazyDialog(id, markup, wire) {
   };
 }
 
-export const checkScheduleDialogMarkup = `
+const checkScheduleDialogMarkup = `
   <dialog id="check-schedule-dialog" class="project-trash-dialog" aria-labelledby="check-schedule-title" aria-describedby="check-schedule-description">
     <h2 id="check-schedule-title" data-i18n="Schedule project check">Schedule project check</h2>
     <p id="check-schedule-description" class="hint" data-i18n="Due checks run while StackForge is open and the project is idle.">Due checks run while StackForge is open and the project is idle.</p>
@@ -68,7 +69,7 @@ export const checkScheduleDialogMarkup = `
   </dialog>
 `;
 
-export const diagnosticReportDialogMarkup = `
+const diagnosticReportDialogMarkup = `
   <dialog id="diagnostic-report-dialog" class="project-trash-dialog diagnostic-report-dialog" aria-labelledby="diagnostic-report-title" aria-describedby="diagnostic-report-help">
     <h2 id="diagnostic-report-title" data-i18n="Diagnostic report">Diagnostic report</h2>
     <p id="diagnostic-report-help" data-i18n="Review tool versions, check results, and recognized errors before sharing. The report omits raw logs, commands, and configuration values.">Review tool versions, check results, and recognized errors before sharing. The report omits raw logs, commands, and configuration values.</p>
@@ -85,7 +86,7 @@ export const diagnosticReportDialogMarkup = `
   </dialog>
 `;
 
-export const projectTrashDialogMarkup = `
+const projectTrashDialogMarkup = `
   <dialog id="project-trash-dialog" class="project-trash-dialog" aria-labelledby="project-trash-title" aria-describedby="project-trash-description project-trash-path">
     <h2 id="project-trash-title" data-i18n="Delete project?">Delete project?</h2>
     <p id="project-trash-description">The entire local project folder will move to the system trash. You can restore it from there.</p>
@@ -104,7 +105,7 @@ export const projectTrashDialogMarkup = `
   </dialog>
 `;
 
-export const databaseDeleteDialogMarkup = `
+const databaseDeleteDialogMarkup = `
   <dialog id="database-delete-dialog" class="project-trash-dialog" aria-labelledby="database-delete-title" aria-describedby="database-delete-description">
     <h2 id="database-delete-title" data-i18n="Permanently delete database data volume?">Permanently delete database data volume?</h2>
     <p id="database-delete-description" data-i18n="This permanently deletes the volume below and all of its data. Your project files are kept.">This permanently deletes the volume below and all of its data. Your project files are kept.</p>
@@ -122,7 +123,7 @@ export const databaseDeleteDialogMarkup = `
   </dialog>
 `;
 
-export const databaseRestoreDialogMarkup = `
+const databaseRestoreDialogMarkup = `
   <dialog id="database-restore-dialog" class="project-trash-dialog" aria-labelledby="database-restore-title" aria-describedby="database-restore-description">
     <h2 id="database-restore-title" data-i18n="Restore database backup">Restore database backup</h2>
     <p id="database-restore-description" data-i18n="Choose a trusted StackForge backup. Preview verifies the backup and target before you confirm the write.">Choose a trusted StackForge backup. Preview verifies the backup and target before you confirm the write.</p>
@@ -150,7 +151,7 @@ export const databaseRestoreDialogMarkup = `
   </dialog>
 `;
 
-export const databaseConnectionDialogMarkup = `
+const databaseConnectionDialogMarkup = `
   <dialog id="database-connection-dialog" class="project-trash-dialog" aria-labelledby="database-connection-title" aria-describedby="database-connection-target">
     <h2 id="database-connection-title">Configure database connection</h2>
     <p id="database-connection-target"></p>
@@ -169,7 +170,7 @@ export const databaseConnectionDialogMarkup = `
   </dialog>
 `;
 
-export const postgresSetupDialogMarkup = `
+const postgresSetupDialogMarkup = `
   <dialog id="postgres-setup-dialog" class="project-trash-dialog postgres-setup-dialog" aria-labelledby="postgres-setup-title">
     <h2 id="postgres-setup-title" data-i18n="Set up PostgreSQL">Set up PostgreSQL</h2>
     <p id="postgres-setup-target" class="hint"></p>
@@ -207,7 +208,7 @@ export const postgresSetupDialogMarkup = `
   </dialog>
 `;
 
-export const developmentPostgresDialogMarkup = `
+const developmentPostgresDialogMarkup = `
   <dialog id="development-postgres-dialog" class="project-trash-dialog postgres-setup-dialog" aria-labelledby="development-postgres-dialog-title">
     <h2 id="development-postgres-dialog-title"></h2>
     <p class="hint" id="development-postgres-dialog-target"></p>
@@ -233,7 +234,7 @@ export const developmentPostgresDialogMarkup = `
   </dialog>
 `;
 
-export const cloudDatabaseDialogMarkup = `
+const cloudDatabaseDialogMarkup = `
   <dialog id="cloud-database-dialog" class="project-trash-dialog postgres-setup-dialog" aria-labelledby="cloud-database-dialog-title">
     <h2 id="cloud-database-dialog-title"></h2>
     <p id="cloud-database-dialog-target" class="hint"></p>
@@ -255,3 +256,15 @@ export const cloudDatabaseDialogMarkup = `
     </form>
   </dialog>
 `;
+
+const dialogTemplates = {
+  'check-schedule-dialog': checkScheduleDialogMarkup,
+  'diagnostic-report-dialog': diagnosticReportDialogMarkup,
+  'project-trash-dialog': projectTrashDialogMarkup,
+  'database-delete-dialog': databaseDeleteDialogMarkup,
+  'database-restore-dialog': databaseRestoreDialogMarkup,
+  'database-connection-dialog': databaseConnectionDialogMarkup,
+  'postgres-setup-dialog': postgresSetupDialogMarkup,
+  'development-postgres-dialog': developmentPostgresDialogMarkup,
+  'cloud-database-dialog': cloudDatabaseDialogMarkup
+};

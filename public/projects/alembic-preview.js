@@ -1,4 +1,4 @@
-import { post } from '/api.js';
+import { errorMessage, post } from '/api.js';
 import { setText } from '/i18n.js';
 import {
   labelledMigrationControl,
@@ -203,7 +203,7 @@ export function alembicPreview(projectId, source, targets) {
         })
       );
     } catch (error) {
-      setText(status, error.message);
+      setText(status, errorMessage(error));
     } finally {
       refresh.hidden = false;
       loading = false;

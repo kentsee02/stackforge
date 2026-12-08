@@ -1,6 +1,6 @@
 import { request, post, errorMessage } from '/api.js';
 import { setText, setupI18n, showMessage } from '/i18n.js';
-import { createLazyDialog, projectTrashDialogMarkup } from '/projects/dialogs.js';
+import { createLazyDialog } from '/projects/dialogs.js';
 import { createDatabasePanel } from '/projects/database.js';
 import { createStartupPanel } from '/projects/startup.js';
 import { createPreflightPanel } from '/projects/preflight.js';
@@ -571,7 +571,7 @@ $('project-clone-cancel').addEventListener('click', async event => {
     await post('/api/projects/clone-cancel', { requestId: current.requestId });
   } catch (error) {
     if (cloneRequest === current) {
-      setText(message, error.message);
+      setText(message, errorMessage(error));
       cancel.disabled = false;
     }
   }
@@ -588,7 +588,7 @@ $('runtime-action').addEventListener('click', event =>
   act(selected, /** @type {HTMLElement} */ (event.currentTarget).dataset.action)
 );
 $('language').addEventListener('change', render);
-const trashDialog = createLazyDialog('project-trash-dialog', projectTrashDialogMarkup, dialog => {
+const trashDialog = createLazyDialog('project-trash-dialog', dialog => {
   $('project-trash-cancel').addEventListener('click', () => dialog.close());
   $('project-trash-name').addEventListener('input', event => {
     const input = event.target instanceof HTMLInputElement ? event.target : undefined;

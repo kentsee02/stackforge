@@ -37,6 +37,15 @@
       "/template-store.js": [
         "./public/create/template-store.js"
       ],
+      "/preview.js": [
+        "./public/create/preview.js"
+      ],
+      "/templates.js": [
+        "./public/create/templates.js"
+      ],
+      "/task-runner.js": [
+        "./public/create/task-runner.js"
+      ],
       "/projects/*": [
         "./public/projects/*"
       ]

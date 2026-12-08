@@ -1,3 +1,4 @@
+// @ts-check
 import { createServer } from 'node:http';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, resolve, join } from 'node:path';
@@ -43,6 +44,8 @@ import { archiveRequestTimeout, standardRequestTimeout } from './request-deadlin
 import { aiAdvice } from '../ai/advice.mjs';
 import { localOllama } from '../ai/local-model.mjs';
 
+/** @typedef {import('../contracts/project-record.mjs').ProjectRecord} ProjectRecord */
+
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 export const identity = {
   application: 'stackforge-local',
@@ -52,11 +55,40 @@ export const identity = {
     .digest('hex')
 };
 
+/**
+ * @param {string} path
+ * @param {Parameters<typeof publishProject>[1]} options
+ * @param {Parameters<typeof publishProject>[2]} report
+ * @param {{ signal: AbortSignal, verifyProject?: Parameters<typeof publishProject>[4] }} context
+ */
 function retryPublication(path, options, report, { signal, verifyProject }) {
+  /** @type {typeof run} */
   const command = (name, args, config = {}) => run(name, args, { ...config, signal });
   return publishProject(path, options, report, command, verifyProject);
 }
 
+/**
+ * @param {object} [options]
+ * @param {typeof generateProject} [options.generate]
+ * @param {typeof checkEnvironment} [options.check]
+ * @param {ReturnType<typeof localEnvironmentInventory>} [options.inspectEnvironment]
+ * @param {typeof retryPublication} [options.publish]
+ * @param {typeof cloneGithub} [options.clone]
+ * @param {string} [options.defaultDir]
+ * @param {string | false} [options.stateDir]
+ * @param {string | false} [options.settingsFile]
+ * @param {ReturnType<typeof createDesktop>} [options.desktop]
+ * @param {ReturnType<typeof createIntegrationChecks>} [options.integrations]
+ * @param {ProjectRuntime} [options.runtime]
+ * @param {ProjectOperations} [options.operations]
+ * @param {ProjectDatabase} [options.projectDatabase]
+ * @param {Record<string, unknown>} [options.localDatabase]
+ * @param {Record<string, unknown>} [options.databaseAdapters]
+ * @param {Record<string, unknown>} [options.scheduledCheckOptions]
+ * @param {ReturnType<typeof localOllama>} [options.localModel]
+ * @param {{ standard?: number, archive?: number }} [options.requestTimeouts]
+ * @param {(error: unknown, context: { method: string | undefined, pathname: string }) => void} [options.onError]
+ */
 export function createApp({
   generate = generateProject,
   check = checkEnvironment,
@@ -93,9 +125,13 @@ export function createApp({
     generate,
     check,
     publish,
-    relocatedPath: id => projectConfig.value.locations[id]
+    relocatedPath: id => /** @type {Record<string, string | undefined>} */ (projectConfig.value.locations)[id],
+    isProjectHidden: id =>
+      Boolean(/** @type {Record<string, boolean | undefined>} */ (projectConfig.value.hiddenWhenMissing)[id])
   });
+  /** @type {Map<string, { moving: boolean, done: Promise<unknown> }>} */
   const removals = new Map();
+  /** @type {Map<string, Promise<unknown>>} */
   const configWrites = new Map();
   let closing = false;
   const managedProjects = () => projects.list();
@@ -103,7 +139,7 @@ export function createApp({
   const database = createDatabaseWorkflows({
     stateDir,
     projectDatabase,
-    projectOperationActive: project => operations.active(project),
+    projectOperationActive: /** @param {ProjectRecord} project */ project => operations.active(project),
     databaseAdapters,
     projectConfig,
     managedProjects,
@@ -114,6 +150,7 @@ export function createApp({
     isClosing: () => closing
   });
   const databaseRoutes = createDatabaseRoutes({ database, managedProjects, runtime });
+  /** @param {ProjectRecord} project */
   const isProjectBusy = project => {
     const key = projectPathKey(project.path);
     return (
@@ -123,6 +160,7 @@ export function createApp({
       Boolean(operations.active(project))
     );
   };
+  /** @param {ProjectRecord} project */
   const isProjectRunning = project => ['starting', 'running', 'stopping'].includes(runtime.status(project).status);
   const projects = createProjectRegistry({
     projectConfig,
@@ -173,19 +211,28 @@ export function createApp({
     ...scheduledCheckOptions,
     directory: stateDir && join(dirname(stateDir), 'scheduled-checks'),
     projects: managedProjects,
-    prepare: (project, id) =>
+    prepare: /** @param {ProjectRecord} project @param {string} id */ (project, id) =>
       prepareProjectCheck({ ...project, customChecks: projectConfig.checks(project) }, id, true),
-    canDispatch: project => !closing && !isProjectRunning(project) && !isProjectBusy(project),
-    dispatch: async (project, task, record) => {
-      const current = managedProjects().find(item => item.id === project.id && samePath(item.path, project.path));
-      if (!current) throw new Error('The scheduled project is no longer registered.');
-      return execute(
-        current,
-        'run-check',
-        { check: task.checkId },
-        { id: task.id, approval: task.approval, record }
-      );
-    }
+    canDispatch: /** @param {ProjectRecord} project */ project =>
+      !closing && !isProjectRunning(project) && !isProjectBusy(project),
+    dispatch:
+      /**
+       * @param {ProjectRecord} project
+       * @param {{ id: string, checkId: string, approval: NonNullable<Parameters<ProjectOperations['start']>[2]>['approval'] }} task
+       * @param {(outcome: string, startedAt: string, error?: string) => void | Promise<void>} record
+       */
+      async (project, task, record) => {
+        const current = managedProjects().find(
+          item => item.id === project.id && samePath(item.path, project.path)
+        );
+        if (!current) throw new Error('The scheduled project is no longer registered.');
+        return execute(
+          current,
+          'run-check',
+          { check: task.checkId },
+          { id: task.id, approval: task.approval, record }
+        );
+      }
   });
   const queries = createProjectQueries({
     projects,
@@ -257,7 +304,7 @@ export function createApp({
       try {
         return send(res, 200, await settings.save(payload));
       } catch (error) {
-        return send(res, 400, { error: error.message });
+        return send(res, 400, { error: error instanceof Error ? error.message : String(error) });
       }
     }),
     post(
@@ -277,7 +324,7 @@ export function createApp({
           );
           return send(res, 200, { path });
         } catch (error) {
-          return send(res, 400, { error: error.message });
+          return send(res, 400, { error: error instanceof Error ? error.message : String(error) });
         }
       },
       { before: ['creation'] }
@@ -320,9 +367,10 @@ export function createApp({
   const server = createServer({ headersTimeout: ordinaryTimeout, requestTimeout: archiveTimeout }, handle);
   server.once('listening', () => {
     void Promise.all([jobs.ready, projectConfig.ready])
-      .then(() => scheduledChecks.start())
+      .then(() => Promise.all([jobs.prune(), scheduledChecks.start()]))
       .catch(() => {});
   });
+  /** @type {Promise<void> | undefined} */
   let shuttingDown;
   function shutdownTasks() {
     if (shuttingDown) return shuttingDown;

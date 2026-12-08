@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
-import { JobStore } from './job-store.mjs';
+import { defaultRetainedJobs, JobStore } from './job-store.mjs';
 import { absoluteDirectory } from '../platform/paths.mjs';
 import { cancelled, throwIfCancelled } from '../platform/process.mjs';
 import { assertDirectoryIdentity, recordedIdentity } from '../platform/project-identity.mjs';
@@ -16,19 +16,53 @@ export class Jobs {
     generate,
     check,
     publish,
-    relocatedPath = /** @type {(id: string) => string | undefined} */ (() => undefined)
+    relocatedPath = /** @type {(id: string) => string | undefined} */ (() => undefined),
+    isProjectHidden = /** @type {(id: string) => boolean} */ (() => false),
+    maxRetainedJobs = defaultRetainedJobs
   }) {
     this.store = new JobStore(directory);
     this.generate = generate;
     this.check = check;
     this.publish = publish;
     this.relocatedPath = relocatedPath;
+    this.isProjectHidden = isProjectHidden;
+    this.maxRetainedJobs = maxRetainedJobs;
     this.records = new Map();
     this.controllers = new Map();
     this.executions = new Map();
+    this.pruneQueue = Promise.resolve();
     this.ready = this.store.load().then(records => {
       for (const record of records) this.records.set(record.job.id, record);
     });
+  }
+
+  prune() {
+    const run = this.pruneQueue
+      .catch(() => {})
+      .then(async () => {
+        if (!Number.isInteger(this.maxRetainedJobs) || this.maxRetainedJobs < 0) return [];
+        const activeProjects = new Set(
+          this.projects()
+            .filter(project => !this.isProjectHidden(project.id))
+            .map(project => project.id)
+        );
+        const eligible = [...this.records.entries()]
+          .filter(
+            ([id, record]) =>
+              !this.controllers.has(id) &&
+              !['running', 'cancelling'].includes(record.job.status) &&
+              !activeProjects.has(id)
+          )
+          .sort(([, a], [, b]) => Date.parse(a.job.createdAt) - Date.parse(b.job.createdAt));
+        const excess = eligible.length - this.maxRetainedJobs;
+        if (excess <= 0) return [];
+        const victims = eligible.slice(0, excess).map(([id]) => id);
+        for (const id of victims) this.records.delete(id);
+        await Promise.allSettled(victims.map(id => this.store.remove(id)));
+        return victims;
+      });
+    this.pruneQueue = run.then(() => {});
+    return run;
   }
 
   get busy() {
@@ -304,11 +338,14 @@ export class Jobs {
       record.finalizing = false;
       this.controllers.delete(job.id);
       this.executions.delete(job.id);
+      await this.prune().catch(() => {});
     }
   }
 
   async shutdown() {
     for (const controller of this.controllers.values()) controller.abort();
     await Promise.allSettled(this.executions.values());
+    await this.pruneQueue.catch(() => {});
+    await Promise.allSettled(this.store.pending.values());
   }
 }

@@ -1,8 +1,9 @@
-import { readdir, readFile } from 'node:fs/promises';
+import { readdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { writeAtomicFile } from '../platform/atomic-file.mjs';
 import { validateOptions } from './catalog.mjs';
 
+export const defaultRetainedJobs = 100;
 const idPattern = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const statuses = new Set(['running', 'cancelling', 'failed', 'cancelled', 'complete']);
 
@@ -71,5 +72,21 @@ export class JobStore {
       });
     this.pending.set(job.id, writing);
     return writing;
+  }
+
+  remove(id) {
+    if (!this.directory || !idPattern.test(id)) return Promise.resolve();
+    const previous = this.pending.get(id) ?? Promise.resolve();
+    const deleting = previous
+      .catch(() => {})
+      .then(() => rm(join(this.directory, `${id}.json`), { force: true }))
+      .catch(error => {
+        if (error?.code !== 'ENOENT') throw error;
+      })
+      .finally(() => {
+        if (this.pending.get(id) === deleting) this.pending.delete(id);
+      });
+    this.pending.set(id, deleting);
+    return deleting;
   }
 }

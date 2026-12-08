@@ -61,6 +61,7 @@ export function ensureCatalog() {
     .then(({ messages }) => {
       indexCatalog(messages);
       activeRender?.();
+      if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('stackforge:i18n-ready'));
     })
     .catch(error => {
       catalogPromise = undefined;

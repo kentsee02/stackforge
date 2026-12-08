@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { checkArchitecture } from '../../scripts/check-architecture.mjs';
 import { checkLocalization } from '../../scripts/check-localization.mjs';
+import { checkSyntax } from '../../scripts/check-syntax.mjs';
 
 async function writeTree(root, entries) {
   const files = [];
@@ -149,4 +150,22 @@ test('checkLocalization enforces English keys in code and HTML while permitting 
   const htmlFile = join(root, 'bad-view.html');
   await writeFile(htmlFile, '<p>中文界面</p>\n', 'utf8');
   await assert.rejects(checkLocalization([htmlFile], catalog), /Use English source text and catalog translations/);
+});
+
+test('checkSyntax accepts valid modern ESM and rejects invalid JavaScript syntax', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'stackforge-syntax-check-'));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 4 }));
+
+  const files = await writeTree(root, {
+    'valid.mjs':
+      "import meta from './pkg.json' with { type: 'json' };\nawait Promise.resolve(meta);\nexport const ok = true;\n"
+  });
+  await checkSyntax(files);
+
+  const invalid = join(root, 'broken.mjs');
+  await writeFile(invalid, 'export function broken( {\n  return 1;\n}\n', 'utf8');
+  await assert.rejects(
+    checkSyntax([invalid]),
+    err => err instanceof SyntaxError && err.message.includes('broken.mjs:2:')
+  );
 });

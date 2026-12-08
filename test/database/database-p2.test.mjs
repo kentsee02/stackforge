@@ -792,15 +792,17 @@ test(
   }
 );
 
-test('macOS Keychain vault uses stdin, base64 encoding, and idempotent delete', async () => {
+test('macOS Keychain vault uses stdin, base64 encoding, read-back validation, and idempotent delete', async () => {
   const keychain = new Map();
   const calls = [];
   let failSaveOutput = false;
+  let silentDrop = false;
   let deleteMissingCode = false;
   const command = async (program, args, options = {}) => {
-    calls.push({ program, args, input: options.input?.toString('utf8') });
+    calls.push({ program, args, options, input: options.input?.toString('utf8') });
     assert.equal(program, '/usr/bin/security');
     if (args[0] === '-i') {
+      assert.notEqual(options.stdoutOnly, true);
       const line = options.input.toString('utf8').trim();
       const match =
         /^add-generic-password -U -a ([a-f0-9-]{36}) -s StackForge -l "StackForge database" -w ([A-Za-z0-9+/=]+)$/.exec(
@@ -808,7 +810,7 @@ test('macOS Keychain vault uses stdin, base64 encoding, and idempotent delete', 
         );
       assert.ok(match);
       if (failSaveOutput) return 'security: SecKeychainItemCreateFromContent: User interaction is not allowed.\n';
-      keychain.set(match[1], match[2]);
+      if (!silentDrop) keychain.set(match[1], match[2]);
       return '';
     }
     if (args[0] === 'find-generic-password') {
@@ -840,12 +842,17 @@ test('macOS Keychain vault uses stdin, base64 encoding, and idempotent delete', 
     false
   );
   assert.equal(calls[0].input.includes(secret), false);
+  assert.equal(calls[1].args[0], 'find-generic-password');
   assert.equal(await vault.read(id), secret);
 
   await vault.remove(id);
   deleteMissingCode = true;
   await vault.remove(id);
   await assert.rejects(vault.read(id), /credential store/);
+
+  silentDrop = true;
+  await assert.rejects(vault.save(secret), /credential store/);
+  silentDrop = false;
 
   failSaveOutput = true;
   await assert.rejects(vault.save(secret), /credential store/);

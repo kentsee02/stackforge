@@ -28,6 +28,17 @@ export function databaseVault(directory, { command = run, platform = process.pla
   function labels(id) {
     return ['application', 'StackForge', 'profile', id];
   }
+  async function readDarwin(id) {
+    const raw = (
+      await command('/usr/bin/security', ['find-generic-password', '-s', 'StackForge', '-a', id, '-w'], {
+        timeout: 8000,
+        stdoutOnly: true,
+        stdoutLimit: 64 * 1024
+      })
+    ).trim();
+    if (!raw || !/^[\w+/=]+$/.test(raw)) throw new Error();
+    return Buffer.from(raw, 'base64').toString('utf8');
+  }
   return {
     async save(password) {
       const id = randomUUID();
@@ -42,11 +53,10 @@ export function databaseVault(directory, { command = run, platform = process.pla
             input: Buffer.from(
               `add-generic-password -U -a ${id} -s StackForge -l "StackForge database" -w ${encoded}\n`
             ),
-            stdoutOnly: true,
-            stdoutLimit: 4096,
             timeout: 8000
           });
           if ((output ?? '').trim()) throw new Error();
+          if ((await readDarwin(id)) !== password) throw new Error();
         } else if (platform === 'linux' && directory) {
           await command('secret-tool', ['store', '--label=StackForge database', ...labels(id)], {
             input: Buffer.from(password),
@@ -66,17 +76,7 @@ export function databaseVault(directory, { command = run, platform = process.pla
             await windows('Unprotect', await readFile(join(directory, id), 'utf8')),
             'base64'
           ).toString();
-        if (platform === 'darwin') {
-          const raw = (
-            await command('/usr/bin/security', ['find-generic-password', '-s', 'StackForge', '-a', id, '-w'], {
-              timeout: 8000,
-              stdoutOnly: true,
-              stdoutLimit: 64 * 1024
-            })
-          ).trim();
-          if (!raw || !/^[\w+/=]+$/.test(raw)) throw new Error();
-          return Buffer.from(raw, 'base64').toString('utf8');
-        }
+        if (platform === 'darwin') return await readDarwin(id);
         if (platform === 'linux')
           return (
             await command('secret-tool', ['lookup', ...labels(id)], {

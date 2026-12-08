@@ -1,5 +1,6 @@
+import { errorMessage } from '/api.js';
 import { setText, showMessage } from '/i18n.js';
-import { createLazyDialog, databaseConnectionDialogMarkup } from '/projects/dialogs.js';
+import { createLazyDialog } from '/projects/dialogs.js';
 
 export function createDatabaseConnectionControls({
   $,
@@ -12,53 +13,49 @@ export function createDatabaseConnectionControls({
 }) {
   let configuringDatabase;
 
-  const connectionDialog = createLazyDialog(
-    'database-connection-dialog',
-    databaseConnectionDialogMarkup,
-    dialog => {
-      $('database-connection-cancel').addEventListener('click', () => dialog.close());
-      dialog.addEventListener('cancel', event => {
-        if (state.pending?.action === 'database-connection-config') event.preventDefault();
-      });
-      dialog.addEventListener('close', () => {
-        $('database-connection-form').reset();
-        configuringDatabase = undefined;
-      });
-      $('database-connection-form').addEventListener('submit', async event => {
-        event.preventDefault();
-        if (!configuringDatabase || state.pending) return;
-        const { projectId, requirement } = configuringDatabase;
-        const url = $('database-connection-url');
-        state.pending = { id: projectId, action: 'database-connection-config' };
+  const connectionDialog = createLazyDialog('database-connection-dialog', dialog => {
+    $('database-connection-cancel').addEventListener('click', () => dialog.close());
+    dialog.addEventListener('cancel', event => {
+      if (state.pending?.action === 'database-connection-config') event.preventDefault();
+    });
+    dialog.addEventListener('close', () => {
+      $('database-connection-form').reset();
+      configuringDatabase = undefined;
+    });
+    $('database-connection-form').addEventListener('submit', async event => {
+      event.preventDefault();
+      if (!configuringDatabase || state.pending) return;
+      const { projectId, requirement } = configuringDatabase;
+      const url = $('database-connection-url');
+      state.pending = { id: projectId, action: 'database-connection-config' };
+      for (const id of ['database-connection-save', 'database-connection-cancel', 'database-connection-url'])
+        $(id).disabled = true;
+      showMessage($('database-connection-message'), 'Saving database connection…');
+      renderPage();
+      try {
+        await post(
+          `/api/projects/${projectId}/database-connection-config`,
+          {
+            requirementId: requirement.id,
+            value: url.value,
+            revision: requirement.environmentEdit?.revision
+          },
+          30_000
+        );
+        dialog.close();
+        if (currentDiscovery()?.id === projectId) await loadDatabaseDiscovery(requirement.id);
+      } catch (error) {
+        showMessage($('database-connection-message'), errorMessage(error));
+      } finally {
+        url.value = '';
         for (const id of ['database-connection-save', 'database-connection-cancel', 'database-connection-url'])
-          $(id).disabled = true;
-        showMessage($('database-connection-message'), 'Saving database connection…');
+          $(id).disabled = false;
+        if (dialog.open) url.focus();
+        state.pending = undefined;
         renderPage();
-        try {
-          await post(
-            `/api/projects/${projectId}/database-connection-config`,
-            {
-              requirementId: requirement.id,
-              value: url.value,
-              revision: requirement.environmentEdit?.revision
-            },
-            30_000
-          );
-          dialog.close();
-          if (currentDiscovery()?.id === projectId) await loadDatabaseDiscovery(requirement.id);
-        } catch (error) {
-          showMessage($('database-connection-message'), error.message);
-        } finally {
-          url.value = '';
-          for (const id of ['database-connection-save', 'database-connection-cancel', 'database-connection-url'])
-            $(id).disabled = false;
-          if (dialog.open) url.focus();
-          state.pending = undefined;
-          renderPage();
-        }
-      });
-    }
-  );
+      }
+    });
+  });
 
   function resetInitialization() {
     $('database-initialize-form').reset();
@@ -171,7 +168,7 @@ export function createDatabaseConnectionControls({
         );
       }
     } catch (error) {
-      if (view === currentDiscovery()) showMessage($('database-initialization-message'), error.message);
+      if (view === currentDiscovery()) showMessage($('database-initialization-message'), errorMessage(error));
     } finally {
       view.working = false;
       if (view === currentDiscovery()) renderPage();

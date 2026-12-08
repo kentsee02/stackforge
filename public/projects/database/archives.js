@@ -1,6 +1,6 @@
-import { writeResponse } from '/api.js';
+import { errorMessage, writeResponse } from '/api.js';
 import { setText, showMessage } from '/i18n.js';
-import { createLazyDialog, databaseRestoreDialogMarkup } from '/projects/dialogs.js';
+import { createLazyDialog } from '/projects/dialogs.js';
 import { nativeSql, remoteSql } from './resources.js';
 
 export function createDatabaseArchiveControls({
@@ -69,7 +69,7 @@ export function createDatabaseArchiveControls({
       setTimeout(() => URL.revokeObjectURL(url), 30000);
       message('Backup download started.');
     } catch (error) {
-      message(error.message);
+      message(errorMessage(error));
     } finally {
       state.pending = undefined;
       renderPage();
@@ -77,7 +77,7 @@ export function createDatabaseArchiveControls({
     }
   }
 
-  const restoreDialog = createLazyDialog('database-restore-dialog', databaseRestoreDialogMarkup, dialog => {
+  const restoreDialog = createLazyDialog('database-restore-dialog', dialog => {
     dialog.addEventListener('cancel', event => {
       if (state.pending?.action === 'database-restore') event.preventDefault();
     });
@@ -165,7 +165,7 @@ export function createDatabaseArchiveControls({
           $('database-restore-name').focus();
         }
       } catch (error) {
-        showMessage($('database-restore-preview'), error.message);
+        showMessage($('database-restore-preview'), errorMessage(error));
       } finally {
         state.pending = undefined;
         $('database-restore-file').disabled = false;

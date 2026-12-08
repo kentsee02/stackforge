@@ -1,3 +1,4 @@
+import { errorMessage } from '/api.js';
 import { setText, showMessage } from '/i18n.js';
 
 export const nativeSql = binding => binding?.nativeSqlServerRecovery;
@@ -127,7 +128,7 @@ export function createDatabaseResourceControls({ $, post, state, renderPage, cur
     } catch (error) {
       if (current()) {
         view.resourceStatus = undefined;
-        showMessage($('database-resource-message'), error.message);
+        showMessage($('database-resource-message'), errorMessage(error));
       }
     } finally {
       if (current()) {

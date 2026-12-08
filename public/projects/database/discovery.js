@@ -1,3 +1,4 @@
+import { errorMessage } from '/api.js';
 import { setText, showMessage } from '/i18n.js';
 import { createPostgresSetup } from '/projects/postgres-setup.js';
 import { drizzlePreview } from '/projects/drizzle-preview.js';
@@ -236,7 +237,7 @@ export function createDatabaseDiscoveryControls({
       );
       return data.requirements.find(item => item.id === savedRequirementId);
     } catch (error) {
-      if (view === databaseDiscovery) showMessage($('database-discovery-message'), error.message);
+      if (view === databaseDiscovery) showMessage($('database-discovery-message'), errorMessage(error));
     } finally {
       view.working = false;
       if (view === databaseDiscovery) renderPage();

@@ -647,3 +647,112 @@ test('launcher probes occupied candidate ports before instantiating createApp', 
   assert.equal(appCreations, 1);
   assert.equal(launched.reused, false);
 });
+
+test('launcher dispose closes idle Keep-Alive connections before awaiting server.close', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'stackforge-launcher-dispose-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const markerBlocker = join(root, 'not-a-directory');
+  await writeFile(markerBlocker, 'occupied');
+
+  const events = [];
+  await assert.rejects(
+    launch({
+      port: 0,
+      directory: markerBlocker,
+      open: false,
+      appOptions: { stateDir: false },
+      createServerApp: options => {
+        const app = createApp(options);
+        const originalClose = app.close.bind(app);
+        const originalCloseIdle = app.closeIdleConnections.bind(app);
+        app.closeIdleConnections = () => {
+          events.push('closeIdleConnections');
+          return originalCloseIdle();
+        };
+        app.close = cb => {
+          events.push('close');
+          return originalClose(() => {
+            events.push('closed');
+            cb?.();
+          });
+        };
+        app.once('listening', () => {
+          const req = request({
+            hostname: '127.0.0.1',
+            port: app.address().port,
+            path: '/api/identity',
+            headers: { Connection: 'keep-alive' }
+          });
+          req.on('error', () => {});
+          req.end();
+        });
+        return app;
+      }
+    })
+  );
+
+  assert.ok(events.includes('closeIdleConnections'));
+  assert.ok(events.indexOf('closeIdleConnections') < events.indexOf('closed'));
+});
+
+test('Jobs prune drops oldest terminal non-project jobs beyond retention while preserving active projects', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'stackforge-job-prune-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const store = new JobStore(dir);
+  const saveRecord = async (id, offsetMinutes, status, name, extra = {}) => {
+    const projectPath = join(dir, 'projects', name);
+    const createdAt = new Date(Date.UTC(2026, 0, 1, 0, offsetMinutes)).toISOString();
+    await store.save(
+      {
+        id,
+        name,
+        status,
+        createdAt,
+        updatedAt: createdAt,
+        logs: [],
+        ...(status === 'complete' && { result: { path: projectPath, commands: [] } }),
+        ...extra.job
+      },
+      { ...base, name, parentDir: join(dir, 'projects') },
+      status === 'complete' ? { promoted: true } : {}
+    );
+  };
+
+  const activeIds = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+  const supersededId = randomUUID();
+  const hiddenId = randomUUID();
+  const oldFailedId = randomUUID();
+  const oldCancelledId = randomUUID();
+  const recentFailedIds = [randomUUID(), randomUUID(), randomUUID()];
+
+  for (const [i, id] of activeIds.entries()) await saveRecord(id, i + 1, 'complete', `active-${i}`);
+  await saveRecord(supersededId, 10, 'complete', 'recreated-app');
+  await saveRecord(hiddenId, 11, 'complete', 'hidden-app');
+  await saveRecord(oldFailedId, 12, 'failed', 'failed-old');
+  await saveRecord(oldCancelledId, 13, 'cancelled', 'cancelled-old');
+  for (const [i, id] of recentFailedIds.entries()) await saveRecord(id, 20 + i, 'failed', `failed-new-${i}`);
+  const newerWinnerId = randomUUID();
+  await saveRecord(newerWinnerId, 30, 'complete', 'recreated-app');
+
+  const jobs = new Jobs({
+    directory: dir,
+    generate: async () => {},
+    check: async () => ({ canCreate: true, checks: [] }),
+    publish: async () => {},
+    isProjectHidden: id => id === hiddenId,
+    maxRetainedJobs: 3
+  });
+  await jobs.ready;
+  const pruned = await jobs.prune();
+
+  assert.equal(pruned.length, 4);
+  assert.deepEqual(new Set(pruned), new Set([supersededId, hiddenId, oldFailedId, oldCancelledId]));
+  for (const id of [...activeIds, newerWinnerId, ...recentFailedIds]) {
+    assert.ok(jobs.view(id), `Expected retained job ${id}`);
+    await stat(join(dir, `${id}.json`));
+  }
+  for (const id of pruned) {
+    assert.equal(jobs.view(id), undefined, `Expected pruned job ${id}`);
+    await assert.rejects(stat(join(dir, `${id}.json`)), { code: 'ENOENT' });
+  }
+});

@@ -1,7 +1,7 @@
 import { post } from '/api.js';
 import { setText } from '/i18n.js';
 import { aiElement, localAi } from '/local-ai.js';
-import { createLazyDialog, diagnosticReportDialogMarkup } from '/projects/dialogs.js';
+import { createLazyDialog } from '/projects/dialogs.js';
 
 export function createSupportReportPanel({ $, selectedProject, followAction }) {
   const startupButton = $('startup-diagnostic-report');
@@ -10,7 +10,7 @@ export function createSupportReportPanel({ $, selectedProject, followAction }) {
   let active;
   let status, preview, download, ai;
 
-  const reportDialog = createLazyDialog('diagnostic-report-dialog', diagnosticReportDialogMarkup, dialog => {
+  const reportDialog = createLazyDialog('diagnostic-report-dialog', dialog => {
     status = $('diagnostic-report-status');
     preview = $('diagnostic-report-content');
     download = $('diagnostic-report-download');

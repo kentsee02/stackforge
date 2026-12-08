@@ -1,5 +1,6 @@
+import { errorMessage } from '/api.js';
 import { setText } from '/i18n.js';
-import { cloudDatabaseDialogMarkup, createLazyDialog } from '/projects/dialogs.js';
+import { createLazyDialog } from '/projects/dialogs.js';
 
 const statuses = {
   unconfigured: 'Connect a Neon organization to create a dedicated PostgreSQL database.',
@@ -124,14 +125,14 @@ export function createCloudDatabase({ $, request, post, state, renderPage, reloa
       });
       if (view === current) show(info);
     } catch (error) {
-      Object.assign(current, { error: error.message, info: undefined });
+      Object.assign(current, { error: errorMessage(error), info: undefined });
     } finally {
       current.working = false;
       if (view === current) renderControls();
     }
   }
 
-  const approvalDialog = createLazyDialog('cloud-database-dialog', cloudDatabaseDialogMarkup, dialog => {
+  const approvalDialog = createLazyDialog('cloud-database-dialog', dialog => {
     el('cancel').addEventListener('click', () => dialog.close());
     el('confirm').addEventListener('input', renderApproval);
     el('usage').addEventListener('change', renderApproval);
@@ -211,7 +212,7 @@ export function createCloudDatabase({ $, request, post, state, renderPage, reloa
         void reloadDiscovery();
       }
     } catch (error) {
-      current.error = error.message;
+      current.error = errorMessage(error);
     } finally {
       current.working = false;
       state.pending = undefined;
