@@ -1,6 +1,6 @@
 # StackForge Architecture & Modular Design Specification
 
-- Specification version 1.6 at StackForge v0.84.0
+- Specification version 1.7 at StackForge v1.0.0
 - Historical regression baseline [StackForge v0.32.0](docs/PRODUCT-BASELINE-v0.32.0.md)
 - Implementation map [StackForge code map](docs/CODE-MAP.md)
 - Work and verification [Architecture refactor checklist](docs/REFACTOR-CHECKLIST.md)

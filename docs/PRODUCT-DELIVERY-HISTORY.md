@@ -2,6 +2,16 @@
 
 This archive preserves release work and regression notes. Current priorities are in the [product backlog](PRODUCT-BACKLOG.md). Reproducible adapter cases are in the [migration test matrix](MIGRATION-TEST-CASES.md).
 
+## Unreleased
+
+Post-1.0.0 development changes on `main` are recorded here without changing `package.json` or `package-lock.json` until a dedicated release commit is prepared under the [release versioning policy](RELEASING.md#versioning-policy-100).
+
+## v1.0.0 First stable release
+
+- Stabilize the complete StackForge 1.0 surface since `v0.73.1`: full-stack generation across Vue/React and Spring Boot, Express, NestJS, FastAPI, and ASP.NET Core with PostgreSQL, MySQL, SQL Server, and SQLite support; resumable task execution and cancellation; clone preparation; local Ollama AI assistance; diagnostic reports; and the shared workspace hardening across `v0.74.0`–`v0.84.0`.
+- Harden Docker SQL readiness probes (`8s` timeout plus single retry after `300ms` backoff in [docker-transfer.mjs](../src/database/backup/docker-transfer.mjs)), extend full three-platform unit/Keychain CI coverage, and verify in-place workspace upgrade and rollback from `v0.73.1` via [workspace-upgrade.mjs](../scripts/integration/workspace-upgrade.mjs).
+- Adopt strict SemVer 2.0.0 release-driven versioning in [RELEASING.md](RELEASING.md#versioning-policy-100), align [CONTRIBUTING.md](../CONTRIBUTING.md) static-check documentation with the 33 strict modules, and synchronize `ARCHITECTURE.md` (`1.7` at `v1.0.0`).
+
 ## v0.84.0 Reliability, security hardening, frontend modularization, and 1.0 polish
 
 - Add macOS Keychain storage (`add-generic-password -i`), combined stderr capture, read-back validation, and orphan rollback cleanup on verification failure in [vault.mjs](../src/database/security/vault.mjs), covered across full unit tests and [macos-keychain.mjs](../scripts/integration/macos-keychain.mjs) on macOS CI.
