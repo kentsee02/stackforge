@@ -1,6 +1,6 @@
 # StackForge Architecture & Modular Design Specification
 
-- Specification version 1.5 at StackForge v0.83.0
+- Specification version 1.6 at StackForge v0.84.0
 - Historical regression baseline [StackForge v0.32.0](docs/PRODUCT-BASELINE-v0.32.0.md)
 - Implementation map [StackForge code map](docs/CODE-MAP.md)
 - Work and verification [Architecture refactor checklist](docs/REFACTOR-CHECKLIST.md)
@@ -58,7 +58,7 @@ Projects and Generation receive database capabilities from the composition root.
 
 HTTP route declarations identify the method, path, body handling, and applicable operation guards. The request dispatcher enforces loopback access and constant-time write authorization (`timingSafeEqual`). Verified archive previews and restores use a bounded upload deadline. Archive handlers retain their target, staging, and transfer checks.
 
-Static checks (`npm run check`) run in-process AST JavaScript syntax checking (`scripts/check-syntax.mjs`), AST boundary and English-key localization checks, `oxlint` (`npm run lint`), TypeScript checks (`npm run check:types`), and Prettier formatting checks (`npm run format:check`). `npm run check:types` enables `checkJs: true` across backend modules under `src/` (`tsconfig.check.json`) and browser scripts under `public/` (`tsconfig.public.json`), alongside `strict: true` JSDoc checks (`tsconfig.strict.json`) covering 33 core contracts, platform helpers, project workflows and runtime/operations, database discovery and workflows, and HTTP dispatch/server composition. Static checks and type checking use development dependencies and emit no files.
+Static checks (`npm run check`) run in-process AST JavaScript syntax checking (`scripts/check-syntax.mjs`), AST boundary and English-key localization checks, `oxlint` (`npm run lint`), parallel TypeScript checks across three configs (`npm run check:types` via `scripts/check-types.mjs`), and Prettier formatting checks (`npm run format:check`). `npm run check:types` enables `checkJs: true` across backend modules under `src/` (`tsconfig.check.json`) and browser scripts under `public/` (`tsconfig.public.json`), alongside `strict: true` JSDoc checks (`tsconfig.strict.json`) covering 33 core contracts, platform helpers, project workflows and runtime/operations, database discovery and workflows, and HTTP dispatch/server composition. Static checks and type checking use development dependencies and emit no files.
 
 ## 3. Module responsibilities
 
@@ -181,7 +181,7 @@ Reuse process launch, cancellation, timeouts, and redaction where their behavior
 
 Deferred scheduling supports one-time builds, tests and lint checks selected from the existing Projects panel. A preview binds the check, its working directory and evidence, the project folder identity and the absolute due time. Confirmation saves the schedule without copying the command, script or credentials into the queue. Due checks wait for an idle project and run through the normal project operation. The schedule file is atomically claimed by one process, and the operation independently recomputes the approval before launching. A stopped StackForge process leaves waiting tasks on disk. An interrupted claim becomes a failed outcome requiring review. Cancellation of a waiting item and dispatch compete for the same claim. Scheduled tasks and their terminal outcomes appear in Tasks and project activity.
 
-On Windows, managed cancellable npm commands use a locally compiled helper to assign the command to a private job object as it starts. The kernel tracks descendants in the same job. The helper forwards the original streams and exit status. Cancellation targets the one invocation and remains available while inherited streams are still open.
+On Windows, managed cancellable npm commands cache a locally compiled `.stackforge/bin/windows-npm-<hash>.exe` helper keyed by the helper source SHA-256 (falling back to a temporary directory if `.stackforge/bin/` is unwritable) to assign the command to a private job object as it starts. The kernel tracks descendants in the same job. The helper forwards the original streams and exit status. Cancellation targets the one invocation and remains available while inherited streams are still open.
 
 ### 3.7 Integrations
 
@@ -258,7 +258,7 @@ The baseline uses server-side state under `.stackforge/` and browser-managed set
 
 - Keep request origin, host, and write-token validation at the HTTP boundary. Preserve bounded request, output, and discovery reads.
 - Allow up to 30 seconds for ordinary request bodies and up to ten minutes for authenticated backup uploads for preview or restore. Size limits and temporary-file cleanup apply throughout the transfer. Use a generic response for unexpected HTTP errors and redact diagnostics returned by project views.
-- Keep credentials out of API output and logs. Use scoped access and platform credential storage for eligible saved profiles (including macOS Keychain combined stderr capture and read-back verification in `src/database/security/vault.mjs`). Verify environment file scope and Git protection before writing a project connection.
+- Keep credentials out of API output and logs. Use scoped access and platform credential storage for eligible saved profiles (including macOS Keychain combined stderr capture, read-back verification, and orphan rollback cleanup on failed verification in `src/database/security/vault.mjs`). Verify environment file scope and Git protection before writing a project connection.
 - Validate arguments and filesystem identities. Use explicit trusted shell commands only where the user saved that behavior. Track subprocesses, cancellation, and shutdown.
 - Check database permissions and resource ownership independently. Refuse writes to shared or changed targets according to the operation's safety rules. Preserve diagnostics after redaction.
 
@@ -268,7 +268,7 @@ The baseline uses server-side state under `.stackforge/` and browser-managed set
 - Validate all three entry workflows. Creation remains resumable, import and clone reach the same registration and discovery rules, and external projects can use their saved manual commands.
 - Verify launch and stop, log redaction, ready links, port overrides, and built-in and custom checks. Exercise older launchers and each workspace entry point.
 - Verify database setup, PostgreSQL/MySQL Compose selection, shared-target protection, verified restore, and the three removal paths. Confirm that SQLite files move with recycled directories while Docker data volumes remain independent.
-- Keep real database, representative full-stack, macOS Keychain (`scripts/integration/macos-keychain.mjs`), and live localization checks in CI. See the [v0.32.0 verified results](docs/PRODUCT-BASELINE-v0.32.0.md#compatibility-and-regression-checks). Use test projects and fixtures for write verification.
+- Keep real database, representative full-stack, macOS `npm test` and Keychain (`scripts/integration/macos-keychain.mjs`), and live localization checks in CI. See the [v0.32.0 verified results](docs/PRODUCT-BASELINE-v0.32.0.md#compatibility-and-regression-checks). Use test projects and fixtures for write verification.
 
 ## 13. Incremental refactoring strategy
 

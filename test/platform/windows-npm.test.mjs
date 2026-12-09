@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { access, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import test from 'node:test';
 import { npm } from '../../src/platform/process.mjs';
+import { resolveWindowsNpmBinary } from '../../src/platform/windows-npm.mjs';
 
 const windowsOnly = { skip: process.platform !== 'win32', timeout: 45000 };
 
@@ -127,4 +128,65 @@ test('Windows npm cancels a growing process tree without stopping another active
   second.abort();
   await assert.rejects(secondRun, { name: 'AbortError' });
   assert.ok(secondPids.every(pid => !alive(pid)));
+});
+
+test('resolveWindowsNpmBinary caches compiled binaries by source hash, prunes stale helpers, and falls back when cache is unwritable', async t => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'stackforge-win-cache-')));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const sourceFile = join(root, 'helper.cs');
+  await writeFile(sourceFile, 'class Helper { static void Main() {} }\n');
+  const cacheDir = join(root, 'cache');
+  const stale = join(cacheDir, 'windows-npm-0000000000000000.exe');
+  await rm(cacheDir, { recursive: true, force: true });
+  await import('node:fs/promises').then(fs => fs.mkdir(cacheDir, { recursive: true }));
+  await writeFile(stale, 'stale-binary');
+
+  let compiles = 0;
+  const executeCommand = async (_compiler, args) => {
+    compiles++;
+    const outArg = args.find(arg => arg.startsWith('/out:'));
+    await writeFile(outArg.slice(5), 'compiled-binary-' + compiles);
+  };
+
+  const first = await resolveWindowsNpmBinary({ cacheDir, sourceFile, compilerPath: 'mock-csc', executeCommand });
+  assert.equal(compiles, 1);
+  assert.match(first, /windows-npm-[a-f0-9]{16}\.exe$/);
+  assert.deepEqual(await readdir(cacheDir), [first.split(/[/\\]/).pop()]);
+
+  const second = await resolveWindowsNpmBinary({ cacheDir, sourceFile, compilerPath: 'mock-csc', executeCommand });
+  assert.equal(second, first);
+  assert.equal(compiles, 1);
+
+  const competingCommand = async (_compiler, args) => {
+    compiles++;
+    const outArg = args.find(arg => arg.startsWith('/out:'));
+    await writeFile(outArg.slice(5), 'tmp-binary');
+    // Simulate a concurrent worker winning the rename before our atomic rename runs.
+    await writeFile(first, 'winning-binary');
+  };
+  await rm(first);
+  const contended = await resolveWindowsNpmBinary({
+    cacheDir,
+    sourceFile,
+    compilerPath: 'mock-csc',
+    executeCommand: competingCommand,
+    renameFile: async () => {
+      throw Object.assign(new Error('in use'), { code: 'EPERM' });
+    }
+  });
+  assert.equal(contended, first);
+  assert.equal(await readFile(first, 'utf8'), 'winning-binary');
+  assert.deepEqual(await readdir(cacheDir), [first.split(/[/\\]/).pop()]);
+
+  const blockedCacheDir = join(root, 'blocked');
+  await writeFile(blockedCacheDir, 'not-a-directory');
+  const fallback = await resolveWindowsNpmBinary({
+    cacheDir: blockedCacheDir,
+    sourceFile,
+    compilerPath: 'mock-csc',
+    executeCommand
+  });
+  t.after(() => rm(dirname(fallback), { recursive: true, force: true }));
+  assert.ok(fallback.startsWith(join(tmpdir(), 'stackforge-windows-npm-')));
+  await access(fallback);
 });

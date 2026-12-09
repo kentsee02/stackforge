@@ -10,7 +10,7 @@ import { createApp } from '../../src/http/server.mjs';
 import { ProjectOperations } from '../../src/projects/project-operations.mjs';
 
 async function fixture(t, files) {
-  const root = await mkdtemp(join(tmpdir(), 'stackforge-dependencies-'));
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'stackforge-dependencies-')));
   t.after(() => rm(root, { recursive: true, force: true }));
   await Promise.all(
     Object.entries(files).map(async ([name, contents]) => {

@@ -78,5 +78,9 @@ export const messageCodes = {
   TASK_NOT_CANCELLABLE: {
     en: 'This task is no longer cancellable. Refresh Tasks to check its status.',
     'zh-CN': '这项任务已无法取消，请刷新任务中心查看。'
+  },
+  LOCATION_SAVE_FAILED: {
+    en: 'Unable to save this location: {error}',
+    'zh-CN': '无法保存此位置：{error}'
   }
 };

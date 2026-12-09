@@ -21,7 +21,7 @@ process.on('SIGTERM', () => { process.kill(-child.pid, 'SIGTERM'); });
 `;
 
 async function workspace(t) {
-  const directory = await mkdtemp(join(tmpdir(), 'stackforge-runtime-'));
+  const directory = await realpath(await mkdtemp(join(tmpdir(), 'stackforge-runtime-')));
   t.after(() => rm(directory, { recursive: true, force: true }));
   return directory;
 }

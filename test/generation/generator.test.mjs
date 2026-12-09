@@ -197,6 +197,9 @@ test('all supported stack combinations produce connected, parseable projects', a
             database === 'sqlserver'
           );
           assert.match(await readFile(join(result.path, 'backend/src/app.ts'), 'utf8'), /\/api\/health/);
+          const serverSource = await readFile(join(result.path, 'backend/src/server.ts'), 'utf8');
+          assert.match(serverSource, /closeIdleConnections/);
+          if (composeDatabase(database)) assert.match(serverSource, /try\s*\{[\s\S]*await closeDatabase\(\)/);
           assert.match(await readFile(join(result.path, 'backend/test/health.test.mjs'), 'utf8'), /\/api\/health/);
         }
         if (backend === 'nestjs') {
@@ -214,10 +217,10 @@ test('all supported stack combinations produce connected, parseable projects', a
             database === 'sqlserver'
           );
           assert.equal(Boolean(nest.devDependencies['@types/pg']), database === 'postgres');
-          assert.match(
-            await readFile(join(result.path, 'scripts/dev.mjs'), 'utf8'),
-            /launch\(npmExecutable, npmArgs, join\(root, 'backend'\)\)/
-          );
+          const devScriptSource = await readFile(join(result.path, 'scripts/dev.mjs'), 'utf8');
+          assert.match(devScriptSource, /launch\(npmExecutable, npmArgs, join\(root, 'backend'\)\)/);
+          assert.match(devScriptSource, /Promise\.all\(pending\)/);
+          assert.match(devScriptSource, /'SIGKILL'/);
           const controller = await readFile(join(result.path, 'backend/src/health.controller.ts'), 'utf8');
           assert.equal(controller.includes("@Get('db')"), database !== 'none');
           if (database !== 'none')

@@ -210,12 +210,21 @@ export function expressFiles(options, versions) {
     'backend/src/server.ts': `import { app${database ? ', closeDatabase' : ''} } from './app.js';
 ${sqlite ? "import { initializeDatabase } from './sqlite.js';\n\ninitializeDatabase();\n" : ''}const port = Number(process.env.STACKFORGE_BACKEND_PORT || 8080);
 const server = app.listen(port, '127.0.0.1', () => console.log('API: http://127.0.0.1:' + port + '/api/health'));
+let shuttingDown = false;
 async function shutdown() {
-  server.close();
-  ${database ? 'await closeDatabase();\n  ' : ''}process.exit(0);
+  if (shuttingDown) return;
+  shuttingDown = true;
+  const forceExit = setTimeout(() => process.exit(1), 5000);
+  forceExit.unref();
+  await new Promise<void>(resolve => {
+    server.close(() => resolve());
+    server.closeIdleConnections?.();
+  });
+  ${database ? 'try {\n    await closeDatabase();\n  } catch {}\n  ' : ''}clearTimeout(forceExit);
+  process.exit(0);
 }
-process.once('SIGINT', shutdown);
-process.once('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);
 `,
     'backend/test/health.test.mjs': apiHealthTest(
       options.name,
@@ -498,15 +507,37 @@ let stopping = false;
 function stop(code = 0) {
   if (stopping) return;
   stopping = true;
+  const pending = [];
   for (const child of children) {
     if (!child.pid) continue;
+    if (child.exitCode === null && child.signalCode === null) {
+      pending.push(new Promise(resolve => child.once('exit', resolve)));
+    }
     if (process.platform === 'win32') {
       spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
     } else {
       try { process.kill(-child.pid, 'SIGTERM'); } catch {}
     }
   }
-  setTimeout(() => process.exit(code), 500);
+  if (!pending.length) {
+    process.exit(code);
+    return;
+  }
+  const escalate = setTimeout(() => {
+    if (process.platform !== 'win32') {
+      for (const child of children) {
+        if (child.pid && child.exitCode === null && child.signalCode === null) {
+          try { process.kill(-child.pid, 'SIGKILL'); } catch {}
+        }
+      }
+    }
+    setTimeout(() => process.exit(code), 200).unref();
+  }, 3000);
+  escalate.unref();
+  Promise.all(pending).then(() => {
+    clearTimeout(escalate);
+    process.exit(code);
+  });
 }
 
 function launch(command, args, folder = root) {

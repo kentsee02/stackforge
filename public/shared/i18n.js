@@ -1,7 +1,7 @@
 import { messageCodes } from './message-codes.js';
 import { startTaskNotices } from './task-notices.js';
 
-/** @typedef {{ code: string, params?: Record<string, string | number>, fallback?: string }} MessageDescriptor */
+/** @typedef {{ code: string, params?: Record<string, string | number | LocalizableText>, fallback?: string }} MessageDescriptor */
 /** @typedef {string | MessageDescriptor} LocalizableText */
 
 export const normalizeLocale = value => (value === 'zh-CN' ? 'zh-CN' : 'en');
@@ -83,11 +83,21 @@ function messagePatterns(value) {
   return candidates.sort((a, b) => b.specificity - a.specificity || a.order - b.order);
 }
 
-function formatParams(template, params) {
+function formatParams(template, params, language, depth) {
   if (!params || !template.includes('{')) return template;
-  return template.replace(/\{(\w+)\}/g, (match, name) =>
-    Object.hasOwn(params, name) ? String(params[name]) : match
-  );
+  return template.replace(/\{(\w+)\}/g, (match, name) => {
+    if (!Object.hasOwn(params, name)) return match;
+    const value = params[name];
+    if (value && typeof value === 'object') {
+      return depth < 5
+        ? translate(/** @type {LocalizableText} */ (value), language, depth + 1)
+        : String(/** @type {{ fallback?: unknown }} */ (value).fallback ?? '');
+    }
+    if (typeof value === 'string' && ['message', 'error'].includes(name) && depth < 5) {
+      return translate(value, language, depth + 1);
+    }
+    return String(value);
+  });
 }
 
 // Recognize both languages so task records from earlier versions remain readable.
@@ -105,9 +115,9 @@ export function translate(value, language = locale, depth = 0) {
       const template = entry[language] ?? entry.en;
       const params =
         descriptor.params && typeof descriptor.params === 'object' && !Array.isArray(descriptor.params)
-          ? /** @type {Record<string, string | number>} */ (descriptor.params)
+          ? /** @type {Record<string, unknown>} */ (descriptor.params)
           : undefined;
-      return formatParams(template, params);
+      return formatParams(template, params, language, depth);
     }
     const fallback =
       typeof descriptor.fallback === 'string'

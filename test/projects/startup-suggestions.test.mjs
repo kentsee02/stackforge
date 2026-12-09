@@ -11,7 +11,7 @@ import { cloneGithub } from '../../src/projects/project-clone.mjs';
 import { detectStartupSuggestions } from '../../src/projects/detection/startup-suggestions.mjs';
 
 async function fixture(t, files) {
-  const root = await mkdtemp(join(tmpdir(), 'stackforge-startup-suggestions-'));
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'stackforge-startup-suggestions-')));
   t.after(() => rm(root, { recursive: true, force: true }));
   await Promise.all(
     Object.entries(files).map(async ([name, value]) => {

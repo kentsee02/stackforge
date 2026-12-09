@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -50,7 +50,7 @@ test('databaseRedactor masks API keys, private keys, Bearer headers, and HTTP cr
 });
 
 test('addProjectLogSecrets and redactedProcessOutput mask dotenv secrets across split stream chunks', async t => {
-  const dir = await mkdtemp(join(tmpdir(), 'stackforge-redact-'));
+  const dir = await realpath(await mkdtemp(join(tmpdir(), 'stackforge-redact-')));
   t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 4 }));
   await writeFile(join(dir, '.env'), 'STRIPE_API_KEY=rk_live_splitsecret42\n');
 

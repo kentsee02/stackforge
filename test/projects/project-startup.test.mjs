@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createServer } from 'node:net';
-import { mkdir, mkdtemp, rename, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, rename, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -30,7 +30,7 @@ test(
   'custom startup persists and safely runs a monorepo with independent working directories and ports',
   { timeout: 45000 },
   async t => {
-    const directory = await mkdtemp(join(tmpdir(), 'stackforge-startup-'));
+    const directory = await realpath(await mkdtemp(join(tmpdir(), 'stackforge-startup-')));
     const root = join(directory, '测试 workspace');
     const web = join(root, 'apps', 'web');
     const api = join(root, 'apps', 'api');

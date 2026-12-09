@@ -127,6 +127,18 @@ test('message catalog covers static copy and stack choices with matching runtime
   }
   assert.equal(translate(apiError('PROJECT_NOT_FOUND'), 'en'), 'This project was not found in StackForge.');
   assert.equal(translate(apiError('PROJECT_NOT_FOUND'), 'zh-CN'), 'StackForge 的记录中找不到这个项目。');
+  assert.equal(
+    translate({ code: 'LOCATION_SAVE_FAILED', params: { error: apiError('INVALID_ORIGIN') } }, 'en'),
+    'Unable to save this location: Invalid request origin. Refresh the local page and retry.'
+  );
+  assert.equal(
+    translate({ code: 'LOCATION_SAVE_FAILED', params: { error: apiError('INVALID_ORIGIN') } }, 'zh-CN'),
+    '无法保存此位置：请求来源无效，请刷新本机页面后重试。'
+  );
+  assert.equal(
+    translate({ code: 'LOCATION_SAVE_FAILED', params: { error: 'Page not found.' } }, 'zh-CN'),
+    '无法保存此位置：页面不存在。'
+  );
   assert.equal(translate({ code: 'UNKNOWN_CODE', fallback: 'Page not found.' }, 'zh-CN'), '页面不存在。');
   for (const items of Object.values(catalog))
     for (const item of items)

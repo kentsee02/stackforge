@@ -39,6 +39,17 @@ export function databaseVault(directory, { command = run, platform = process.pla
     if (!raw || !/^[\w+/=]+$/.test(raw)) throw new Error();
     return Buffer.from(raw, 'base64').toString('utf8');
   }
+  async function deleteDarwin(id) {
+    try {
+      await command('/usr/bin/security', ['delete-generic-password', '-s', 'StackForge', '-a', id], {
+        timeout: 8000
+      });
+    } catch (error) {
+      const code = error && typeof error === 'object' && 'exitCode' in error ? error.exitCode : undefined;
+      const message = error instanceof Error ? error.message : '';
+      if (code !== 44 && !/could not be found/i.test(message)) throw error;
+    }
+  }
   return {
     async save(password) {
       const id = randomUUID();
@@ -56,7 +67,17 @@ export function databaseVault(directory, { command = run, platform = process.pla
             timeout: 8000
           });
           if ((output ?? '').trim()) throw new Error();
-          if ((await readDarwin(id)) !== password) throw new Error();
+          let matched = false;
+          try {
+            matched = (await readDarwin(id)) === password;
+          } catch {
+            await deleteDarwin(id).catch(() => {});
+            throw new Error();
+          }
+          if (!matched) {
+            await deleteDarwin(id).catch(() => {});
+            throw new Error();
+          }
         } else if (platform === 'linux' && directory) {
           await command('secret-tool', ['store', '--label=StackForge database', ...labels(id)], {
             input: Buffer.from(password),
@@ -94,17 +115,7 @@ export function databaseVault(directory, { command = run, platform = process.pla
       if (!directory || !referenceId.test(id ?? '')) return;
       try {
         if (platform === 'win32') await rm(join(directory, id), { force: true });
-        if (platform === 'darwin') {
-          try {
-            await command('/usr/bin/security', ['delete-generic-password', '-s', 'StackForge', '-a', id], {
-              timeout: 8000
-            });
-          } catch (error) {
-            const code = error && typeof error === 'object' && 'exitCode' in error ? error.exitCode : undefined;
-            const message = error instanceof Error ? error.message : '';
-            if (code !== 44 && !/could not be found/i.test(message)) throw error;
-          }
-        }
+        if (platform === 'darwin') await deleteDarwin(id);
         if (platform === 'linux') await command('secret-tool', ['clear', ...labels(id)], { timeout: 8000 });
       } catch {
         throw new Error(unavailable);

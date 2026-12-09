@@ -282,7 +282,7 @@ function saveDirectory() {
             : 'Location history cleared. This choice will not be remembered.'
         );
       } catch (error) {
-        directoryMessage('Unable to save this location: ' + error.message, true);
+        directoryMessage({ code: 'LOCATION_SAVE_FAILED', params: { error: errorMessage(error) } }, true);
       }
     });
   directoryWrites = writing;

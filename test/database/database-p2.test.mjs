@@ -797,6 +797,8 @@ test('macOS Keychain vault uses stdin, base64 encoding, read-back validation, an
   const calls = [];
   let failSaveOutput = false;
   let silentDrop = false;
+  let failReadAfterSave = false;
+  let mismatchRead = false;
   let deleteMissingCode = false;
   const command = async (program, args, options = {}) => {
     calls.push({ program, args, options, input: options.input?.toString('utf8') });
@@ -816,6 +818,8 @@ test('macOS Keychain vault uses stdin, base64 encoding, read-back validation, an
     if (args[0] === 'find-generic-password') {
       const id = args[4];
       if (!keychain.has(id)) throw Object.assign(new Error('could not be found'), { exitCode: 44 });
+      if (failReadAfterSave) throw new Error('timed out reading keychain');
+      if (mismatchRead) return Buffer.from('wrong-password', 'utf8').toString('base64') + '\n';
       return keychain.get(id) + '\n';
     }
     if (args[0] === 'delete-generic-password') {
@@ -856,5 +860,17 @@ test('macOS Keychain vault uses stdin, base64 encoding, read-back validation, an
 
   failSaveOutput = true;
   await assert.rejects(vault.save(secret), /credential store/);
+  failSaveOutput = false;
+
+  failReadAfterSave = true;
+  await assert.rejects(vault.save(secret), /credential store/);
+  assert.equal(keychain.size, 0);
+  failReadAfterSave = false;
+
+  mismatchRead = true;
+  await assert.rejects(vault.save(secret), /credential store/);
+  assert.equal(keychain.size, 0);
+  mismatchRead = false;
+
   await assert.rejects(databaseVault(undefined, { platform: 'darwin', command }).save(secret), /credential store/);
 });

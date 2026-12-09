@@ -1,6 +1,6 @@
 {
   "name": "stackforge-local",
-  "version": "0.83.0",
+  "version": "0.84.0",
   "description": "A local, open-source full-stack project generator",
   "type": "module",
   "private": true,
@@ -26,7 +26,7 @@
     "test:browser": "node scripts/integration/browser.mjs",
     "test": "node --test \"test/**/*.test.mjs\"",
     "check": "node scripts/check.mjs && npm run lint && npm run check:types && npm run format:check",
-    "check:types": "tsc --project tsconfig.check.json && tsc --project tsconfig.public.json && tsc --project tsconfig.strict.json",
+    "check:types": "node scripts/check-types.mjs",
     "lint": "oxlint src public scripts test",
     "clean:work": "node scripts/clean-work.mjs",
     "format": "prettier --write \"src/**/*.mjs\" \"public/**/*.js\" \"scripts/**/*.mjs\" \"test/**/*.mjs\"",

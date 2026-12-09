@@ -47,7 +47,7 @@ async function eventually(read, accepts) {
   throw new Error('Timed out waiting for test state');
 }
 async function temp(t, prefix) {
-  const path = await mkdtemp(join(tmpdir(), prefix));
+  const path = await realpath(await mkdtemp(join(tmpdir(), prefix)));
   t.after(() => rm(path, { recursive: true, force: true }));
   return path;
 }
