@@ -424,3 +424,38 @@ test('hasImportedCompose caches directory checks and invalidates on compose file
   }
   if (linked) assert.equal(await hasImportedCompose(project), false);
 });
+
+test('transferDatabase retries once after a transient PostgreSQL SQL readiness failure', async () => {
+  let probes = 0;
+  let alwaysFail = false;
+  const dump = Buffer.from('PGDMP-fixture');
+  const command = async (_name, args, options = {}) => {
+    const script = args.at(-1);
+    if (script.includes('SELECT 1')) {
+      assert.equal(options.timeout, 8000);
+      probes++;
+      if (alwaysFail || probes === 1) throw new Error('timed out');
+      return '1\n';
+    }
+    if (script.includes('pg_dump')) return dump;
+    assert.fail('Unexpected command: ' + script);
+  };
+
+  const result = await transferDatabase({
+    engine: 'postgres',
+    project: 'demo',
+    container: 'cid',
+    config: {},
+    command
+  });
+  assert.equal(probes, 2);
+  assert.deepEqual(result.data, dump);
+
+  probes = 0;
+  alwaysFail = true;
+  await assert.rejects(
+    transferDatabase({ engine: 'postgres', project: 'demo', container: 'cid', config: {}, command }),
+    /SQL is not ready/
+  );
+  assert.equal(probes, 2);
+});

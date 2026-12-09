@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import { backupInput, backupPrefix, isBackupFile, postgresBackupLimit } from './payload.mjs';
 import { sqlServerContainerQuery } from '../docker/sql-server-development.mjs';
 
@@ -197,7 +198,7 @@ export async function databaseReady(options) {
       return output.trim() === '1';
     }
     return (
-      (await databaseExec(options)(commands[options.engine].ready, { stdoutOnly: true, timeout: 4000 })).trim() ===
+      (await databaseExec(options)(commands[options.engine].ready, { stdoutOnly: true, timeout: 8000 })).trim() ===
       '1'
     );
   } catch (error) {
@@ -250,8 +251,11 @@ export async function transferDatabase(options) {
       ? engine === 'postgres' && format.accepts(await backupPrefix(data, 16))
       : format.accepts(data);
   if (file && !(await accepts(file))) throw new Error('Choose a backup file for this database engine.');
-  if (!(await databaseReady(options)))
-    throw new Error('The database is running but SQL is not ready. Check its logs and retry.');
+  if (!(await databaseReady(options))) {
+    await delay(300, undefined, options.signal ? { signal: options.signal } : undefined);
+    if (!(await databaseReady(options)))
+      throw new Error('The database is running but SQL is not ready. Check its logs and retry.');
+  }
 
   if (!file) {
     const date = new Date().toISOString().replace(/[:.]/g, '-');
